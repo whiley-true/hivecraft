@@ -1,0 +1,14 @@
+.env
+CLAUDE.md
+
+backups/
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+.vscode/
+.idea/
+*.log
+.claude/settings.local.json
+dist/
+.pytest_cache/

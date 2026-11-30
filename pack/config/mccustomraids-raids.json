@@ -1,0 +1,448 @@
+{
+  "raidTypes": [
+    {
+      "id": "shamble",
+      "displayName": "Shamble",
+      "chatMessage": "A {raid} is closing on the colony.",
+      "victoryMessage": "{title} has been driven off.",
+      "defeatMessage": "{title} has breached the colony.",
+      "victoryCommands": [],
+      "defeatCommands": [],
+      "waves": [
+        {
+          "id": "wave_1",
+          "displayName": "",
+          "spawnEntries": [
+            {
+              "entityId": "minecraft:zombie",
+              "minCount": 3,
+              "maxCount": 5
+            }
+          ],
+          "advanceMode": "all_defeated",
+          "killPercent": 0,
+          "maxDurationSeconds": 0,
+          "interWaveDelaySeconds": 8,
+          "despawnRemainingOnNextWave": false,
+          "endMessage": "",
+          "endCommands": []
+        },
+        {
+          "id": "wave_2",
+          "displayName": "",
+          "spawnEntries": [
+            {
+              "entityId": "minecraft:zombie",
+              "minCount": 3,
+              "maxCount": 5
+            },
+            {
+              "entityId": "minecraft:husk",
+              "minCount": 1,
+              "maxCount": 2
+            }
+          ],
+          "advanceMode": "all_defeated",
+          "killPercent": 0,
+          "maxDurationSeconds": 0,
+          "interWaveDelaySeconds": 8,
+          "despawnRemainingOnNextWave": false,
+          "endMessage": "",
+          "endCommands": []
+        }
+      ],
+      "spawnEntries": [
+        {
+          "entityId": "minecraft:zombie",
+          "minCount": 3,
+          "maxCount": 5
+        }
+      ],
+      "minSpawnCount": 1,
+      "maxSpawnCount": 2,
+      "enabled": true,
+      "allowDaySpawn": false,
+      "spawnTimeMode": "night_only",
+      "spawnTimeStart": 0,
+      "spawnTimeEnd": 12000,
+      "minColonyRaidLevel": 1,
+      "weight": 10,
+      "minecoloniesRaidType": "none"
+    },
+    {
+      "id": "crawl",
+      "displayName": "Crawl",
+      "chatMessage": "Something is crawling over the walls: a {raid}.",
+      "victoryMessage": "{title} has been driven off.",
+      "defeatMessage": "{title} has breached the colony.",
+      "victoryCommands": [],
+      "defeatCommands": [],
+      "waves": [
+        {
+          "id": "wave_1",
+          "displayName": "",
+          "spawnEntries": [
+            {
+              "entityId": "minecraft:spider",
+              "minCount": 3,
+              "maxCount": 5
+            },
+            {
+              "entityId": "minecraft:cave_spider",
+              "minCount": 1,
+              "maxCount": 2
+            }
+          ],
+          "advanceMode": "all_defeated",
+          "killPercent": 0,
+          "maxDurationSeconds": 0,
+          "interWaveDelaySeconds": 8,
+          "despawnRemainingOnNextWave": false,
+          "endMessage": "",
+          "endCommands": []
+        }
+      ],
+      "spawnEntries": [
+        {
+          "entityId": "minecraft:spider",
+          "minCount": 3,
+          "maxCount": 5
+        },
+        {
+          "entityId": "minecraft:cave_spider",
+          "minCount": 1,
+          "maxCount": 2
+        }
+      ],
+      "minSpawnCount": 1,
+      "maxSpawnCount": 2,
+      "enabled": true,
+      "allowDaySpawn": false,
+      "spawnTimeMode": "night_only",
+      "spawnTimeStart": 0,
+      "spawnTimeEnd": 12000,
+      "minColonyRaidLevel": 3,
+      "weight": 7,
+      "minecoloniesRaidType": "none"
+    },
+    {
+      "id": "volley",
+      "displayName": "Volley",
+      "chatMessage": "Archers in the dark: a {raid} has begun.",
+      "victoryMessage": "{title} has been driven off.",
+      "defeatMessage": "{title} has breached the colony.",
+      "victoryCommands": [],
+      "defeatCommands": [],
+      "waves": [
+        {
+          "id": "wave_1",
+          "displayName": "",
+          "spawnEntries": [
+            {
+              "entityId": "minecraft:skeleton",
+              "minCount": 3,
+              "maxCount": 4
+            }
+          ],
+          "advanceMode": "all_defeated",
+          "killPercent": 0,
+          "maxDurationSeconds": 0,
+          "interWaveDelaySeconds": 8,
+          "despawnRemainingOnNextWave": false,
+          "endMessage": "",
+          "endCommands": []
+        },
+        {
+          "id": "wave_2",
+          "displayName": "",
+          "spawnEntries": [
+            {
+              "entityId": "minecraft:skeleton",
+              "minCount": 2,
+              "maxCount": 4
+            },
+            {
+              "entityId": "minecraft:stray",
+              "minCount": 1,
+              "maxCount": 2
+            }
+          ],
+          "advanceMode": "all_defeated",
+          "killPercent": 0,
+          "maxDurationSeconds": 0,
+          "interWaveDelaySeconds": 8,
+          "despawnRemainingOnNextWave": false,
+          "endMessage": "",
+          "endCommands": []
+        }
+      ],
+      "spawnEntries": [
+        {
+          "entityId": "minecraft:skeleton",
+          "minCount": 3,
+          "maxCount": 4
+        }
+      ],
+      "minSpawnCount": 1,
+      "maxSpawnCount": 2,
+      "enabled": true,
+      "allowDaySpawn": false,
+      "spawnTimeMode": "night_only",
+      "spawnTimeStart": 0,
+      "spawnTimeEnd": 12000,
+      "minColonyRaidLevel": 6,
+      "weight": 8,
+      "minecoloniesRaidType": "none"
+    },
+    {
+      "id": "patrol",
+      "displayName": "Patrol",
+      "chatMessage": "A pillager {raid} has found the colony.",
+      "victoryMessage": "{title} has been driven off.",
+      "defeatMessage": "{title} has breached the colony.",
+      "victoryCommands": [],
+      "defeatCommands": [],
+      "waves": [
+        {
+          "id": "wave_1",
+          "displayName": "",
+          "spawnEntries": [
+            {
+              "entityId": "minecraft:pillager",
+              "minCount": 3,
+              "maxCount": 4
+            }
+          ],
+          "advanceMode": "all_defeated",
+          "killPercent": 0,
+          "maxDurationSeconds": 0,
+          "interWaveDelaySeconds": 8,
+          "despawnRemainingOnNextWave": false,
+          "endMessage": "",
+          "endCommands": []
+        },
+        {
+          "id": "wave_2",
+          "displayName": "",
+          "spawnEntries": [
+            {
+              "entityId": "minecraft:pillager",
+              "minCount": 2,
+              "maxCount": 3
+            },
+            {
+              "entityId": "minecraft:vindicator",
+              "minCount": 2,
+              "maxCount": 3
+            }
+          ],
+          "advanceMode": "all_defeated",
+          "killPercent": 0,
+          "maxDurationSeconds": 0,
+          "interWaveDelaySeconds": 8,
+          "despawnRemainingOnNextWave": false,
+          "endMessage": "",
+          "endCommands": []
+        }
+      ],
+      "spawnEntries": [
+        {
+          "entityId": "minecraft:pillager",
+          "minCount": 3,
+          "maxCount": 4
+        }
+      ],
+      "minSpawnCount": 1,
+      "maxSpawnCount": 2,
+      "enabled": true,
+      "allowDaySpawn": false,
+      "spawnTimeMode": "night_only",
+      "spawnTimeStart": 0,
+      "spawnTimeEnd": 12000,
+      "minColonyRaidLevel": 10,
+      "weight": 6,
+      "minecoloniesRaidType": "none"
+    },
+    {
+      "id": "sappers",
+      "displayName": "Sappers",
+      "chatMessage": "Sappers at the gate: a {raid}.",
+      "victoryMessage": "{title} has been driven off.",
+      "defeatMessage": "{title} has breached the colony.",
+      "victoryCommands": [],
+      "defeatCommands": [],
+      "waves": [
+        {
+          "id": "wave_1",
+          "displayName": "",
+          "spawnEntries": [
+            {
+              "entityId": "minecraft:creeper",
+              "minCount": 3,
+              "maxCount": 5
+            }
+          ],
+          "advanceMode": "all_defeated",
+          "killPercent": 0,
+          "maxDurationSeconds": 0,
+          "interWaveDelaySeconds": 8,
+          "despawnRemainingOnNextWave": false,
+          "endMessage": "",
+          "endCommands": []
+        },
+        {
+          "id": "wave_2",
+          "displayName": "",
+          "spawnEntries": [
+            {
+              "entityId": "minecraft:creeper",
+              "minCount": 2,
+              "maxCount": 4
+            },
+            {
+              "entityId": "minecraft:zombie",
+              "minCount": 2,
+              "maxCount": 3
+            }
+          ],
+          "advanceMode": "all_defeated",
+          "killPercent": 0,
+          "maxDurationSeconds": 0,
+          "interWaveDelaySeconds": 8,
+          "despawnRemainingOnNextWave": false,
+          "endMessage": "",
+          "endCommands": []
+        }
+      ],
+      "spawnEntries": [
+        {
+          "entityId": "minecraft:creeper",
+          "minCount": 3,
+          "maxCount": 5
+        }
+      ],
+      "minSpawnCount": 1,
+      "maxSpawnCount": 2,
+      "enabled": true,
+      "allowDaySpawn": false,
+      "spawnTimeMode": "night_only",
+      "spawnTimeStart": 0,
+      "spawnTimeEnd": 12000,
+      "minColonyRaidLevel": 15,
+      "weight": 4,
+      "minecoloniesRaidType": "none"
+    },
+    {
+      "id": "horde",
+      "displayName": "Horde",
+      "chatMessage": "The night itself marches: a {raid}.",
+      "victoryMessage": "{title} has been driven off.",
+      "defeatMessage": "{title} has breached the colony.",
+      "victoryCommands": [],
+      "defeatCommands": [],
+      "waves": [
+        {
+          "id": "wave_1",
+          "displayName": "",
+          "spawnEntries": [
+            {
+              "entityId": "minecraft:zombie",
+              "minCount": 4,
+              "maxCount": 6
+            },
+            {
+              "entityId": "minecraft:skeleton",
+              "minCount": 2,
+              "maxCount": 3
+            }
+          ],
+          "advanceMode": "all_defeated",
+          "killPercent": 0,
+          "maxDurationSeconds": 0,
+          "interWaveDelaySeconds": 8,
+          "despawnRemainingOnNextWave": false,
+          "endMessage": "",
+          "endCommands": []
+        },
+        {
+          "id": "wave_2",
+          "displayName": "",
+          "spawnEntries": [
+            {
+              "entityId": "minecraft:spider",
+              "minCount": 3,
+              "maxCount": 4
+            },
+            {
+              "entityId": "minecraft:witch",
+              "minCount": 1,
+              "maxCount": 1
+            },
+            {
+              "entityId": "minecraft:zombie",
+              "minCount": 2,
+              "maxCount": 4
+            }
+          ],
+          "advanceMode": "all_defeated",
+          "killPercent": 0,
+          "maxDurationSeconds": 0,
+          "interWaveDelaySeconds": 8,
+          "despawnRemainingOnNextWave": false,
+          "endMessage": "",
+          "endCommands": []
+        },
+        {
+          "id": "wave_3",
+          "displayName": "",
+          "spawnEntries": [
+            {
+              "entityId": "minecraft:vindicator",
+              "minCount": 2,
+              "maxCount": 3
+            },
+            {
+              "entityId": "minecraft:skeleton",
+              "minCount": 3,
+              "maxCount": 4
+            },
+            {
+              "entityId": "minecraft:witch",
+              "minCount": 1,
+              "maxCount": 2
+            }
+          ],
+          "advanceMode": "all_defeated",
+          "killPercent": 0,
+          "maxDurationSeconds": 0,
+          "interWaveDelaySeconds": 12,
+          "despawnRemainingOnNextWave": false,
+          "endMessage": "",
+          "endCommands": []
+        }
+      ],
+      "spawnEntries": [
+        {
+          "entityId": "minecraft:zombie",
+          "minCount": 4,
+          "maxCount": 6
+        },
+        {
+          "entityId": "minecraft:skeleton",
+          "minCount": 2,
+          "maxCount": 3
+        }
+      ],
+      "minSpawnCount": 1,
+      "maxSpawnCount": 2,
+      "enabled": true,
+      "allowDaySpawn": false,
+      "spawnTimeMode": "night_only",
+      "spawnTimeStart": 0,
+      "spawnTimeEnd": 12000,
+      "minColonyRaidLevel": 25,
+      "weight": 3,
+      "minecoloniesRaidType": "none"
+    }
+  ]
+}

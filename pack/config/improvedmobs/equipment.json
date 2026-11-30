@@ -1,0 +1,325 @@
+{
+  "version": 2,
+  "MAINHAND": [
+    {
+      "value": "minecraft:golden_axe",
+      "weight": 262.0,
+      "quality": 3.365248918533325
+    },
+    {
+      "value": "minecraft:golden_sword",
+      "weight": 676.0,
+      "quality": 2.453972578048706
+    },
+    {
+      "value": "minecraft:iron_axe",
+      "weight": 156.0,
+      "quality": 4.001678943634033
+    },
+    {
+      "value": "minecraft:iron_sword",
+      "weight": 329.0,
+      "quality": 3.1201915740966797
+    },
+    {
+      "value": "minecraft:stone_axe",
+      "weight": 165.0,
+      "quality": 3.9255306720733643
+    },
+    {
+      "value": "minecraft:stone_sword",
+      "weight": 526.0,
+      "quality": 2.6688756942749023
+    },
+    {
+      "value": "minecraft:wooden_axe",
+      "weight": 268.0,
+      "quality": 3.3392884731292725
+    },
+    {
+      "value": "minecraft:wooden_sword",
+      "weight": 719.0,
+      "quality": 2.4045379161834717
+    },
+    {
+      "value": "minecolonies:chiefsword",
+      "weight": 416.0,
+      "quality": 2.8852689266204834
+    },
+    {
+      "value": "minecolonies:iron_scimitar",
+      "weight": 604.0,
+      "quality": 2.5483787059783936
+    },
+    {
+      "value": "minecraft:diamond_axe",
+      "weight": 3.0,
+      "quality": 0.15
+    },
+    {
+      "value": "minecraft:diamond_sword",
+      "weight": 3.0,
+      "quality": 0.15
+    },
+    {
+      "value": "minecraft:netherite_axe",
+      "weight": 1.0,
+      "quality": 0.08
+    },
+    {
+      "value": "minecraft:netherite_sword",
+      "weight": 1.0,
+      "quality": 0.08
+    }
+  ],
+  "OFFHAND": [
+    {
+      "value": "minecraft:shield",
+      "weight": 317.0,
+      "quality": 3.1580545902252197
+    }
+  ],
+  "HEAD": [
+    {
+      "value": "minecraft:chainmail_helmet",
+      "weight": 282.0,
+      "quality": 3.283939838409424
+    },
+    {
+      "value": "minecraft:golden_helmet",
+      "weight": 293.0,
+      "quality": 3.2433836460113525
+    },
+    {
+      "value": "minecraft:iron_helmet",
+      "weight": 282.0,
+      "quality": 3.2830214500427246
+    },
+    {
+      "value": "minecraft:leather_helmet",
+      "weight": 957.0,
+      "quality": 2.1858808994293213
+    },
+    {
+      "value": "minecraft:turtle_helmet",
+      "weight": 272.0,
+      "quality": 3.3229949474334717
+    },
+    {
+      "value": "create:copper_diving_helmet",
+      "weight": 265.0,
+      "quality": 3.353456974029541
+    },
+    {
+      "value": "create:goggles",
+      "weight": 300.0,
+      "quality": 1.0
+    },
+    {
+      "value": "minecolonies:build_goggles",
+      "weight": 150.0,
+      "quality": 0.8
+    },
+    {
+      "value": "minecolonies:pirate_cap",
+      "weight": 106.0,
+      "quality": 4.539649486541748
+    },
+    {
+      "value": "minecolonies:pirate_hat",
+      "weight": 240.0,
+      "quality": 3.4636521339416504
+    },
+    {
+      "value": "minecolonies:plate_armor_helmet",
+      "weight": 118.0,
+      "quality": 4.391353607177734
+    },
+    {
+      "value": "minecolonies:santa_hat",
+      "weight": 150.0,
+      "quality": 0.5
+    },
+    {
+      "value": "mob_grinding_utils:monocle",
+      "weight": 273.0,
+      "quality": 3.3177218437194824
+    },
+    {
+      "value": "tombstone:christmas_hat",
+      "weight": 150.0,
+      "quality": 0.5
+    },
+    {
+      "value": "minecraft:diamond_helmet",
+      "weight": 3.0,
+      "quality": 0.15
+    },
+    {
+      "value": "minecraft:netherite_helmet",
+      "weight": 1.0,
+      "quality": 0.08
+    },
+    {
+      "value": "mekanism:scuba_mask",
+      "weight": 2.0,
+      "quality": 0.1
+    }
+  ],
+  "CHEST": [
+    {
+      "value": "minecraft:chainmail_chestplate",
+      "weight": 293.0,
+      "quality": 3.2427268028259277
+    },
+    {
+      "value": "minecraft:golden_chestplate",
+      "weight": 293.0,
+      "quality": 3.243391752243042
+    },
+    {
+      "value": "minecraft:iron_chestplate",
+      "weight": 219.0,
+      "quality": 3.5728344917297363
+    },
+    {
+      "value": "minecraft:leather_chestplate",
+      "weight": 671.0,
+      "quality": 2.459768056869507
+    },
+    {
+      "value": "create:copper_backtank",
+      "weight": 209.0,
+      "quality": 3.6289472579956055
+    },
+    {
+      "value": "minecolonies:pirate_chest",
+      "weight": 104.0,
+      "quality": 4.579159736633301
+    },
+    {
+      "value": "minecolonies:pirate_top",
+      "weight": 188.0,
+      "quality": 3.7604498863220215
+    },
+    {
+      "value": "minecolonies:plate_armor_chest",
+      "weight": 109.0,
+      "quality": 4.5011725425720215
+    },
+    {
+      "value": "minecraft:diamond_chestplate",
+      "weight": 3.0,
+      "quality": 0.15
+    },
+    {
+      "value": "minecraft:netherite_chestplate",
+      "weight": 1.0,
+      "quality": 0.08
+    },
+    {
+      "value": "create:netherite_backtank",
+      "weight": 1.0,
+      "quality": 0.08
+    },
+    {
+      "value": "mekanism:scuba_tank",
+      "weight": 2.0,
+      "quality": 0.1
+    }
+  ],
+  "LEGS": [
+    {
+      "value": "minecraft:chainmail_leggings",
+      "weight": 265.0,
+      "quality": 3.351789951324463
+    },
+    {
+      "value": "minecraft:golden_leggings",
+      "weight": 412.0,
+      "quality": 2.8947272300720215
+    },
+    {
+      "value": "minecraft:iron_leggings",
+      "weight": 183.0,
+      "quality": 3.793231725692749
+    },
+    {
+      "value": "minecraft:leather_leggings",
+      "weight": 785.0,
+      "quality": 2.3354313373565674
+    },
+    {
+      "value": "minecolonies:pirate_leggins",
+      "weight": 158.0,
+      "quality": 3.9771978855133057
+    },
+    {
+      "value": "minecolonies:pirate_legs",
+      "weight": 104.0,
+      "quality": 4.570564270019531
+    },
+    {
+      "value": "minecolonies:plate_armor_legs",
+      "weight": 110.0,
+      "quality": 4.493818759918213
+    },
+    {
+      "value": "minecraft:netherite_leggings",
+      "weight": 1.0,
+      "quality": 0.08
+    }
+  ],
+  "FEET": [
+    {
+      "value": "minecraft:chainmail_boots",
+      "weight": 704.0,
+      "quality": 2.4211747646331787
+    },
+    {
+      "value": "minecraft:golden_boots",
+      "weight": 695.0,
+      "quality": 2.4319541454315186
+    },
+    {
+      "value": "minecraft:iron_boots",
+      "weight": 271.0,
+      "quality": 3.328970193862915
+    },
+    {
+      "value": "minecraft:leather_boots",
+      "weight": 798.0,
+      "quality": 2.322568655014038
+    },
+    {
+      "value": "create:copper_diving_boots",
+      "weight": 751.0,
+      "quality": 2.3696436882019043
+    },
+    {
+      "value": "minecolonies:pirate_boots",
+      "weight": 233.0,
+      "quality": 3.4964218139648438
+    },
+    {
+      "value": "minecolonies:pirate_shoes",
+      "weight": 105.0,
+      "quality": 4.5611796379089355
+    },
+    {
+      "value": "minecolonies:plate_armor_boots",
+      "weight": 110.0,
+      "quality": 4.486017227172852
+    },
+    {
+      "value": "minecraft:diamond_boots",
+      "weight": 3.0,
+      "quality": 0.15
+    },
+    {
+      "value": "minecraft:netherite_boots",
+      "weight": 1.0,
+      "quality": 0.08
+    }
+  ]
+}

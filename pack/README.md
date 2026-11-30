@@ -1,0 +1,114 @@
+# pack
+
+The modpack side of HiveCraft: what ships with the pack besides the mod jars, and the lists that say
+which jars and which settings those are. The one jar of our own is `hivecraft-<version>.jar`, built
+from `mod/` in this repo (see `mod/README.md`): no transfers through a ComputerCraft network, disk space by
+computer kind, the silk mining turtle, the recharging turtle, wake timers for sleeping computers, flat turtles switched on again by the dock that charges them, a salvaging table that pipes and computers can work, the Energized Anvil, Energized Enchanting Table and Energized Brewing Stand (repair, rename, enchant and brew by computer, on FE and liquid experience), the Backpack Manager with its Backpack Link upgrade, the Colony Bridge, the crates (one-, four- and nine-slot wooden boxes) and
+the status file the app reads. No Hive Mind.
+
+```
+kubejs/server_scripts/hive_setup.js     the main KubeJS script: game-data dump, Enhanced Celestials
+                                        announcements off, Railcraft seasons off, game rules, the pack's
+                                        recipes (Apothic Spawners' own are untouched: a spawner runs with no player
+                                        nearby for a nether star), the redstone peripherals taken out of play, the CC item-moving
+                                        check, the no-late-game-drops filter on monster deaths (diamond gear gets through rarely), the colony-driven
+                                        difficulty (Improved Mobs' value set from the town hall level once a minute)
+                                        and a one-time Chunky pregeneration of 512 blocks around spawn
+kubejs/server_scripts/hive_chunk_analysis.js   the block tag `hivecraft:chunk_analysis` (ores, spawners, ancient city blocks, bedrock)
+                                        an analysing turtle hands to its Geo Scanner (tempTurtle/analyse)
+kubejs/assets/journeymap/lang/          replaces JourneyMap's "map saved" chat line, which printed the save path
+config/improvedmobs/common.toml         the pack's Improved Mobs config (no steal, fly, guardian mounts,
+                                        neutral aggression or enchanting; block-break protection for the
+                                        hive, colony, rails and storage mods)
+config/improvedmobs/client.toml         difficulty HUD position
+config/improvedmobs/equipment.json      the agreed mob gear table (proposed_equipment.json without its notes)
+config/computercraft-server.toml        CC: Tweaked server config with pushItems/pullItems/pushFluid/pullFluid
+                                        disabled: computers look, Refined Storage and Mekanism carry. The
+                                        wT: HiveCraft mod closes the same door in Advanced Peripherals: its
+                                        transfers reach a side of the block or the player, never a
+                                        peripheral on the network
+config/hivecraft-common.toml            written by the mod at first launch, not shipped: disk space for
+                                        normal (500000 bytes) and advanced (1000000) computers, and what the
+                                        energized anvil and table charge (fe_per_level 1000, xp_mb_per_point 20) and
+                                        the energized brewing stand (fe_per_brew 2000, besides its blaze powder)
+config/minecolonies-common.toml         generatesupplyloot = false: no supply ships or camps in loot chests
+config/minecolonies-server.toml         as the dev instance has it; allowinfinitecolonies = false is what limits a
+                                        player to one colony (and one supply ship or camp)
+config/mccustomraids-common.toml        Custom Raids on MineColonies' raid timing, 1.5x difficulty
+config/mccustomraids-raids.json         starter raid set: shamble, crawl, volley, patrol, sappers, horde, unlocked by
+                                        colony raid level 1 / 3 / 6 / 10 / 15 / 25, night only. A draft to tune
+config/improvedmobs/equipment-notes.md  the rules behind equipment.json and every cut from the generated table
+config_list.xlsx                        Mods (jars, installed and latest versions, sides, host vs joiner),
+                                        SP Config / MP Config (every setting the pack sets on purpose, and why)
+tools/depcheck.py                       offline check of every jar's declared dependency ranges (jar-in-jar
+                                        included) against what is in a mods folder; run it before a launch:
+                                        python -I tools/depcheck.py <instance>/minecraft/mods
+```
+
+Install: copy `kubejs/` and `config/` over the instance's `minecraft/` folder (delete KubeJS's example
+`client_scripts/main.js` and `startup_scripts/main.js` if they are there, or leave them, they only print), put
+`hivecraft-<version>.jar` (built in `mod/` with `gradlew build`) in `mods/`, start the world, run
+`/hivesetup` once as an operator. It reports every step in chat and writes `local/hive-game-data.json`
+for the API. Everything `/hivesetup` does also runs on every world load, so a world created with the
+script already in place needs no command; `/hivedump` no longer exists.
+
+What `/hivesetup` removes, and why, is in the header of `hive_setup.js`.
+
+Difficulty: nothing until a colony is founded, then a band per town hall level (1: 0-15, 2: 15-30, 3: 30-45,
+4: 45-60, 5: 60-80) that drifts up half a point per colony day and jumps to the next floor on an upgrade.
+`HIVE_DIFFICULTY` at the top of section 3d holds the numbers. Improved Mobs' own clock is off in the shipped
+config, so without the script the difficulty stays where it was last set.
+
+The game-data dump is not kept here: the game writes `<instance>/minecraft/local/hive-game-data.json` on every
+world load and the API imports it from there.
+
+## The HiveCraft instance
+
+The one instance to play: `HiveCraft` in Prism, made 2026-11-11 as a copy of `HiveCraft - Base` without its
+world, JourneyMap data, waypoints, backups, logs or world files under `local/`, with the old `hivecraft`
+0.6.0 jar replaced by the slim 1.2.0 one and this folder's `kubejs/` and `config/` laid over it. NeoForge
+21.1.265, CC: Tweaked 1.121.0, Advanced Peripherals 0.8.2a, 99 jars; `tools/depcheck.py` reports no dependency problems. `HiveCraft - Base` and
+`HiveCraft - Base - Backup` (the mod-era instances, with the day-30 test world) were left as they were.
+
+Since 2026-11-18 the instance holds `hivecraft` 1.4.1 (the crates, and the upgrade slot fix) and Trash Cans 1.1.2 with SuperMartijn642's
+Core Lib and Config Lib: 101 jars, `tools/depcheck.py` still clean. `config_list.xlsx` lists them.
+Since 2026-11-19 it holds `hivecraft` 1.7.1 (the recharging turtle; both of our turtles advanced only, without
+the ponder prompt, their upgrade locked in the turtle's screen; wake timers, so a turtle with no work switches
+itself off and is switched on again later; the Backpack Manager and the Backpack Link); still 101 jars.
+Since 2026-11-21 it holds `hivecraft` 1.8.0 (the AR Controller, a place holder; a peripheral casing in the
+Backpack Manager's recipe where the chest was); still 101 jars.
+Since 2026-11-22 it holds `hivecraft` 1.9.0 (the small crate, a single slot; the inventories file's player vitals,
+item details and backpack link marks); still 101 jars, `tools/depcheck.py` clean.
+Since 2026-11-24 it holds `hivecraft` 1.15.0 (a turtle that ran flat on a Turtle Dock is switched on again once the dock
+has charged it; Apotheosis' salvaging table keeps its grid, so pipes fill it with what can be salvaged, a computer
+behind a wired modem calls `salvageGrid()`, a redstone pulse salvages once and a signal left on salvages every
+second, and pipes take the output; the Energized Anvil and Energized Enchanting Table, which repair, rename, apply
+books and enchant for a computer, paid in FE and liquid experience); still 101 jars.
+Since 2026-11-25 it holds `hivecraft` 1.16.0 (the Energized Brewing Stand: three bottles on the left, an ingredient on
+top, blaze powder at the back, three outputs on the right, and a computer's `brew()` brews every bottle the ingredient
+does something to, for FE and blaze powder, one powder for twenty brews); still 101 jars.
+Since 2026-11-25 it holds `hivecraft` 1.17.0 (the inventories file carries every stack's NBT data, each backpack
+upgrade's settings and the player's experience bar and points; backpack upgrade settings the app asks for in
+`local/hive-backpack-settings.json` are set on the upgrade in the game and reported back); still 101 jars.
+Since 2026-11-28 it holds `hivecraft` 1.18.0 (reinforced glass: a clear block in a steel frame with the blast
+resistance of bedrock, which a wither and the dragon leave standing too); still 101 jars.
+Since 2026-11-28 it holds `hivecraft` 1.19.0 (the icon export draws every mob as well as every item, for the app's
+pictures of what a player killed); still 101 jars.
+
+Recipes the mod adds (they are in its jar, not in `hive_setup.js`): the small crate, one wooden trapdoor over
+two planks in a column; reinforced glass, four steel ingots at the corners and five glass panes in a plus,
+making four (any `c:ingots/steel`: Mekanism's or Railcraft's); the crate, two wooden trapdoors over a
+2×2 of planks; the medium crate, three wooden trapdoors over a 3×2 of planks; the recharging turtle, a new
+advanced turtle with a weak automata core and a diamond battery (it needs CC: Battery and Advanced Peripherals,
+both in the pack); the Backpack Link, a backpack upgrade (gold, eye of ender, gold / iron, upgrade base, iron /
+redstone block, advanced wireless modem (the ender modem), redstone block), and the Backpack Manager that works a linked backpack for a
+computer (iron, leather, iron / redstone, peripheral casing, redstone / iron, wired modem, iron; it takes a memory card);
+the AR Controller, a place holder peripheral for the glasses to come (glass pane, spyglass, glass pane / redstone, peripheral casing, redstone / iron, wired modem, iron);
+the Energized Anvil (iron, anvil, iron / redstone block, peripheral casing, redstone block / iron, wired modem, iron) and the Energized Enchanting Table
+(diamond, enchanting table, diamond / redstone block, peripheral casing, redstone block / obsidian, wired modem, obsidian) and the Energized Brewing Stand (blaze rod, brewing stand, blaze rod / redstone block, peripheral casing,
+redstone block / cobblestone, wired modem, cobblestone), worked by a computer;
+the Colony Bridge and the silk mining turtle as `mod/README.md` has them. They reach the app's catalog with the next game-data dump, which
+the game writes when the world loads.
+
+Two Advanced Peripherals settings live only in the instance, because this folder does not ship that config:
+`allowSaddleTurtleCapturePlayer = false` and `chatBoxPreventRunCommand = true`.
