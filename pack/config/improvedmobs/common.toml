@@ -119,7 +119,7 @@
 [ai]
 	#Whitelist for blocks, which can be actively broken.
 	#Usage: id|namespace|#tag. Put "!" infront to exclude blocks. E.g. "minecraft", "minecraft:dirt" or "#minecraft:planks"
-	"Block Break Whitelist" = ["computercraft", "advancedperipherals", "cc_battery", "toms_peripherals", "cccbridge", "mekanism", "create", "refinedstorage", "railcraft", "minecolonies", "domum_ornamentum", "structurize", "blockui", "multipiston", "mob_grinding_utils", "waystones", "sophisticatedbackpacks", "tombstone", "minecraft:obsidian", "#minecraft:beds"]
+	"Block Break Whitelist" = ["computercraft", "advancedperipherals", "cc_battery", "toms_peripherals", "cccbridge", "mekanism", "mffs", "create", "refinedstorage", "railcraft", "minecolonies", "domum_ornamentum", "structurize", "blockui", "multipiston", "mob_grinding_utils", "waystones", "sophisticatedbackpacks", "tombstone", "minecraft:obsidian", "#minecraft:beds"]
 	#Treat Block Whitelist as Blacklist
 	"Breaklist as Blacklist" = true
 	#Use the block breaking sound instead of a knocking sound

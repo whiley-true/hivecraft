@@ -1,0 +1,70 @@
+package com.whileytrue.hivecraft;
+
+import com.whileytrue.hivecraft.compat.ForceFields;
+import com.whileytrue.hivecraft.compat.PeripheralTargets;
+import com.whileytrue.hivecraft.net.HudPayload;
+import com.whileytrue.hivecraft.world.Countdowns;
+import com.whileytrue.hivecraft.world.HostSettings;
+import com.whileytrue.hivecraft.world.WorldRules;
+import com.whileytrue.hivecraft.world.WorldStart;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** HiveCraft's own mod, rebuilt for v2 one feature at a time. What it does on a client is in HiveCraftClient. */
+@Mod(HiveCraft.ID)
+public class HiveCraft {
+    public static final String ID = "hivecraft";
+    private static final Logger LOG = LoggerFactory.getLogger(ID);
+
+    public HiveCraft(IEventBus modBus, ModContainer container) {
+        container.registerConfig(ModConfig.Type.COMMON, HiveConfig.SPEC);
+        // force fields that can be hit, and worked by a computer: only with Modular Force Field System installed
+        if (ModList.get().isLoaded(ForceFields.MFFS)) ForceFields.register(modBus);
+        // what the server tells every client: the counters in the corner of the screen
+        modBus.addListener((RegisterPayloadHandlersEvent event) -> event.registrar("1")
+                .playToClient(HudPayload.TYPE, HudPayload.CODEC, (payload, context) -> HudPayload.setLatest(payload)));
+        NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
+            HostSettings.applyTo(event.getServer());
+            WorldRules.started(event.getServer());
+            WorldStart.started(event.getServer());
+            Countdowns.started(event.getServer());
+            // a changed Advanced Peripherals must not pass unnoticed: say whether the patch took
+            PeripheralTargets.patchApplied().ifPresent(applied -> {
+                if (applied) LOG.info("Advanced Peripherals: transfers to network peripherals are off");
+                else LOG.error("Advanced Peripherals is NOT patched: its peripherals can move items through the network");
+            });
+            if (ModList.get().isLoaded(ForceFields.MFFS)) {
+                if (ForceFields.patchApplied()) LOG.info("Modular Force Field System: projectors have a run time and a breach time");
+                else LOG.error("Modular Force Field System is NOT patched: a projector runs for ever and comes back at once after a breach");
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+            WorldRules.stopped();
+            WorldStart.stopped();
+            Countdowns.stopped();
+        });
+        NeoForge.EVENT_BUS.addListener(WorldStart::tick);
+        NeoForge.EVENT_BUS.addListener(WorldStart::joined);
+        NeoForge.EVENT_BUS.addListener(WorldStart::left);
+        NeoForge.EVENT_BUS.addListener(WorldStart::respawned);
+        NeoForge.EVENT_BUS.addListener(WorldStart::protect);
+        NeoForge.EVENT_BUS.addListener(WorldStart::noMining);
+        NeoForge.EVENT_BUS.addListener(WorldStart::noBlockUse);
+        NeoForge.EVENT_BUS.addListener(WorldStart::noMobUse);
+        NeoForge.EVENT_BUS.addListener(WorldStart::noHitting);
+        NeoForge.EVENT_BUS.addListener(WorldRules::starving);
+        NeoForge.EVENT_BUS.addListener(WorldRules::insomnia);
+        NeoForge.EVENT_BUS.addListener(Countdowns::tick); // after WorldStart's, which decides whether the game is held
+        NeoForge.EVENT_BUS.addListener(Countdowns::joined);
+        NeoForge.EVENT_BUS.addListener(Countdowns::commands);
+    }
+}

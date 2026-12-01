@@ -1,5 +1,5 @@
 # HiveCraft v2: the database and the app (the API with the built frontend inside it).
-# start.cmd runs both; dev.cmd runs the database alone and the API and frontend outside Docker.
+# cli.py start runs both; cli.py dev runs the database alone and the API and frontend outside Docker.
 # The values in ${...} come from .env beside this file, with the defaults shown.
 name: hivecraft-v2
 
@@ -13,7 +13,7 @@ services:
     volumes:
       - db:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:${DB_PORT:-5433}:5432" # this machine only: for dev.cmd and database tools
+      - "127.0.0.1:${DB_PORT:-5433}:5432" # this machine only: for cli.py dev and database tools
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U hive -d hivecraft_v2"]
       interval: 2s

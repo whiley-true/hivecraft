@@ -10,17 +10,19 @@ the status file the app reads. No Hive Mind.
 kubejs/server_scripts/hive_setup.js     the main KubeJS script: game-data dump, Enhanced Celestials
                                         announcements off, Railcraft seasons off, game rules, the pack's
                                         recipes (Apothic Spawners' own are untouched: a spawner runs with no player
-                                        nearby for a nether star), the redstone peripherals taken out of play, the CC item-moving
+                                        nearby for a nether star), the redstone peripherals taken out of play, creative items and
+                                        Refined Storage fluid storage uncraftable and hidden, the CC item-moving
                                         check, the no-late-game-drops filter on monster deaths (diamond gear gets through rarely), the colony-driven
-                                        difficulty (Improved Mobs' value set from the town hall level once a minute)
-                                        and a one-time Chunky pregeneration of 512 blocks around spawn
+                                        difficulty (Improved Mobs' value set from the town hall level once a minute). The Chunky pregeneration it
+                                        used to start is the mod's now
 kubejs/server_scripts/hive_chunk_analysis.js   the block tag `hivecraft:chunk_analysis` (ores, spawners, ancient city blocks, bedrock)
                                         an analysing turtle hands to its Geo Scanner (tempTurtle/analyse)
 kubejs/assets/journeymap/lang/          replaces JourneyMap's "map saved" chat line, which printed the save path
 config/improvedmobs/common.toml         the pack's Improved Mobs config (no steal, fly, guardian mounts,
                                         neutral aggression or enchanting; block-break protection for the
-                                        hive, colony, rails and storage mods)
-config/improvedmobs/client.toml         difficulty HUD position
+                                        hive, colony, rails and storage mods, and the force field machines)
+config/improvedmobs/client.toml         Improved Mobs' own difficulty display off: the mod draws the counter, and only
+                                        once a colony exists
 config/improvedmobs/equipment.json      the agreed mob gear table (proposed_equipment.json without its notes)
 config/computercraft-server.toml        CC: Tweaked server config with pushItems/pullItems/pushFluid/pullFluid
                                         disabled: computers look, Refined Storage and Mekanism carry. The
@@ -31,6 +33,16 @@ config/hivecraft-common.toml            written by the mod at first launch, not 
                                         normal (500000 bytes) and advanced (1000000) computers, and what the
                                         energized anvil and table charge (fe_per_level 1000, xp_mb_per_point 20) and
                                         the energized brewing stand (fe_per_brew 2000, besides its blaze powder)
+config/advancedperipherals/world.toml   givePlayerBookOnJoin = false: no Advanced Peripherals book in a new player's
+                                        inventory; the rest as the instance has it
+config/advancedperipherals/peripherals.toml  enableNBTStorage = false: the NBT Storage block is no peripheral (its
+                                        recipe is removed and the item hidden by hive_setup.js); and the two
+                                        settings the instance already had, allowSaddleTurtleCapturePlayer = false
+                                        and chatBoxPreventRunCommand = true; playerDetMaxRange = 256, so a player
+                                        detector reaches 256 blocks and not across dimensions (that needs -1)
+config/mffs-common.toml                 giveGuidebookOnFirstJoin = false: no Modular Force Field System book in a new
+                                        player's inventory. The rest, its energy costs included, is left as the
+                                        mod has it and written by the game at first launch
 config/minecolonies-common.toml         generatesupplyloot = false: no supply ships or camps in loot chests
 config/minecolonies-server.toml         as the dev instance has it; allowinfinitecolonies = false is what limits a
                                         player to one colony (and one supply ship or camp)
@@ -110,5 +122,24 @@ redstone block / cobblestone, wired modem, cobblestone), worked by a computer;
 the Colony Bridge and the silk mining turtle as `mod/README.md` has them. They reach the app's catalog with the next game-data dump, which
 the game writes when the world loads.
 
-Two Advanced Peripherals settings live only in the instance, because this folder does not ship that config:
-`allowSaddleTurtleCapturePlayer = false` and `chatBoxPreventRunCommand = true`.
+Advanced Peripherals' `allowSaddleTurtleCapturePlayer = false` and `chatBoxPreventRunCommand = true` lived
+only in the instance until 2026-12-01; the shipped `peripherals.toml` carries them now.
+
+## Force fields (the HiveCraft v2 instance)
+
+Since 2026-12-01 the `HiveCraft v2` instance holds Modular Force Field System 5.4.44 (`mffs-5.4.44.jar`,
+from Modrinth; code MIT, assets all rights reserved; it needs nothing else) and `hivecraft` 2.14.0: 102
+jars, `tools/depcheck.py` clean. What the pack does with it:
+
+- `hive_setup.js` (header point 19) removes MFFS's own steel, the steel compound and the ingot smelted from
+  it, and hides both: every MFFS recipe takes `#c:ingots/steel`, so Mekanism's steel builds all of it. The
+  Infinite Power Card is hidden with the other creative items.
+- `config/mffs-common.toml` keeps the guide book out of new players' inventories.
+- `config/improvedmobs/common.toml` has `mffs` in the block-break list, so mobs cannot dig up a projector.
+- The mod makes a hit on a field cost the projector Fortron, holds a breached projector off for two
+  minutes, gives every projector a run time of ten minutes with ten to recharge, lets a team place one
+  projector, and gives the machines computer methods (`mod/README.md`); its numbers are in
+  `config/hivecraft-common.toml`, which the mod writes itself.
+
+Energy is as MFFS ships it: 400 FE for 1 Fortron, up to 200 Fortron a tick from one coercion deriver. Not
+tuned yet. The mod's part passes its game tests on a test server; none of it has been played.

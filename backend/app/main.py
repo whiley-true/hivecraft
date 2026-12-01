@@ -17,6 +17,8 @@ app.include_router(wiki_router)
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
+    """Whether the app is up and can reach its database. The game asks this every few seconds: it runs only
+    while a team's API answers with both "status" and "database" as "ok", and freezes otherwise."""
     try:
         with engine.connect() as conn:
             conn.execute(text("select 1"))

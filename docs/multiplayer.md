@@ -47,8 +47,16 @@ stream.
 
 ## Where the v2 instance stands against this
 
-The `HiveCraft v2` instance is a copy of v1's, so it does not meet the coordinate rules yet:
+The `HiveCraft v2` instance is a copy of v1's. Since 2026-12-01 the mod closes the first two gaps (what it
+changes, place by place, is in `mod/README.md`); none of it has been checked in game yet:
 
-- JourneyMap (a minimap and full map with coordinates) and FTB Chunks' map are still in the pack.
-- `reducedDebugInfo` is off (it is a game rule on the server and an option on the client).
-- It is a single-player instance; there is no dedicated server.
+- JourneyMap is the only map, with every coordinate display taken off by the mod. FTB Chunks stays for
+  claims and force loading; its map, minimap and waypoints are switched off. JourneyMap's waypoints are
+  switched off too, until HiveCraft has its own.
+- `reducedDebugInfo` is put on by the mod each time a world set up on the Host Game screen starts.
+- Not looked at: other mods that print positions (MineColonies' screens, Waystones, Jade, ComputerCraft's
+  `gps`), chat and death messages.
+- Not built: waypoints for a team, an alliance or everyone, the explored-chunks rule for setting one, and
+  choosing which waypoints show from the UI.
+- There is no dedicated server, but every world is opened to other players by its host's game, on the
+  port chosen at setup.

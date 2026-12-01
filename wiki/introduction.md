@@ -17,4 +17,5 @@ It will cover:
 - how a typical game goes, from the first night to a working hive
 - where to go next in this wiki
 
-To get HiveCraft running in the meantime, see [Setting up HiveCraft](setting-up-hivecraft.md).
+To get HiveCraft running in the meantime, see [Setting up as a host](setting-up-as-a-host.md) if you run
+it for others, or [Setting up as a player](setting-up-as-a-player.md) if you are joining someone.

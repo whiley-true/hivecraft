@@ -1,0 +1,152 @@
+package com.whileytrue.hivecraft.world;
+
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.saveddata.SavedData;
+
+/**
+ * HiveCraft's own settings for a world, kept in the world's data folder as hivecraft.dat. A world that was
+ * not set up on the Host Game screen has none, and gets the game's own behaviour.
+ *
+ * The rules the mod enforces today are fields of their own. Everything else the host chose (teams, commands,
+ * win conditions, starting resources) waits in the setup text until the part of HiveCraft that acts on it
+ * is built.
+ *
+ * It also keeps how far the world's start has come, for WorldStart: whether the pregeneration was begun and
+ * whether it finished, and every player who has been online.
+ */
+public class HiveWorldData extends SavedData {
+    private static final String NAME = "hivecraft";
+    /** The mobs' difficulty has not begun to rise. */
+    public static final float NO_DIFFICULTY = -1;
+
+    private boolean starvingKills = true;
+    private int insomniaDays = HostSettings.VANILLA_INSOMNIA_DAYS;
+    private int simulationDistance; // 0 = not fixed: the game's own
+    private String setup = "";
+    private boolean pregenerationBegun;
+    private boolean pregenerated;
+    private long startedAt = -1; // the game time at which the players were first let go; -1 = not yet
+    private float difficulty = NO_DIFFICULTY;
+    private final Set<String> seen = new HashSet<>(); // player names, in lower case
+
+    public static HiveWorldData get(MinecraftServer server) {
+        return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(HiveWorldData::new, HiveWorldData::load), NAME);
+    }
+
+    private static HiveWorldData load(CompoundTag tag, HolderLookup.Provider registries) {
+        HiveWorldData data = new HiveWorldData();
+        if (tag.contains("starvingKills")) data.starvingKills = tag.getBoolean("starvingKills");
+        if (tag.contains("insomniaDays")) data.insomniaDays = tag.getInt("insomniaDays");
+        data.simulationDistance = tag.getInt("simulationDistance");
+        data.setup = tag.getString("setup");
+        data.pregenerationBegun = tag.getBoolean("pregenerationBegun");
+        data.pregenerated = tag.getBoolean("pregenerated");
+        if (tag.contains("startedAt")) data.startedAt = tag.getLong("startedAt");
+        if (tag.contains("difficulty")) data.difficulty = tag.getFloat("difficulty");
+        for (Tag name : tag.getList("seen", Tag.TAG_STRING)) data.seen.add(name.getAsString());
+        return data;
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        tag.putBoolean("starvingKills", this.starvingKills);
+        tag.putInt("insomniaDays", this.insomniaDays);
+        tag.putInt("simulationDistance", this.simulationDistance);
+        tag.putString("setup", this.setup);
+        tag.putBoolean("pregenerationBegun", this.pregenerationBegun);
+        tag.putBoolean("pregenerated", this.pregenerated);
+        tag.putLong("startedAt", this.startedAt);
+        tag.putFloat("difficulty", this.difficulty);
+        ListTag names = new ListTag();
+        this.seen.forEach(name -> names.add(StringTag.valueOf(name)));
+        tag.put("seen", names);
+        return tag;
+    }
+
+    void set(HostSettings settings) {
+        this.starvingKills = settings.starvingKills();
+        this.insomniaDays = settings.insomniaDays();
+        this.simulationDistance = settings.simulationDistance();
+        this.setup = settings.setup();
+        this.setDirty();
+    }
+
+    /** False = hunger stops at half a heart whatever the difficulty. */
+    public boolean starvingKills() {
+        return this.starvingKills;
+    }
+
+    /** Days without sleep before phantoms may come for a player. */
+    public int insomniaDays() {
+        return this.insomniaDays;
+    }
+
+    /** The world's simulation distance, fixed when it was set up; 0 = not fixed. */
+    public int simulationDistance() {
+        return this.simulationDistance;
+    }
+
+    /** The whole setup the host chose, as JSON; empty for a world not set up on the Host Game screen. */
+    public String setup() {
+        return this.setup;
+    }
+
+    /** Whether the pregeneration was ever started: one started and not finished is carried on with. */
+    public boolean pregenerationBegun() {
+        return this.pregenerationBegun;
+    }
+
+    void setPregenerationBegun() {
+        this.pregenerationBegun = true;
+        this.setDirty();
+    }
+
+    /** Whether the world around spawn is made, or never had to be. */
+    public boolean pregenerated() {
+        return this.pregenerated;
+    }
+
+    void setPregenerated() {
+        this.pregenerated = true;
+        this.setDirty();
+    }
+
+    /** The game time at which the players were first let go, which the forfeit is counted from; -1 = they
+     *  have not been yet. */
+    public long startedAt() {
+        return this.startedAt;
+    }
+
+    void setStartedAt(long gameTime) {
+        this.startedAt = gameTime;
+        this.setDirty();
+    }
+
+    /** The mobs' difficulty as the pack's script last gave it; NO_DIFFICULTY = it has not begun to rise. */
+    public float difficulty() {
+        return this.difficulty;
+    }
+
+    void setDifficulty(float difficulty) {
+        if (this.difficulty == difficulty) return;
+        this.difficulty = difficulty;
+        this.setDirty();
+    }
+
+    /** Whether the player of this name has ever been online in this world. */
+    public boolean seen(String player) {
+        return this.seen.contains(player.toLowerCase(Locale.ROOT));
+    }
+
+    void see(String player) {
+        if (this.seen.add(player.toLowerCase(Locale.ROOT))) this.setDirty();
+    }
+}

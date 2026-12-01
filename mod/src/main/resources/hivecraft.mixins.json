@@ -1,0 +1,29 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.whileytrue.hivecraft.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BasePeripheralMixin",
+    "ForceFieldMachineMixin",
+    "ProjectorTickMixin"
+  ],
+  "client": [
+    "FtbClientMixin",
+    "FtbLargeMapMixin",
+    "FtbPlayerPosMixin",
+    "FtbWaypointManagerMixin",
+    "JourneyMapFullscreenMixin",
+    "JourneyMapLabelMixin",
+    "JourneyMapPopupMenuMixin",
+    "JourneyMapRadarMixin",
+    "JourneyMapStateMixin",
+    "JourneyMapWaypointFactoryMixin",
+    "JourneyMapWaypointMixin",
+    "JourneyMapWaypointSlotMixin",
+    "JourneyMapWorldDataMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

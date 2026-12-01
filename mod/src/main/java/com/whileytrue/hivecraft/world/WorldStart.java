@@ -1,0 +1,286 @@
+package com.whileytrue.hivecraft.world;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.logging.LogUtils;
+import com.whileytrue.hivecraft.HiveCraft;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.core.Holder;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import org.slf4j.Logger;
+
+/**
+ * When the players of a world may move. A world set up on the Host Game screen has a player start type,
+ * chosen on the setup summary:
+ *
+ *   Equal   nobody moves until the world is pregenerated and every player the host named has been online
+ *           once, so nobody has a head start
+ *   Any     nobody moves until the world is pregenerated
+ *
+ * The players the host named are the whitelisted ones, those a place is kept for on a team, and each
+ * team's leader.
+ *
+ * Until then the game is held: every player who is in it stands where they are. They can look around, chat
+ * and use their inventory; they cannot walk or jump, they cannot reach a block or a mob to mine, build,
+ * open or hit it, and nothing can hurt them. A line above the hotbar says what is being waited for.
+ * Spectators are left alone.
+ *
+ * A world with no pregeneration (the radius is off, or Chunky is not installed) counts as pregenerated. A
+ * world where the host named nobody has nobody to wait for. A world that was not set up on the Host Game
+ * screen, or was set up before there was a start type, is never held.
+ *
+ * The game is also held, at any time and not only at its start, while none of the teams' APIs is online
+ * and healthy (AppHealth). A world whose teams have no API address is not checked.
+ *
+ * Whatever the game is held for, the world is frozen as well as the players, as /tick freeze does it:
+ * nothing grows, burns, or moves, mobs stand still, and no time passes. That goes for the pregeneration
+ * too, which needs no ticking to make chunks. A frozen game never lets go of the chunks a mod asked for
+ * once (it only counts their time while it runs), so every chunk Chunky made would stay in memory: while
+ * the world is frozen by this, the counting is done here instead.
+ */
+public final class WorldStart {
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final ResourceLocation HELD = ResourceLocation.fromNamespaceAndPath(HiveCraft.ID, "held");
+    /** Takes the whole of an attribute away: a player with no speed and no jump stays put on their own
+     *  screen too, with none of the snapping back that correcting them from the server alone would show.
+     *  With no reach they have no block or mob under the crosshair, so their own game never starts to
+     *  mine, place, open or hit; the server refuses those besides (the listeners at the bottom). */
+    private static final AttributeModifier STILL = new AttributeModifier(HELD, -1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+    private static final List<Holder<Attribute>> STILLED = List.of(Attributes.MOVEMENT_SPEED, Attributes.JUMP_STRENGTH,
+            Attributes.BLOCK_BREAK_SPEED, Attributes.BLOCK_INTERACTION_RANGE, Attributes.ENTITY_INTERACTION_RANGE);
+    private static final int BEGIN_AFTER = 100; // ticks a server runs before the pregeneration is begun: Chunky is ready by then
+    private static final int SAY_EVERY = 20; // ticks between the lines above the hotbar: one fades after about three seconds
+    private static final double DRIFT = 0.5; // blocks a held player may be carried (water, a push) before being put back
+    private static final int CHECK_EVERY = 100; // ticks between asking the teams' APIs how they are
+
+    /** What the game is held for; NONE = it is not. */
+    private enum Hold { NONE, APP, PREGENERATION, PLAYERS }
+
+    /** Where a held player stands. Only across: they still fall to the ground. */
+    private record Place(ResourceKey<Level> level, double x, double z) {
+    }
+
+    private static boolean applies; // whether the world running has a start type at all
+    private static AppHealth apps; // the teams' APIs; null = no team has one, and nothing is checked
+    private static boolean froze; // whether the world is frozen, and by this
+    private static boolean equal;
+    private static List<String> awaited = List.of(); // the players the host named, in lower case
+    private static int radius; // of the pregeneration, in blocks; 0 = none
+    private static int ticks;
+    private static boolean begun; // whether this server has begun, or carried on with, the pregeneration
+    private static volatile int progress; // of the pregeneration, in percent
+    private static Hold hold = Hold.NONE;
+    private static final Map<UUID, Place> places = new HashMap<>();
+
+    private WorldStart() {
+    }
+
+    public static void started(MinecraftServer server) {
+        stopped();
+        String setup = HiveWorldData.get(server).setup();
+        if (setup.isEmpty()) return;
+        try {
+            JsonObject json = JsonParser.parseString(setup).getAsJsonObject();
+            JsonObject system = json.getAsJsonObject("system");
+            JsonElement around = system == null ? null : system.get("pregeneration_radius");
+            radius = around != null && around.getAsJsonPrimitive().isNumber() ? around.getAsInt() : 0; // "off" otherwise
+
+            JsonObject teams = json.getAsJsonObject("teams");
+            List<String> addresses = new ArrayList<>();
+            if (teams != null && teams.has("teams")) {
+                for (JsonElement team : teams.getAsJsonArray("teams")) {
+                    if (team.getAsJsonObject().has("api")) addresses.add(team.getAsJsonObject().get("api").getAsString());
+                }
+            }
+            if (!addresses.isEmpty()) apps = new AppHealth(addresses);
+
+            JsonObject world = json.getAsJsonObject("world");
+            if (world == null || !world.has("player_start_type")) return;
+            equal = "equal".equals(world.get("player_start_type").getAsString());
+
+            LinkedHashSet<String> names = new LinkedHashSet<>();
+            if (teams != null && teams.has("whitelisted")) {
+                teams.getAsJsonArray("whitelisted").forEach(name -> names.add(name.getAsString().toLowerCase(Locale.ROOT)));
+            }
+            if (teams != null && teams.has("teams")) {
+                for (JsonElement entry : teams.getAsJsonArray("teams")) {
+                    JsonObject team = entry.getAsJsonObject();
+                    if (team.has("reserved_for")) {
+                        team.getAsJsonArray("reserved_for").forEach(name -> names.add(name.getAsString().toLowerCase(Locale.ROOT)));
+                    }
+                    String leader = team.has("leader") ? team.get("leader").getAsString().toLowerCase(Locale.ROOT) : "";
+                    if (!leader.isBlank() && !leader.equals("random")) names.add(leader); // "random" = no leader was named
+                }
+            }
+            names.remove("");
+            awaited = List.copyOf(names);
+            applies = true;
+        } catch (RuntimeException e) {
+            LOGGER.warn("HiveCraft could not read the world's setup, so its start is not held", e);
+        }
+    }
+
+    public static void stopped() {
+        applies = false;
+        apps = null;
+        froze = false;
+        equal = false;
+        awaited = List.of();
+        radius = 0;
+        ticks = 0;
+        begun = false;
+        progress = 0;
+        hold = Hold.NONE;
+        places.clear();
+    }
+
+    /** Whether the players may move: the game is not held, for whatever reason. The forfeit is counted
+     *  from the first time this is so (Countdowns). */
+    public static boolean running() {
+        if (!applies && apps == null) return true;
+        return ticks > 0 && hold == Hold.NONE;
+    }
+
+    public static void tick(ServerTickEvent.Post event) {
+        if (!applies && apps == null) return;
+        MinecraftServer server = event.getServer();
+        HiveWorldData data = HiveWorldData.get(server);
+        ticks++;
+        if (apps != null && ticks % CHECK_EVERY == 1) apps.check();
+        if (applies && !data.pregenerated() && !begun && ticks >= BEGIN_AFTER) {
+            begun = true;
+            boolean running = radius > 0 && Pregeneration.begin(server, radius, data.pregenerationBegun(), percent -> progress = percent, () -> {
+                LOGGER.info("HiveCraft: the world is pregenerated");
+                HiveWorldData.get(server).setPregenerated();
+            });
+            if (running) data.setPregenerationBegun();
+            else data.setPregenerated(); // nothing to make, or nothing to make it with
+        }
+
+        hold = apps != null && !apps.anyUp() ? Hold.APP
+                : applies && !data.pregenerated() ? Hold.PREGENERATION
+                : applies && equal && waitingFor(data) > 0 ? Hold.PLAYERS
+                : Hold.NONE;
+        if (froze != (hold != Hold.NONE)) {
+            froze = hold != Hold.NONE;
+            server.tickRateManager().setFrozen(froze);
+            LOGGER.info(froze ? "HiveCraft: the game is held, so the world is frozen" : "HiveCraft: the world runs");
+        }
+        if (froze) {
+            // the game's own count of how long a chunk has been asked for, which stops with the world
+            for (ServerLevel level : server.getAllLevels()) level.getChunkSource().distanceManager.purgeStaleTickets();
+        }
+        if (hold == Hold.NONE && places.isEmpty()) return;
+        Component waiting = switch (hold) {
+            case APP -> Component.translatable("hivecraft.hold.app");
+            case PREGENERATION -> Component.translatable("hivecraft.hold.pregeneration", progress);
+            case PLAYERS -> Component.translatable("hivecraft.hold.players", waitingFor(data));
+            case NONE -> null;
+        };
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (hold == Hold.NONE || player.isSpectator()) {
+                release(player);
+            } else {
+                hold(player);
+                if (ticks % SAY_EVERY == 0) player.displayClientMessage(waiting, true);
+            }
+        }
+    }
+
+    /** How many of the players the host named have never been online. */
+    private static int waitingFor(HiveWorldData data) {
+        int missing = 0;
+        for (String name : awaited) {
+            if (!data.seen(name)) missing++;
+        }
+        return missing;
+    }
+
+    private static void hold(ServerPlayer player) {
+        for (Holder<Attribute> attribute : STILLED) {
+            AttributeInstance instance = player.getAttribute(attribute);
+            if (instance != null && !instance.hasModifier(HELD)) instance.addTransientModifier(STILL);
+        }
+        Place place = places.get(player.getUUID());
+        if (place == null || place.level() != player.level().dimension()) {
+            places.put(player.getUUID(), new Place(player.level().dimension(), player.getX(), player.getZ()));
+        } else if (Math.abs(player.getX() - place.x()) > DRIFT || Math.abs(player.getZ() - place.z()) > DRIFT) {
+            player.teleportTo(place.x(), player.getY(), place.z());
+        }
+    }
+
+    private static void release(ServerPlayer player) {
+        places.remove(player.getUUID());
+        for (Holder<Attribute> attribute : STILLED) {
+            AttributeInstance instance = player.getAttribute(attribute);
+            if (instance != null) instance.removeModifier(HELD);
+        }
+    }
+
+    /** Every player who comes online is remembered: Equal waits for each player the host named to have. */
+    public static void joined(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) HiveWorldData.get(player.server).see(player.getGameProfile().getName());
+    }
+
+    public static void left(PlayerEvent.PlayerLoggedOutEvent event) {
+        places.remove(event.getEntity().getUUID());
+    }
+
+    /** A player who comes back to life is held where they come back, not where they were. */
+    public static void respawned(PlayerEvent.PlayerRespawnEvent event) {
+        places.remove(event.getEntity().getUUID());
+    }
+
+    /** A player who cannot move cannot run or fight back, so nothing hurts them while the game is held. */
+    public static void protect(LivingIncomingDamageEvent event) {
+        if (hold != Hold.NONE && event.getEntity() instanceof ServerPlayer player && !player.isSpectator()) event.setCanceled(true);
+    }
+
+    /** Whether this player is one the game is holding. */
+    private static boolean held(Player player) {
+        return hold != Hold.NONE && player instanceof ServerPlayer && !player.isSpectator();
+    }
+
+    // A held player has no reach, so their own game asks for none of these. The server refuses them all
+    // the same: a game that was changed, or one that has not heard of the hold yet, may still ask.
+
+    public static void noMining(BlockEvent.BreakEvent event) {
+        if (held(event.getPlayer())) event.setCanceled(true);
+    }
+
+    public static void noBlockUse(PlayerInteractEvent.RightClickBlock event) {
+        if (held(event.getEntity())) event.setCanceled(true);
+    }
+
+    public static void noMobUse(PlayerInteractEvent.EntityInteract event) {
+        if (held(event.getEntity())) event.setCanceled(true);
+    }
+
+    public static void noHitting(AttackEntityEvent event) {
+        if (held(event.getEntity())) event.setCanceled(true);
+    }
+}
