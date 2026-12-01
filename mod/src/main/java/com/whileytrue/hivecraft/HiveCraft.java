@@ -3,10 +3,15 @@ package com.whileytrue.hivecraft;
 import com.whileytrue.hivecraft.compat.ForceFields;
 import com.whileytrue.hivecraft.compat.PeripheralTargets;
 import com.whileytrue.hivecraft.net.HudPayload;
+import com.whileytrue.hivecraft.net.SettingsChangePayload;
+import com.whileytrue.hivecraft.net.SettingsPayload;
+import com.whileytrue.hivecraft.net.SettingsRequestPayload;
 import com.whileytrue.hivecraft.world.Countdowns;
 import com.whileytrue.hivecraft.world.HostSettings;
+import com.whileytrue.hivecraft.world.LiveSettings;
 import com.whileytrue.hivecraft.world.WorldRules;
 import com.whileytrue.hivecraft.world.WorldStart;
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
@@ -29,9 +34,17 @@ public class HiveCraft {
         container.registerConfig(ModConfig.Type.COMMON, HiveConfig.SPEC);
         // force fields that can be hit, and worked by a computer: only with Modular Force Field System installed
         if (ModList.get().isLoaded(ForceFields.MFFS)) ForceFields.register(modBus);
-        // what the server tells every client: the counters in the corner of the screen
+        // what the server tells every client: the counters in the corner of the screen, and to a player whose
+        // game asks, the System settings and how the server is doing; and what the host's game asks changed
         modBus.addListener((RegisterPayloadHandlersEvent event) -> event.registrar("1")
-                .playToClient(HudPayload.TYPE, HudPayload.CODEC, (payload, context) -> HudPayload.setLatest(payload)));
+                .playToClient(HudPayload.TYPE, HudPayload.CODEC, (payload, context) -> HudPayload.setLatest(payload))
+                .playToClient(SettingsPayload.TYPE, SettingsPayload.CODEC, (payload, context) -> SettingsPayload.setLatest(payload))
+                .playToServer(SettingsRequestPayload.TYPE, SettingsRequestPayload.CODEC, (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player) LiveSettings.send(player);
+                })
+                .playToServer(SettingsChangePayload.TYPE, SettingsChangePayload.CODEC, (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player) LiveSettings.change(player, payload.id(), payload.value());
+                }));
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
             HostSettings.applyTo(event.getServer());
             WorldRules.started(event.getServer());
@@ -66,5 +79,6 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener(Countdowns::tick); // after WorldStart's, which decides whether the game is held
         NeoForge.EVENT_BUS.addListener(Countdowns::joined);
         NeoForge.EVENT_BUS.addListener(Countdowns::commands);
+        NeoForge.EVENT_BUS.addListener(LiveSettings::commands);
     }
 }

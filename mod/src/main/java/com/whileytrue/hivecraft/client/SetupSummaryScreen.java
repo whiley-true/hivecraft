@@ -1,7 +1,9 @@
 package com.whileytrue.hivecraft.client;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -9,10 +11,15 @@ import net.minecraft.client.gui.components.FittingMultiLineTextWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 
 /**
  * The whole setup of a world about to be created, to read or copy. Always shown when the host chooses
  * Create World; the world is created from here. Escape goes back to the setup instead.
+ *
+ * Above the setup, the players on the whitelist are listed by name (or that there is none): they are in
+ * the setup too, but the host should see who can join without reading for it. Copy to Clipboard copies
+ * the setup alone.
  *
  * The last choice of the setup is made here, under the text: the player start type, which says when the
  * players who join may move (WorldStart acts on it). The text is written again whenever it changes.
@@ -49,7 +56,7 @@ public class SetupSummaryScreen extends Screen {
     protected void init() {
         String text = this.config.get();
         int left = this.width / 2 - TEXT_WIDTH / 2;
-        this.addRenderableWidget(new FittingMultiLineTextWidget(left, 26, TEXT_WIDTH, this.height - 26 - 86, Component.literal(text), this.font));
+        this.addRenderableWidget(new FittingMultiLineTextWidget(left, 26, TEXT_WIDTH, this.height - 26 - 86, this.whitelisted().append(Component.literal(text)), this.font));
 
         this.addRenderableWidget(CycleButton.<HostChoices.StartType>builder(type -> Component.translatable(START + "." + type.name().toLowerCase(Locale.ROOT)))
                 .withValues(HostChoices.StartType.values())
@@ -71,6 +78,16 @@ public class SetupSummaryScreen extends Screen {
         }).bounds(this.width / 2 - 154, this.height - 28, 150, 20).build());
         this.addRenderableWidget(this.createButton);
         this.lookAtPort();
+    }
+
+    /** Above the setup: every player on the whitelist by name, one to a line, or that there is no whitelist. */
+    private MutableComponent whitelisted() {
+        if (!this.choices.whitelistOn) return Component.translatable("hivecraft.summary.whitelist.off").withStyle(ChatFormatting.YELLOW).append("\n\n");
+        List<String> names = HostChoices.names(this.choices.whitelist);
+        MutableComponent words = Component.translatable("hivecraft.summary.whitelist", names.size()).withStyle(ChatFormatting.YELLOW);
+        if (names.isEmpty()) words.append(Component.literal("\n").append(Component.translatable("hivecraft.summary.whitelist.none")).withStyle(ChatFormatting.RED));
+        for (String name : names) words.append(Component.literal("\n" + name).withStyle(ChatFormatting.WHITE));
+        return words.append("\n\n");
     }
 
     /** Decides whether the world can be created on the setup's port: it must be free on this computer

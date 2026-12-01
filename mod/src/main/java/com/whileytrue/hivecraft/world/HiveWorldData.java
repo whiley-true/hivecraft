@@ -29,7 +29,7 @@ public class HiveWorldData extends SavedData {
 
     private boolean starvingKills = true;
     private int insomniaDays = HostSettings.VANILLA_INSOMNIA_DAYS;
-    private int simulationDistance; // 0 = not fixed: the game's own
+    private int simulationDistance; // 0 = not set: the game's own
     private String setup = "";
     private boolean pregenerationBegun;
     private boolean pregenerated;
@@ -89,7 +89,18 @@ public class HiveWorldData extends SavedData {
         return this.insomniaDays;
     }
 
-    /** The world's simulation distance, fixed when it was set up; 0 = not fixed. */
+    void setSetup(String setup) {
+        this.setup = setup;
+        this.setDirty();
+    }
+
+    void setSimulationDistance(int chunks) {
+        this.simulationDistance = chunks;
+        this.setDirty();
+    }
+
+    /** The world's simulation distance, chosen when it was set up and the host's to change since
+     *  (LiveSettings); 0 = not set. */
     public int simulationDistance() {
         return this.simulationDistance;
     }

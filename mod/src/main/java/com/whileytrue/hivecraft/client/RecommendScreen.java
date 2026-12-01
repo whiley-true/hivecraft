@@ -11,8 +11,8 @@ import net.minecraft.network.chat.Component;
 
 /**
  * System, Determine Recommended Settings: asks how many teams, how many players and how many spectators the
- * host wants (each slider on its own, with the two counted together under them), and the performance rating
- * they want the game to come to on this computer. The answer (HostChoices.recommend) is kept, and shown in a
+ * host wants (each slider on its own, with the two counted together under them), and the server load they
+ * are aiming for on this computer. The answer (HostChoices.recommend) is kept, and shown in a
  * gold box on the System page, where a button sets the game up that way; nothing is changed from here.
  *
  * Only four of the settings recommended have a sum behind them. The rest are first guesses by the rating,
@@ -26,7 +26,7 @@ class RecommendScreen extends Screen {
     private int teams;
     private int players;
     private int spectators;
-    private int rating = 1; // the performance rating wanted: 0 Low, 1 Moderate, 2 High, 3 Ultra-High
+    private int rating = 1; // the server load aimed for: 0 Low, 1 Moderate, 2 High, 3 Ultra-High
 
     RecommendScreen(HostGameScreen setup, HostChoices choices) {
         super(Component.translatable("hivecraft.recommend.title"));

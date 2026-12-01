@@ -58,5 +58,6 @@ changes, place by place, is in `mod/README.md`); none of it has been checked in 
   `gps`), chat and death messages.
 - Not built: waypoints for a team, an alliance or everyone, the explored-chunks rule for setting one, and
   choosing which waypoints show from the UI.
-- There is no dedicated server, but every world is opened to other players by its host's game, on the
-  port chosen at setup.
+- Every world is opened to other players by its host's game, on the port chosen at setup. A dedicated
+  server is expected to be a main way to run a game as well; what the mod does on one so far is in
+  `mod/README.md` (the host there is an operator of level 4, or the console).

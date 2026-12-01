@@ -23,8 +23,8 @@ Host Game is pages, walked through with Next Page; the last has Create World.
 | Page | Sets |
 | --- | --- |
 | Load | only when worlds exist, and then shown first: the newest four (each button reads Load, the name and when it was last played), and the game's full list |
-| System | what `SystemTest` read of the computer; Check Again, under the graphics card line, and Determine Recommended Settings (gold-bordered until used; asks teams, players, spectators and the Performance Rating wanted, then shows `HostChoices.recommend`'s answer in a gold box with Use These Settings: view, simulation, kept-loaded chunks and computer time by the impact sums, the rest first guesses by rating); view distance, simulation distance and hives (1 to 5); chunks kept loaded, pregeneration (the estimate counts a square per team where teams spawn apart; one is made), computer time, scanners; team limits (computers, turtles, geo scanners, environment detectors and scans a minute per team, chunk-loading turtles and how many per team, on top of kept-loaded chunks; colony integrators and player detectors are not limited); backups by hours of play, or daily, one or several a day evenly apart from a first time (`backups_per_day`, `backup_times`); map pulls; scheduled downtime. A bar along the bottom predicts the cost (`HostChoices.impact`), and each slider has its own impact to its left, "?" where there is no sum yet |
-| Teams | team 1 to team 5, always listed, and a Teams slider for how many are in the game (one always, one to a hive; the rest are greyed out and left out of the setup); each team's name, colour, leader, reserved players, flag, anthem, and whether it may have a hive (`hive`, also a hexagon button beside its row; hives must cover the teams that may have one, not every team); a sixth row, the Defeated team (name, flag, anthem, never a hive; `teams.defeated_team`); claimed chunks per team (`teams.claimed_chunks_per_team`, moved from System); max players and max per team (50 at most), where new players go, a whitelist, spectators and how many start as spectators (50 at most, set apart from the players; a line shows the total, written as `server_slots`), team switching (off, limited, on), friendly fire, alliances, what becomes of a defeated team's players (join the Defeated team, as spectators or still playing, or join another team) |
+| System | what `SystemTest` read of the computer; Check Again, under the graphics card line, and Determine Recommended Settings (gold-bordered until used; asks teams, players, spectators and the Target Server Load, then shows `HostChoices.recommend`'s answer in a gold box with Use These Settings: view, simulation, active chunks and computer time by the impact sums, the rest first guesses by load); view distance, simulation distance and hives (1 to 5); active chunks per team (`active_chunks_per_team`), max active citizens per colony (`max_active_citizens`), pregeneration (the estimate counts a square per team where teams spawn apart; one is made), computer time, scanners; team limits (computers, turtles, geo scanners, environment detectors, geo scans and environment scans a minute per team, each on its own, chunk-loading turtles and how many per team, on top of active chunks; colony integrators and player detectors are not limited); backups by hours of play, or daily, one or several a day evenly apart from a first time (`backups_per_day`, `backup_times`); map pulls; scheduled downtime. A bar along the bottom predicts the cost (`HostChoices.impact`), and each slider down to the backups has its own impact to its left, under an "Impact on Server" heading: "?" where there is no sum yet, which is most of Computers and Team limits (pregeneration, backups, map pulls and downtime have none at all). A padlock to the right marks what cannot be changed once the game has started, and says so under the mouse. The list's scrollbar is at the right edge of the screen |
+| Teams | team 1 to team 5, always listed, and a Teams slider for how many are in the game (one always, one to a hive; the rest are greyed out and left out of the setup); each team's name (which follows its colour, "Red Team" to "Yellow Team", until the host writes one), colour, leader, reserved players, flag, anthem, and whether it may have a hive (`hive`, also a hexagon button beside its row; hives must cover the teams that may have one, not every team); a sixth row, the Defeated team (name, flag, anthem, never a hive; `teams.defeated_team`); claimed chunks per team (`teams.claimed_chunks_per_team`, moved from System); max players and max per team (50 at most), where new players go, a whitelist, spectators and how many start as spectators (50 at most, set apart from the players; a line shows the total, written as `server_slots`), team switching (off, limited, on), friendly fire, alliances, what becomes of a defeated team's players (join the Defeated team, as spectators or still playing, or join another team) |
 | Network | the port other players join on (`network.port`), with a line saying whether it is free; a row for each of team 1 to 5 with its API address and a Test button (`AppHealth.ask`: one `GET /api/health`), and Test All; the app's limits per team, a greyed-out Set Up Remote APIs, websocket limits |
 | World | the game: name, difficulty (no Peaceful), starving to death, commands (off, online vote, player vote) and the share who must agree. The world: seed, starting resources, days awake before phantoms, share asleep to skip the night. Lives: per player, a team pool, which is used first, buying. Spawning: by team, shared or random, and how far apart. The start: days to found a hive before forfeit |
 | Win | any number of: regicide, deathmatch, exodus, score, wonder, a time limit (length, tiebreaker order, sudden death or a draw); what happens after a win |
@@ -43,7 +43,7 @@ The setup's JSON has a part for each page: `system` (with `team_limits` inside i
 (`port`, `api`, `websockets`), `world`, `win_conditions`, `hivecraft`. A team's API address stays on the
 team's own entry (`teams.teams[].api`), beside its number (`team`, 1 to 5).
 
-Create World always shows the whole setup as JSON first (`SetupSummaryScreen`), to read or copy. The last
+Create World always shows the whole setup as JSON first (`SetupSummaryScreen`), to read or copy. Above the JSON it lists the whitelisted players by name, or says the whitelist is off (2.15.1). The last
 choice is made there: the **Player Start Type**, Equal or Any. The **port** other players join on is set
 on the Network page (1024 to 65535, the game's own 25565 to begin with; `network.port` in the setup, and
 `system.port` in a world set up before 2.14.0, which is still read). One out of range is not kept. The
@@ -52,6 +52,34 @@ summary names the port, and Create World is greyed out while it is in use on thi
 
 The Network page, team limits and the fixed five teams are 2.14.0's. They compile and are built into the
 jar, and have not been seen in game yet.
+
+## Settings while the game runs
+
+Since 2.15.0. The System numbers are defined once, in `world/SystemSettings`, for the Host Game screen and
+the server alike. Six are fixed once the game has started (`SystemSettings.LOCKED`), and have a padlock to
+their right wherever they are shown: the number of hives, the block and entity scanner cooldowns, the
+scanner free and max radius, and chunk-loading turtles (whether, and how many per team). The rest the host
+may change while the world runs: view distance, simulation distance (no longer the world's for good),
+active chunks per team, max active citizens, computer time, and the team limits.
+
+| Who | How |
+| --- | --- |
+| Every player | HiveCraft Settings, top right of the game menu (`client/GameSettingsScreen`): how the server is doing now (TPS and milliseconds a tick, chunks loaded, memory), asked for once a second, and every setting, greyed out |
+| The host of their own game (a Prism instance) | the same screen, with the sliders live |
+| An operator of level 4 on a dedicated server | the same screen, with the sliders live |
+| A dedicated server's console | `/hivecraft settings` lists them; `/hivecraft set <id> <value>` changes one (0 is off where a setting can be off) |
+
+The server decides who the host is and refuses what is fixed (`world/LiveSettings`), whatever a player's
+game asks. A change is written into the world's setup. View distance and simulation distance take effect
+at once: a dedicated server is told them, and at each start too; a host's own game has them put into its
+video settings, where the simulation distance is held and the view distance is the host's to move again.
+The others are only recorded, like the rest of the setup, until the parts that enforce them are built. A
+world that was not set up on the Host Game screen shows the starting values, and gets a setup at its first
+change.
+
+`gametest/SettingsTests` changes settings through the console's commands on the test server: a setting of
+each kind, one that can be off, a value between steps, what is fixed, a value out of range, and an operator
+below level 4. The screen and its packets compile and have not been seen in game.
 
 ## Every game is a multiplayer game
 

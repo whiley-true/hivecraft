@@ -8,7 +8,9 @@ import net.minecraft.client.resources.language.I18n;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.whileytrue.hivecraft.world.AppHealth;
 import com.whileytrue.hivecraft.world.HostSettings;
+import com.whileytrue.hivecraft.world.Num;
 import com.whileytrue.hivecraft.world.StartingResources;
+import com.whileytrue.hivecraft.world.SystemSettings;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -62,10 +64,13 @@ import net.minecraft.world.level.storage.LevelSummary;
  *   Load         only when there are worlds already, and then the page shown first: the newest few, and a
  *                way to the game's full list
  *   System       what this computer was tested as, and the settings that cost the most: view distance,
- *                simulation distance, how many hives, claims, chunks kept loaded, pregeneration, computers,
- *                what a team may have (computers, turtles, scanners, chunk-loading turtles), backups,
- *                downtime. The simulation distance and the number of hives are the world's for good. A bar
- *                along the bottom predicts what the settings will cost
+ *                simulation distance, how many hives, active chunks, active citizens, pregeneration,
+ *                computers, what a team may have (computers, turtles, scanners and their scans,
+ *                chunk-loading turtles), backups, downtime. A padlock to the right of a setting says it
+ *                cannot be changed once the game has started (SystemSettings.LOCKED): the number of hives,
+ *                the scanners' cooldowns and radii, and chunk-loading turtles. The rest the host may change
+ *                while the world runs (GameSettingsScreen). A bar along the bottom predicts what the
+ *                settings will cost
  *   Teams        team 1 to team 5 and how many of them are in the game (one always, one to a hive), who
  *                may join and where they go, spectators, and what becomes of a defeated team
  *   Network      the port other players join on, each team's API address and a test that it answers,
@@ -75,7 +80,8 @@ import net.minecraft.world.level.storage.LevelSummary;
  *   Win          the ways to win, any number of them, and what settles a game called on time
  *   HiveCraft    the hive's own limits, its turtles, and how fast the threat grows
  *   Colony       the colony's citizens, land, raids, defence and travel: suggestions only so far, every
- *                one greyed out and none of them recorded
+ *                one greyed out and none of them recorded. How many citizens a colony may have at work is
+ *                not here: it costs the server, and is on System
  *
  * Create World always shows the whole setup first (SetupSummaryScreen). The last choice is made there:
  * the player start type.
@@ -367,7 +373,7 @@ public class HostGameScreen extends Screen {
     }
 
     /** A slider for one of the numbered settings, as wide as a row. */
-    private IntSlider slider(HostChoices.Num setting) {
+    private IntSlider slider(Num setting) {
         HostChoices choices = this.choices;
         int steps = (setting.max() - setting.min()) / setting.step();
         return this.slider(WIDE, 0, steps, (choices.get(setting) - setting.min()) / setting.step(), step -> {
@@ -422,37 +428,43 @@ public class HostGameScreen extends Screen {
         list.glow(determine, () -> choices.recommended == null);
         if (choices.recommended != null) this.recommendedBox(list, choices.recommended);
 
-        // every slider here has its own impact to its left: what it alone is predicted to cost, or a
-        // question mark while there is no sum for it
+        // every slider down to the backups has its own impact to its left, under "Impact on Server": what
+        // it alone is predicted to cost, or a question mark while there is no sum for it. To the right of
+        // the ones that cannot be changed once the game has started, a padlock, which says so under the mouse
         list.ratesSliders = true;
-        list.heading(Component.translatable("hivecraft.host.head.performance"));
-        list.text(Component.translatable("hivecraft.host.system.impacts"));
-        list.impact(list.add(this.slider(WIDE, 4, 24, choices.viewDistance,
-                chunks -> Component.translatable("hivecraft.host.system.view", chunks), chunks -> choices.viewDistance = chunks, "hivecraft.host.system.view.info")),
+        list.impactHeading(list.heading(Component.translatable("hivecraft.host.head.performance")));
+        Num view = SystemSettings.VIEW;
+        list.impact(list.add(this.slider(WIDE, view.min(), view.max(), choices.viewDistance,
+                chunks -> Component.translatable("hivecraft.set.view_distance", chunks), chunks -> choices.viewDistance = chunks, "hivecraft.set.view_distance.info")),
                 choices::viewImpact);
-        list.impact(list.add(this.slider(WIDE, 5, 24, choices.simulationDistance,
-                chunks -> Component.translatable("hivecraft.host.system.simulation", chunks), chunks -> choices.simulationDistance = chunks, "hivecraft.host.system.simulation.info")),
+        Num simulation = SystemSettings.SIMULATION;
+        list.impact(list.add(this.slider(WIDE, simulation.min(), simulation.max(), choices.simulationDistance,
+                chunks -> Component.translatable("hivecraft.set.simulation_distance", chunks), chunks -> choices.simulationDistance = chunks, "hivecraft.set.simulation_distance.info")),
                 choices::simulationImpact);
         // one hive to a team: with fewer hives than teams, the last teams leave the game
-        this.hivesSlider = list.add(this.slider(WIDE, 1, SystemTest.MAX_HIVES, choices.hives,
-                hives -> Component.translatable("hivecraft.host.system.hives", hives), hives -> {
+        this.hivesSlider = list.lock(list.add(this.slider(WIDE, 1, SystemSettings.MAX_HIVES, choices.hives,
+                hives -> Component.translatable("hivecraft.set.max_hives", hives), hives -> {
                     choices.hives = hives;
                     // too few for the teams that may have one: the last teams leave the game
                     while (choices.hiveTeams() > hives && choices.teamCount > 1) choices.teamCount--;
                     if (this.teamsSlider != null) this.teamsSlider.set(choices.teamCount);
-                }, "hivecraft.host.system.hives.info"));
+                }, "hivecraft.set.max_hives.info")));
         list.impact(this.hivesSlider, choices::keptLoadedImpact);
-        for (HostChoices.Num setting : HostChoices.PERFORMANCE) {
+        for (Num setting : HostChoices.PERFORMANCE) {
             IntSlider slider = list.add(this.slider(setting));
             if (setting == HostChoices.KEPT_LOADED) list.impact(slider, choices::keptLoadedImpact);
-            // what a pregeneration comes to follows the teams and how they spawn, set on other pages
-            if (setting == HostChoices.PREGENERATION) this.refresh.add(slider::reword);
+            if (setting == HostChoices.PREGENERATION) {
+                list.noImpact(slider); // done before anyone plays: it costs a running game nothing
+                // what a pregeneration comes to follows the teams and how they spawn, set on other pages
+                this.refresh.add(slider::reword);
+            }
         }
 
         list.heading(Component.translatable("hivecraft.host.head.computers"));
-        for (HostChoices.Num setting : HostChoices.COMPUTERS) {
+        for (Num setting : HostChoices.COMPUTERS) {
             IntSlider slider = list.add(this.slider(setting));
             if (setting == HostChoices.COMPUTER_MS) list.impact(slider, choices::computerImpact);
+            if (SystemSettings.LOCKED.contains(setting)) list.lock(slider);
         }
 
         // what a team may have of the things that cost the server: none has a sum yet
@@ -460,12 +472,14 @@ public class HostGameScreen extends Screen {
         HostChoices.TEAM_LIMITS.forEach(setting -> list.add(this.slider(setting)));
         IntSlider loading = this.slider(HostChoices.TURTLES_LOADING);
         loading.active = choices.chunkTurtles;
-        list.add(onOff(WIDE, "hivecraft.host.hive.chunkTurtles", choices.chunkTurtles, value -> {
+        list.lock(list.add(onOff(WIDE, "hivecraft.host.hive.chunkTurtles", choices.chunkTurtles, value -> {
             choices.chunkTurtles = value;
             loading.active = value;
-        }));
-        list.add(loading);
+        })));
+        list.lock(list.add(loading));
 
+        // backups, map pulls and downtime are not rated: no impact beside them
+        list.ratesSliders = false;
         list.heading(Component.translatable("hivecraft.host.head.backups"));
         IntSlider everyHours = this.slider(HostChoices.BACKUP_HOURS);
         // daily backups: so many a day, evenly apart, the first at a time the host picks
@@ -862,7 +876,7 @@ public class HostGameScreen extends Screen {
 
         list.gap();
         list.text(Component.translatable("hivecraft.host.colony.note"));
-        this.suggested(list, "hivecraft.host.head.citizens", "startingCitizens", "maxCitizens", "food", "disease", "workInRain");
+        this.suggested(list, "hivecraft.host.head.citizens", "startingCitizens", "food", "disease", "workInRain");
         this.suggested(list, "hivecraft.host.head.land", "startingSize", "maxSize", "apart", "otherDimensions", "keptLoaded");
         this.suggested(list, "hivecraft.host.head.raids", "raids", "raidNights", "maxRaiders", "raidersBreakBlocks", "raidersBreakDoors");
         this.suggested(list, "hivecraft.host.head.defence", "guardDamage", "guardHealth", "mobsAttackCitizens", "pvp", "explosions");
@@ -897,12 +911,12 @@ public class HostGameScreen extends Screen {
             return Mth.clamp((int) Math.round(this.lowest + this.value * (this.highest - this.lowest)), this.lowest, this.highest);
         }
 
-        /** Moves the slider to a number without telling anyone: for a slider another setting has pushed. */
         /** Words the slider again, where they follow something set elsewhere. */
         void reword() {
             this.updateMessage();
         }
 
+        /** Moves the slider to a number without telling anyone: for a slider another setting has pushed. */
         void set(int number) {
             this.value = (Mth.clamp(number, this.lowest, this.highest) - this.lowest) / (double) (this.highest - this.lowest);
             this.updateMessage();

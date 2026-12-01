@@ -35,6 +35,7 @@ class TeamScreen extends Screen {
 
     private HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this);
     private Component problem;
+    private EditBox name;
 
     TeamScreen(HostGameScreen setup, HostChoices choices, HostChoices.Team team) {
         super(team == choices.defeatedTeam ? Component.translatable("hivecraft.team.defeated.title")
@@ -51,7 +52,7 @@ class TeamScreen extends Screen {
         LinearLayout rows = this.layout.addToContents(LinearLayout.vertical().spacing(6));
 
         Component nameLabel = Component.translatable("hivecraft.team.name");
-        EditBox name = new EditBox(this.font, 308, 20, nameLabel);
+        EditBox name = this.name = new EditBox(this.font, 308, 20, nameLabel);
         name.setMaxLength(32);
         name.setValue(this.team.name);
         name.setResponder(value -> this.team.name = value);
@@ -78,7 +79,12 @@ class TeamScreen extends Screen {
         who.addChild(CycleButton.<ChatFormatting>builder(colour -> Component.literal(HostChoices.colourName(colour)).withStyle(colour))
                 .withValues(HostChoices.COLOURS)
                 .withInitialValue(this.team.colour)
-                .create(0, 0, 150, 20, Component.translatable("hivecraft.team.colour"), (button, colour) -> this.team.colour = colour));
+                .create(0, 0, 150, 20, Component.translatable("hivecraft.team.colour"), (button, colour) -> {
+                    // a name the host has not written is the colour's: "Red Team" becomes "Yellow Team"
+                    boolean named = !this.team.name.isBlank() && !this.team.name.equals(defaultName(this.team.colour));
+                    this.team.colour = colour;
+                    if (!named) this.name.setValue(defaultName(colour));
+                }));
         Component leaderLabel = Component.translatable("hivecraft.team.leader");
         EditBox leader = new EditBox(this.font, 148, 20, leaderLabel);
         leader.setMaxLength(32);
@@ -101,6 +107,11 @@ class TeamScreen extends Screen {
                     this.team.hive = value;
                     if (this.choices.hives < this.choices.hiveTeams()) this.choices.hives = this.choices.hiveTeams();
                 }));
+    }
+
+    /** What a team of this colour is called until the host names it. */
+    private static String defaultName(ChatFormatting colour) {
+        return Component.translatable("hivecraft.team.default", HostChoices.colourName(colour)).getString();
     }
 
     private static Component fileName(Path file) {
@@ -166,7 +177,7 @@ class TeamScreen extends Screen {
     public void onClose() {
         if (this.team.name.isBlank()) {
             this.team.name = this.team == this.choices.defeatedTeam ? Component.translatable("hivecraft.team.defeated.name").getString()
-                    : Component.translatable("hivecraft.team.default", HostChoices.colourName(this.team.colour)).getString();
+                    : defaultName(this.team.colour);
         }
         this.setup.reopen();
     }

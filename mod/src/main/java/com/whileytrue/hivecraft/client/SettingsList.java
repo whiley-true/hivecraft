@@ -1,8 +1,10 @@
 package com.whileytrue.hivecraft.client;
 
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
@@ -31,11 +33,20 @@ class SettingsList extends ContainerObjectSelectionList<SettingsList.Row> {
     private static final IntSupplier NOT_MEASURED = () -> HostChoices.NOT_MEASURED;
     private static final int NOT_MEASURED_COLOUR = 0x808080;
 
-    /** Whether every slider on this page has its own impact beside it. One given none shows as not measured. */
+    /** Whether the sliders being added have their own impact beside them. One added while this is true and
+     *  given no impact shows as not measured, "?". */
     boolean ratesSliders;
+    private final Set<AbstractWidget> rated = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final Component IMPACT_HEADING = Component.translatable("hivecraft.host.impact.heading");
+    private AbstractWidget impactHeading; // the widget whose row has "Impact on Server" over the impacts
     private final Map<AbstractWidget, IntSupplier> impacts = new IdentityHashMap<>();
 
     private static final int GOLD = 0xFFFFAA00;
+    private static final int SHACKLE = 0xFFB0B0B0;
+    private static final int KEYHOLE = 0xFF3F2A00;
+    private static final Component LOCKED = Component.translatable("hivecraft.host.locked");
+    private final Set<AbstractWidget> unrated = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<AbstractWidget> locked = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<AbstractWidget, BooleanSupplier> glowing = new IdentityHashMap<>();
     private boolean boxing; // whether rows being added go inside a gold box
     private boolean boxOpened;
@@ -50,6 +61,13 @@ class SettingsList extends ContainerObjectSelectionList<SettingsList.Row> {
         return WIDE;
     }
 
+    /** The scrollbar at the right edge of the list, which is the screen's: not beside the rows, where the
+     *  game puts it and a padlock would be under it. */
+    @Override
+    protected int getScrollbarPosition() {
+        return this.getRight() - 6;
+    }
+
     /** One widget across the row; a narrower one sits in the middle. */
     <T extends AbstractWidget> T add(T widget) {
         this.addRow(new Row(List.of(widget)));
@@ -62,6 +80,7 @@ class SettingsList extends ContainerObjectSelectionList<SettingsList.Row> {
     }
 
     private void addRow(Row row) {
+        if (this.ratesSliders) row.widgets.stream().filter(widget -> widget instanceof AbstractSliderButton).forEach(this.rated::add);
         row.boxed = this.boxing;
         row.boxTop = this.boxing && !this.boxOpened;
         this.boxOpened = this.boxing;
@@ -95,9 +114,26 @@ class SettingsList extends ContainerObjectSelectionList<SettingsList.Row> {
         this.impacts.put(widget, level);
     }
 
+    /** "Impact on Server" to the left of this widget's row, over the impacts of the rows under it. */
+    void impactHeading(AbstractWidget widget) {
+        this.impactHeading = widget;
+    }
+
+    /** This widget's setting costs the server nothing worth rating: no impact beside it, not even "?". */
+    void noImpact(AbstractWidget widget) {
+        this.unrated.add(widget);
+    }
+
+    /** A padlock to the right of this widget's row: its setting cannot be changed once the game has started. */
+    <T extends AbstractWidget> T lock(T widget) {
+        this.locked.add(widget);
+        return widget;
+    }
+
     private IntSupplier impactOf(AbstractWidget widget) {
+        if (this.unrated.contains(widget)) return null;
         IntSupplier level = this.impacts.get(widget);
-        return level == null && this.ratesSliders && widget instanceof AbstractSliderButton ? NOT_MEASURED : level;
+        return level == null && this.rated.contains(widget) ? NOT_MEASURED : level;
     }
 
     static Component headingWords(Component words) {
@@ -154,6 +190,33 @@ class SettingsList extends ContainerObjectSelectionList<SettingsList.Row> {
             }
             IntSupplier impact = this.widgets.size() == 1 ? SettingsList.this.impactOf(this.widgets.get(0)) : null;
             if (impact != null) this.renderImpact(graphics, impact.getAsInt(), rowLeft - 6, top);
+            if (this.widgets.contains(SettingsList.this.impactHeading)) this.renderImpactHeading(graphics, rowLeft - 6, top);
+            if (this.widgets.stream().anyMatch(SettingsList.this.locked::contains)) this.renderLock(graphics, rowLeft + WIDE + 6, top + 5, mouseX, mouseY);
+        }
+
+        /** A padlock, 7 across and 9 down: a grey shackle over a gold body. Under the mouse it says why. */
+        private void renderLock(GuiGraphics graphics, int x, int y, int mouseX, int mouseY) {
+            graphics.fill(x + 1, y, x + 6, y + 1, SHACKLE);
+            graphics.fill(x + 1, y + 1, x + 2, y + 4, SHACKLE);
+            graphics.fill(x + 5, y + 1, x + 6, y + 4, SHACKLE);
+            graphics.fill(x, y + 4, x + 7, y + 9, GOLD);
+            graphics.fill(x + 3, y + 6, x + 4, y + 8, KEYHOLE);
+            boolean under = mouseX >= x - 2 && mouseX < x + 9 && mouseY >= y - 2 && mouseY < y + 11;
+            if (under && SettingsList.this.minecraft.screen != null) SettingsList.this.minecraft.screen.setTooltipForNextRenderPass(LOCKED);
+        }
+
+        /** "Impact on Server", ending at right and sitting at the bottom of the row: on as many lines as
+         *  the room to the left of the rows makes it. */
+        private void renderImpactHeading(GuiGraphics graphics, int right, int top) {
+            var font = SettingsList.this.minecraft.font;
+            int room = right - SettingsList.this.getX() - 2;
+            if (room < 30) return;
+            var lines = font.split(IMPACT_HEADING, room);
+            int y = top + 16 - lines.size() * font.lineHeight + 2;
+            for (var line : lines) {
+                graphics.drawString(font, line, right - font.width(line), y, 0xFFFFFF);
+                y += font.lineHeight;
+            }
         }
 
         /** The setting's own impact, ending at right: in words where there is room, else a square of its colour. */

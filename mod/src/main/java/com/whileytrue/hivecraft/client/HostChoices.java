@@ -4,7 +4,9 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.whileytrue.hivecraft.world.HostSettings;
+import com.whileytrue.hivecraft.world.Num;
 import com.whileytrue.hivecraft.world.StartingResources;
+import com.whileytrue.hivecraft.world.SystemSettings;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -67,45 +69,33 @@ class HostChoices {
     /** The ways to win. More than one can be on; none on is a game with no winner. */
     enum Win { TIME, REGICIDE, DEATHMATCH, EXODUS, SCORE, WONDER }
 
-    /**
-     * A setting that is a whole number on a slider. Its words are hivecraft.set.<id>, with .info for the
-     * tooltip and .off for nothing.
-     *
-     * @param step    the slider moves in steps of this
-     * @param divisor the number is shown and written divided by this: 15 with divisor 10 is 1.5
-     * @param zeroOff 0 means off, and is worded so
-     */
-    record Num(String id, int min, int max, int step, int start, int divisor, boolean zeroOff) {
-        Num(String id, int min, int max, int step, int start) {
-            this(id, min, max, step, start, 1, false);
-        }
-    }
-
-    // System. The starting values that v1 had are v1's: what the pack ran with
-    static final Num KEPT_LOADED = new Num("force_loaded_chunks_per_team", 25, 500, 25, 125);
-    static final Num COMPUTER_MS = new Num("computer_ms_per_tick", 1, 50, 1, 10);
+    // System. The settings the host may change once the world runs, and the ones fixed from then on, are
+    // SystemSettings': a server that runs on its own needs them too. View distance, simulation distance
+    // and hives are fields below, not sliders made from a Num
+    static final Num KEPT_LOADED = SystemSettings.ACTIVE_CHUNKS;
+    static final Num ACTIVE_CITIZENS = SystemSettings.ACTIVE_CITIZENS;
+    static final Num COMPUTER_MS = SystemSettings.COMPUTER_MS;
     static final Num PREGENERATION = new Num("pregeneration_radius", 0, 2048, 128, 512, 1, true);
-    static final List<Num> PERFORMANCE = List.of(KEPT_LOADED, PREGENERATION);
+    static final List<Num> PERFORMANCE = List.of(KEPT_LOADED, ACTIVE_CITIZENS, PREGENERATION);
     /** Teams: land a team may call its own. Claiming costs the server nothing, so it is not on System. */
     static final Num CLAIMED = new Num("claimed_chunks_per_team", 100, 2000, 100, 2000);
     /** Chunks a second one processor thread makes while a world is pregenerated: 16 threads made 4,225
      *  chunks in 72 to 105 seconds in the pack as it stood on 2026-12-01. A first guess for any other. */
     private static final double CHUNKS_PER_SECOND_PER_THREAD = 3;
-    static final Num BLOCK_COOLDOWN = new Num("block_scan_cooldown", 10, 100, 5, 10, 10, false);
-    static final Num ENTITY_COOLDOWN = new Num("entity_scan_cooldown", 10, 100, 5, 10, 10, false);
-    static final Num SCAN_FREE = new Num("scan_free_radius", 8, 24, 1, 8);
-    static final Num SCAN_MAX = new Num("scan_max_radius", 8, 64, 4, 24);
-    static final List<Num> COMPUTERS = List.of(COMPUTER_MS, BLOCK_COOLDOWN, ENTITY_COOLDOWN, SCAN_FREE, SCAN_MAX);
-    // what a team may have, where it costs the server: the things that scan, run programs and load chunks.
-    // Colony integrators and player detectors are not limited: each only reads what is already there (its
-    // own colony, the players online) when asked. Environment detectors are: they scan for entities
-    static final Num TURTLES_LOADING = new Num("chunk_loading_turtles_per_team", 1, 50, 1, 4);
-    static final Num TEAM_COMPUTERS = new Num("computers_per_team", 5, 200, 5, 50);
-    static final Num TEAM_TURTLES = new Num("turtles_per_team", 5, 200, 5, 50);
-    static final Num TEAM_GEO = new Num("geo_scanners_per_team", 0, 32, 1, 8, 1, true);
-    static final Num TEAM_ENVIRONMENT = new Num("environment_detectors_per_team", 0, 32, 1, 8, 1, true);
-    static final Num TEAM_SCANS = new Num("scans_per_minute_per_team", 10, 600, 10, 60);
-    static final List<Num> TEAM_LIMITS = List.of(TEAM_COMPUTERS, TEAM_TURTLES, TEAM_GEO, TEAM_ENVIRONMENT, TEAM_SCANS);
+    static final Num BLOCK_COOLDOWN = SystemSettings.BLOCK_COOLDOWN;
+    static final Num ENTITY_COOLDOWN = SystemSettings.ENTITY_COOLDOWN;
+    static final Num SCAN_FREE = SystemSettings.SCAN_FREE;
+    static final Num SCAN_MAX = SystemSettings.SCAN_MAX;
+    static final List<Num> COMPUTERS = SystemSettings.COMPUTERS;
+    // what a team may have, where it costs the server (SystemSettings says which, and why those)
+    static final Num TURTLES_LOADING = SystemSettings.TURTLES_LOADING;
+    static final Num TEAM_COMPUTERS = SystemSettings.TEAM_COMPUTERS;
+    static final Num TEAM_TURTLES = SystemSettings.TEAM_TURTLES;
+    static final Num TEAM_GEO = SystemSettings.TEAM_GEO;
+    static final Num TEAM_ENVIRONMENT = SystemSettings.TEAM_ENVIRONMENT;
+    static final Num GEO_SCANS = SystemSettings.GEO_SCANS;
+    static final Num ENVIRONMENT_SCANS = SystemSettings.ENVIRONMENT_SCANS;
+    static final List<Num> TEAM_LIMITS = SystemSettings.TEAM_LIMITS;
     // Network. What a team may ask of the app: its calls, and the live connections it holds open
     static final List<Num> API = List.of(
             new Num("api_requests_per_minute_per_team", 60, 6000, 60, 600),
@@ -252,7 +242,6 @@ class HostChoices {
         return this.wins(Win.REGICIDE) || this.wins(Win.DEATHMATCH) || this.wins(Win.EXODUS);
     }
 
-    /** A slider setting as it is shown: 2,500, or 1.5 where it is kept in tenths. */
     /** How many places a pregeneration has to be made around: every team's own spawn zone where teams
      *  spawn apart, else the one spawn. */
     int pregenerationZones() {
@@ -273,6 +262,7 @@ class HostChoices {
         return minutes < 60 ? minutes + " min" : minutes / 60 + " h " + minutes % 60 + " min";
     }
 
+    /** A slider setting as it is shown: 2,500, or 1.5 where it is kept in tenths. */
     static String shown(Num setting, int value) {
         return setting.divisor() > 1 ? String.format(Locale.ROOT, "%.1f", value / (double) setting.divisor()) : String.format(Locale.ROOT, "%,d", value);
     }
@@ -397,8 +387,8 @@ class HostChoices {
      * The performance settings recommended for a game the host described, on this computer. Null in
      * {@link #recommended} until the host has asked for one.
      *
-     * @param rating  the performance rating asked for: the impact the settings are to come to, 0 Low to
-     *                3 Ultra-High. A wish, not a limit: the settings are the fullest that still rate it
+     * @param rating  the server load aimed for: the impact the settings are to come to, 0 Low to
+     *                3 Ultra-High. An aim, not a limit: the settings are the fullest that still rate it
      * @param numbers the slider settings recommended, in the order they are shown
      * @param impact  what the recommended settings are predicted to cost
      */
@@ -423,6 +413,7 @@ class HostChoices {
         int simulation = simulationAt(step);
         Map<Num, Integer> numbers = new java.util.LinkedHashMap<>();
         numbers.put(KEPT_LOADED, 25 * (step + 1));
+        numbers.put(ACTIVE_CITIZENS, new int[] {100, 150, 250, 400}[rating]);
         numbers.put(PREGENERATION, new int[] {256, 512, 768, 1024}[rating]);
         numbers.put(COMPUTER_MS, 4 + step);
         numbers.put(BLOCK_COOLDOWN, new int[] {30, 20, 10, 10}[rating]);
@@ -433,7 +424,8 @@ class HostChoices {
         numbers.put(TEAM_TURTLES, new int[] {20, 50, 100, 150}[rating]);
         numbers.put(TEAM_GEO, new int[] {2, 8, 16, 32}[rating]);
         numbers.put(TEAM_ENVIRONMENT, new int[] {2, 8, 16, 32}[rating]);
-        numbers.put(TEAM_SCANS, new int[] {30, 60, 120, 240}[rating]);
+        numbers.put(GEO_SCANS, new int[] {30, 60, 120, 240}[rating]);
+        numbers.put(ENVIRONMENT_SCANS, new int[] {30, 60, 120, 240}[rating]);
         numbers.put(TURTLES_LOADING, new int[] {2, 4, 8, 16}[rating]);
         return new Recommended(teams, players, spectators, rating, view, simulation, teams, numbers,
                 this.impactOf(slots, view, simulation, teams * numbers.get(KEPT_LOADED), numbers.get(COMPUTER_MS)));
@@ -474,7 +466,7 @@ class HostChoices {
         return level(this.slots() * side * side * TICK_MS_PER_CHUNK / 50.0);
     }
 
-    /** Hives, and chunks kept loaded per team: the chunks every hive keeps running with nobody near. */
+    /** Hives, and active chunks per team: the chunks every hive keeps running with nobody near. */
     int keptLoadedImpact() {
         return level(Math.max(this.keptLoaded() * TICK_MS_PER_CHUNK / 50.0, this.keptLoaded() * GB_PER_CHUNK / Math.max(1, this.system.gameGb())));
     }
@@ -518,7 +510,7 @@ class HostChoices {
         this.write(system, COMPUTERS);
         JsonObject limits = new JsonObject();
         this.write(limits, TEAM_LIMITS);
-        limits.addProperty("chunk_loading_turtles", this.chunkTurtles);
+        limits.addProperty(SystemSettings.CHUNK_TURTLES, this.chunkTurtles);
         if (this.chunkTurtles) this.write(limits, TURTLES_LOADING);
         system.add("team_limits", limits);
         system.addProperty("backups", id(this.backups));

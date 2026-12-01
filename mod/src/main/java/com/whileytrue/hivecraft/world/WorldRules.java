@@ -14,8 +14,11 @@ import net.neoforged.neoforge.event.entity.player.PlayerSpawnPhantomsEvent;
 public final class WorldRules {
     private static final int TICKS_PER_DAY = 24000;
 
-    /** The simulation distance of the world this game is running, where it was fixed at setup; 0 = it was not. */
-    private static volatile int fixedSimulationDistance;
+    /** The simulation distance of the world this game is running, where it has one of its own; 0 = it has not. */
+    private static volatile int simulationDistance;
+    /** A view distance the host has just set, for the host's own game to take up where it is the server;
+     *  0 = none waiting. */
+    private static volatile int viewChange;
     /** The port the world this game is running is open to other players on; 0 = it was not set up on the
      *  Host Game screen, and is opened by nobody but the host. */
     private static volatile int hostPort;
@@ -23,23 +26,38 @@ public final class WorldRules {
     private WorldRules() {
     }
 
-    /** A world's simulation distance is chosen once, at setup. A server that runs on its own is told it
-     *  here; a player's own game takes it from their video settings, which HiveCraftClient holds to it. */
+    /** A world's view and simulation distance are chosen at setup, and the host may change them while it
+     *  runs (LiveSettings). A server that runs on its own is told them here; a player's own game takes them
+     *  from their video settings, where HiveCraftClient holds the simulation distance to the world's. */
     public static void started(MinecraftServer server) {
         HiveWorldData data = HiveWorldData.get(server);
-        fixedSimulationDistance = data.simulationDistance();
+        simulationDistance = data.simulationDistance();
         // no player sees real coordinates (docs/multiplayer.md): with this rule on, the debug screen (F3)
         // leaves out the position, the chunk and the block looked at. Put back on at every start, so it
         // cannot stay switched off.
         if (!data.setup().isEmpty()) server.getGameRules().getRule(GameRules.RULE_REDUCEDDEBUGINFO).set(true, server);
         hostPort = data.setup().isEmpty() ? 0 : portOf(data.setup());
-        if (fixedSimulationDistance > 0 && server.isDedicatedServer()) {
-            server.getPlayerList().setSimulationDistance(fixedSimulationDistance);
+        if (server.isDedicatedServer()) {
+            if (simulationDistance > 0) server.getPlayerList().setSimulationDistance(simulationDistance);
+            int view = LiveSettings.viewDistanceOf(data.setup());
+            if (view > 0) server.getPlayerList().setViewDistance(view);
+        }
+    }
+
+    /** The host has changed a setting while the world runs: the two the game itself has are put to work. */
+    static void changed(MinecraftServer server, Num setting, int value) {
+        if (setting.equals(SystemSettings.VIEW)) {
+            if (server.isDedicatedServer()) server.getPlayerList().setViewDistance(value);
+            else viewChange = value;
+        } else if (setting.equals(SystemSettings.SIMULATION)) {
+            simulationDistance = value;
+            if (server.isDedicatedServer()) server.getPlayerList().setSimulationDistance(value);
         }
     }
 
     public static void stopped() {
-        fixedSimulationDistance = 0;
+        simulationDistance = 0;
+        viewChange = 0;
         hostPort = 0;
     }
 
@@ -63,8 +81,15 @@ public final class WorldRules {
         return hostPort;
     }
 
-    public static int fixedSimulationDistance() {
-        return fixedSimulationDistance;
+    public static int simulationDistance() {
+        return simulationDistance;
+    }
+
+    /** The view distance the host has just set, once: 0 when there is none, or it has been taken. */
+    public static int takeViewChange() {
+        int view = viewChange;
+        viewChange = 0;
+        return view;
     }
 
     /** Starving to death off: hunger takes a player down to half a heart and no further, as the game
