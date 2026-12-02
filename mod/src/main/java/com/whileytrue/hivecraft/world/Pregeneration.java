@@ -9,7 +9,7 @@ import net.neoforged.fml.ModList;
 import org.slf4j.Logger;
 
 /**
- * Making the world around spawn before anyone plays, out to the radius the host set on the System page.
+ * Making the world around spawn before anyone plays, out to the radius the host set on the Config page.
  * Chunky, a mod of the pack, does the work; this starts it and hears when it is done.
  *
  * Chunky is reached by name, not compiled against, so the mod builds and runs without it. Without it there

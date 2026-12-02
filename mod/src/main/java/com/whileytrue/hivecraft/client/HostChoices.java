@@ -66,8 +66,11 @@ class HostChoices {
 
     enum AfterWin { END, CONTINUE }
 
+    /** How teams that win together are settled when allied victory is not allowed. */
+    enum JointWinners { SCORE, SUDDEN_DEATH }
+
     /** The ways to win. More than one can be on; none on is a game with no winner. */
-    enum Win { TIME, REGICIDE, DEATHMATCH, EXODUS, SCORE, WONDER }
+    enum Win { TIME, REGICIDE, DEATHMATCH, EXODUS, SCORE, WONDER, CAPTURE_THE_FLAG }
 
     // System. The settings the host may change once the world runs, and the ones fixed from then on, are
     // SystemSettings': a server that runs on its own needs them too. View distance, simulation distance
@@ -77,7 +80,7 @@ class HostChoices {
     static final Num COMPUTER_MS = SystemSettings.COMPUTER_MS;
     static final Num PREGENERATION = new Num("pregeneration_radius", 0, 2048, 128, 512, 1, true);
     static final List<Num> PERFORMANCE = List.of(KEPT_LOADED, ACTIVE_CITIZENS, PREGENERATION);
-    /** Teams: land a team may call its own. Claiming costs the server nothing, so it is not on System. */
+    /** Teams: land a team may call its own. Claiming costs the server nothing, so it is not on Config. */
     static final Num CLAIMED = new Num("claimed_chunks_per_team", 100, 2000, 100, 2000);
     /** Chunks a second one processor thread makes while a world is pregenerated: 16 threads made 4,225
      *  chunks in 72 to 105 seconds in the pack as it stood on 2026-12-01. A first guess for any other. */
@@ -214,6 +217,10 @@ class HostChoices {
     Tiebreak tiebreak = Tiebreak.SCORE_POPULATION;
     Stalemate stalemate = Stalemate.SUDDEN_DEATH;
     AfterWin afterWin = AfterWin.CONTINUE;
+    boolean alliedVictory = true;
+    JointWinners jointWinners = JointWinners.SCORE;
+    /** Win: minutes from the joint win to the sudden death that settles it. */
+    static final Num SUDDEN_DEATH_GRACE = new Num("sudden_death_grace_minutes", 0, 60, 5, 10);
 
     // HiveCraft
     boolean capturableTurtles = true;
@@ -624,6 +631,11 @@ class HostChoices {
             win.addProperty("length_days", this.lengthDays);
             win.add("tiebreakers", array(this.tiebreak == Tiebreak.SCORE_POPULATION ? List.of("score", "population") : List.of("population", "score")));
             win.addProperty("stalemate", id(this.stalemate));
+        }
+        win.addProperty("allied_victory", this.alliedVictory);
+        if (!this.alliedVictory) {
+            win.addProperty("joint_winners", id(this.jointWinners));
+            if (this.jointWinners == JointWinners.SUDDEN_DEATH) win.addProperty(SUDDEN_DEATH_GRACE.id(), this.get(SUDDEN_DEATH_GRACE));
         }
         win.addProperty("after_win", id(this.afterWin));
 

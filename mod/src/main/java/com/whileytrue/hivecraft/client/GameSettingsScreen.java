@@ -20,7 +20,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * HiveCraft Settings, from the game menu of a world being played: how its server is doing right now, and
- * the System settings it runs with (SystemSettings), laid out as on the System page of the Host Game screen.
+ * the settings it runs with (SystemSettings), laid out as on the Config page of the Host Game screen.
  *
  * Every player may read it. Only the host may change anything: the player whose own game is the server, or
  * an operator of level 4 on a server that runs on its own. The server decides who that is (LiveSettings);

@@ -63,25 +63,26 @@ import net.minecraft.world.level.storage.LevelSummary;
  *
  *   Load         only when there are worlds already, and then the page shown first: the newest few, and a
  *                way to the game's full list
- *   System       what this computer was tested as, and the settings that cost the most: view distance,
+ *   Config       what this computer was tested as, and the settings that cost the most: view distance,
  *                simulation distance, how many hives, active chunks, active citizens, pregeneration,
  *                computers, what a team may have (computers, turtles, scanners and their scans,
- *                chunk-loading turtles), backups, downtime. A padlock to the right of a setting says it
+ *                chunk-loading turtles), the app's limits and its websockets'. A padlock to the right of a setting says it
  *                cannot be changed once the game has started (SystemSettings.LOCKED): the number of hives,
  *                the scanners' cooldowns and radii, and chunk-loading turtles. The rest the host may change
  *                while the world runs (GameSettingsScreen). A bar along the bottom predicts what the
  *                settings will cost
+ *   System       backups, map pulls and downtime: nothing here is rated for what it costs
  *   Teams        team 1 to team 5 and how many of them are in the game (one always, one to a hive), who
  *                may join and where they go, spectators, and what becomes of a defeated team
- *   Network      the port other players join on, each team's API address and a test that it answers,
- *                the app's limits and its websockets'
+ *   Network      the port other players join on, each team's API address and a test that it answers
  *   World        the game (name, difficulty, starving, commands), the world (seed, starting resources,
  *                phantoms, sleeping), lives, spawning and the forfeit
- *   Win          the ways to win, any number of them, and what settles a game called on time
- *   HiveCraft    the hive's own limits, its turtles, and how fast the threat grows
- *   Colony       the colony's citizens, land, raids, defence and travel: suggestions only so far, every
- *                one greyed out and none of them recorded. How many citizens a colony may have at work is
- *                not here: it costs the server, and is on System
+ *   Win          the ways to win and the time limit, greyed out until they are built; whether allied teams
+ *                may win together, and if not how joint winners are settled; what happens after a win
+ *   Hive         the hive's own limits, its turtles, and how fast the threat grows; then the colony's
+ *                citizens, land, raids and defence: suggestions only so far, every one greyed out and
+ *                none of them recorded. How many citizens a colony may have at work is not here: it
+ *                costs the server, and is on Config
  *
  * Create World always shows the whole setup first (SetupSummaryScreen). The last choice is made there:
  * the player start type.
@@ -108,7 +109,7 @@ public class HostGameScreen extends Screen {
     private static final int LOOK_EVERY = 20; // ticks between looking whether the port is still free
     private static final Component TEST = Component.translatable("hivecraft.network.test");
     private static final Component TESTING = Component.translatable("hivecraft.network.test.asking");
-    private static final int IMPACT_BAR = 16; // the height of the bar along the bottom of System
+    private static final int IMPACT_BAR = 16; // the height of the bar along the bottom of Config
     static final int[] IMPACT_COLOURS = {0x55FF55, 0xFFFF55, 0xFFAA00, 0xFF5555}; // Low, Moderate, High, Ultra-High
 
     private static CreateWorldScreen choicesFor;
@@ -125,11 +126,11 @@ public class HostGameScreen extends Screen {
     /** What has to be looked at again every tick: words that count something set elsewhere, and the rows
      *  greyed out for the teams not in the game. */
     private final List<Runnable> refresh = new ArrayList<>();
-    private IntSlider hivesSlider; // Hives on System and Teams on Teams push each other: one hive to a team
+    private IntSlider hivesSlider; // Hives on Config and Teams on Teams push each other: one hive to a team
     private IntSlider teamsSlider;
     private int ticks;
     private TabNavigationBar tabs;
-    private SettingsList.Page systemPage;
+    private SettingsList.Page performancePage;
     private Button forward;
     private boolean vanillaReady;
 
@@ -172,14 +173,14 @@ public class HostGameScreen extends Screen {
         this.sliders.clear();
         this.refresh.clear();
         if (!this.worlds.isEmpty()) this.pages.add(new LoadTab());
-        this.systemPage = this.systemPage();
-        this.pages.add(this.systemPage);
+        this.performancePage = this.performancePage();
+        this.pages.add(this.performancePage);
+        this.pages.add(this.systemPage());
         this.pages.add(this.teamsPage());
         this.pages.add(this.networkPage());
         this.pages.add(this.worldPage());
         this.pages.add(this.winPage());
-        this.pages.add(this.hiveCraftPage());
-        this.pages.add(this.colonyPage());
+        this.pages.add(this.hivePage());
         this.tabs = TabNavigationBar.builder(this.tabManager, this.width).addTabs(this.pages.toArray(new Tab[0])).build();
         this.addRenderableWidget(this.tabs);
 
@@ -296,10 +297,10 @@ public class HostGameScreen extends Screen {
         RenderSystem.enableBlend();
         graphics.blit(Screen.FOOTER_SEPARATOR, 0, this.height - this.layout.getFooterHeight() - 2, 0.0F, 0.0F, this.width, 2, 32, 2);
         RenderSystem.disableBlend();
-        if (this.tabManager.getCurrentTab() == this.systemPage) this.renderImpact(graphics);
+        if (this.tabManager.getCurrentTab() == this.performancePage) this.renderImpact(graphics);
     }
 
-    /** The bar along the bottom of System: what the settings as they stand are predicted to cost a full
+    /** The bar along the bottom of Config: what the settings as they stand are predicted to cost a full
      *  game, and on the right, in a colour, how heavy that is for this computer. */
     private void renderImpact(GuiGraphics graphics) {
         HostChoices.Impact impact = this.choices.impact();
@@ -407,9 +408,9 @@ public class HostGameScreen extends Screen {
         return list.add(box);
     }
 
-    private SettingsList.Page systemPage() {
+    private SettingsList.Page performancePage() {
         // the impact bar sits under the list, above the buttons
-        SettingsList.Page page = new SettingsList.Page(Component.translatable("hivecraft.host.tab.system"), this.minecraft, IMPACT_BAR);
+        SettingsList.Page page = new SettingsList.Page(Component.translatable("hivecraft.host.tab.performance"), this.minecraft, IMPACT_BAR);
         SettingsList list = page.list;
         HostChoices choices = this.choices;
         SystemTest test = choices.system;
@@ -428,7 +429,7 @@ public class HostGameScreen extends Screen {
         list.glow(determine, () -> choices.recommended == null);
         if (choices.recommended != null) this.recommendedBox(list, choices.recommended);
 
-        // every slider down to the backups has its own impact to its left, under "Impact on Server": what
+        // every slider under the heading has its own impact to its left, under "Impact on Server": what
         // it alone is predicted to cost, or a question mark while there is no sum for it. To the right of
         // the ones that cannot be changed once the game has started, a padlock, which says so under the mouse
         list.ratesSliders = true;
@@ -478,8 +479,22 @@ public class HostGameScreen extends Screen {
         })));
         list.lock(list.add(loading));
 
-        // backups, map pulls and downtime are not rated: no impact beside them
-        list.ratesSliders = false;
+        // what teams may ask of the app, and the live connections they hold open: none has a sum yet, so
+        // each shows "?". Written into the setup under network all the same
+        list.heading(Component.translatable("hivecraft.host.head.api"));
+        HostChoices.API.forEach(setting -> list.add(this.slider(setting)));
+
+        list.heading(Component.translatable("hivecraft.host.head.websockets"));
+        HostChoices.WEBSOCKETS.forEach(setting -> list.add(this.slider(setting)));
+        return page;
+    }
+
+    /** Backups, map pulls and downtime. None is rated: no impact beside them, and no bar along the bottom. */
+    private SettingsList.Page systemPage() {
+        SettingsList.Page page = new SettingsList.Page(Component.translatable("hivecraft.host.tab.system"), this.minecraft);
+        SettingsList list = page.list;
+        HostChoices choices = this.choices;
+
         list.heading(Component.translatable("hivecraft.host.head.backups"));
         IntSlider everyHours = this.slider(HostChoices.BACKUP_HOURS);
         // daily backups: so many a day, evenly apart, the first at a time the host picks
@@ -625,7 +640,7 @@ public class HostGameScreen extends Screen {
         this.refresh.add(() -> total.setMessage(Component.translatable("hivecraft.host.teams.total", choices.slots(), choices.maxPlayers, choices.slots() - choices.maxPlayers)));
 
         list.heading(Component.translatable("hivecraft.host.head.rules"));
-        list.add(this.slider(HostChoices.CLAIMED)); // moved from System: claiming land costs the server nothing
+        list.add(this.slider(HostChoices.CLAIMED)); // moved from Config: claiming land costs the server nothing
         list.add(choice(HALF, "hivecraft.host.teams.switching", HostChoices.Switching.values(), choices.switching, value -> choices.switching = value),
                 onOff(HALF, "hivecraft.host.teams.friendlyFire", choices.friendlyFire, value -> choices.friendlyFire = value));
         // what an alliance allows is still to be designed: the button is its place
@@ -654,8 +669,7 @@ public class HostGameScreen extends Screen {
         return Component.literal(hive ? "\u2B22" : "\u2B21").withStyle(hive ? ChatFormatting.GOLD : ChatFormatting.GRAY);
     }
 
-    /** The game's port, where each team's API answers and a test that it does, and what teams may ask
-     *  of the app. */
+    /** The game's port, and where each team's API answers and a test that it does. */
     private SettingsList.Page networkPage() {
         SettingsList.Page page = new SettingsList.Page(Component.translatable("hivecraft.host.tab.network"), this.minecraft);
         SettingsList list = page.list;
@@ -721,14 +735,6 @@ public class HostGameScreen extends Screen {
         }
         list.add(Button.builder(Component.translatable("hivecraft.network.testAll"), pressed -> tests.forEach(Runnable::run))
                 .width(HALF).tooltip(tip("hivecraft.network.testAll.info")).build());
-
-        list.heading(Component.translatable("hivecraft.host.head.api"));
-        HostChoices.API.forEach(setting -> list.add(this.slider(setting)));
-        // a team running its own database and tools against its hive's data: still to be designed
-        list.add(toCome(WIDE, "hivecraft.host.system.remoteApis", "hivecraft.host.system.remoteApis.info"));
-
-        list.heading(Component.translatable("hivecraft.host.head.websockets"));
-        HostChoices.WEBSOCKETS.forEach(setting -> list.add(this.slider(setting)));
         return page;
     }
 
@@ -802,26 +808,21 @@ public class HostGameScreen extends Screen {
         return page;
     }
 
-    /** The ways to win, any number of them. Only recorded so far: each way's own settings are a button
-     *  greyed out until the way is designed. */
+    /** The ways to win and the time limit, all greyed out until they are built; then whether allied teams
+     *  may win together and how it is settled if not, and what happens after a win. */
     private SettingsList.Page winPage() {
         SettingsList.Page page = new SettingsList.Page(Component.translatable("hivecraft.host.tab.win"), this.minecraft);
         SettingsList list = page.list;
         HostChoices choices = this.choices;
 
-        // how allied teams count only matters to the ways that are about who is left
-        Button alliances = toCome(WIDE, "hivecraft.host.win.alliances", "hivecraft.host.win.alliances.info");
-        alliances.visible = choices.allianceWins();
-
         list.heading(Component.translatable("hivecraft.host.head.conditions"));
         list.text(Component.translatable("hivecraft.host.win.note"));
-        for (HostChoices.Win way : new HostChoices.Win[] {HostChoices.Win.REGICIDE, HostChoices.Win.DEATHMATCH, HostChoices.Win.EXODUS, HostChoices.Win.SCORE, HostChoices.Win.WONDER}) {
-            list.add(onOff(HALF, "hivecraft.host.win." + way.name().toLowerCase(Locale.ROOT), choices.wins(way), value -> {
-                choices.wins.put(way, value);
-                alliances.visible = choices.allianceWins();
-            }), toCome(HALF, "hivecraft.host.win.settings", "hivecraft.host.win.settings.info"));
+        for (HostChoices.Win way : new HostChoices.Win[] {HostChoices.Win.REGICIDE, HostChoices.Win.DEATHMATCH, HostChoices.Win.EXODUS, HostChoices.Win.SCORE, HostChoices.Win.WONDER, HostChoices.Win.CAPTURE_THE_FLAG}) {
+            // greyed out until the way is built: none can be turned on yet
+            CycleButton<Boolean> on = onOff(HALF, "hivecraft.host.win." + way.name().toLowerCase(Locale.ROOT), choices.wins(way), value -> choices.wins.put(way, value));
+            on.active = false;
+            list.add(on, toCome(HALF, "hivecraft.host.win.settings", "hivecraft.host.win.settings.info"));
         }
-        list.add(alliances);
 
         list.heading(Component.translatable("hivecraft.host.head.time"));
         // 5 to 200 days in steps of 5
@@ -835,23 +836,43 @@ public class HostGameScreen extends Screen {
             tiebreak.active = on;
             stalemate.active = on;
         };
-        list.add(onOff(WIDE, "hivecraft.host.win.time", choices.wins(HostChoices.Win.TIME), value -> {
+        CycleButton<Boolean> time = onOff(WIDE, "hivecraft.host.win.time", choices.wins(HostChoices.Win.TIME), value -> {
             choices.wins.put(HostChoices.Win.TIME, value);
             timed.run();
-        }));
+        });
+        time.active = false; // greyed out with the ways to win: not built yet
+        list.add(time);
         list.add(length);
         list.add(tiebreak);
         list.add(stalemate, toCome(HALF, "hivecraft.host.win.suddenDeath", "hivecraft.host.win.settings.info"));
         timed.run();
 
+        // allied teams that win together: both winners, or settled between them, by score or by a sudden
+        // death that starts after a grace period
         list.heading(Component.translatable("hivecraft.host.head.after"));
+        IntSlider grace = this.slider(HostChoices.SUDDEN_DEATH_GRACE);
+        List<CycleButton<HostChoices.JointWinners>> settle = new ArrayList<>();
+        Runnable allied = () -> {
+            settle.forEach(button -> button.active = !choices.alliedVictory);
+            grace.active = !choices.alliedVictory && choices.jointWinners == HostChoices.JointWinners.SUDDEN_DEATH;
+        };
+        list.add(onOff(WIDE, "hivecraft.host.win.alliedVictory", choices.alliedVictory, value -> {
+            choices.alliedVictory = value;
+            allied.run();
+        }));
+        settle.add(list.add(choice(WIDE, "hivecraft.host.win.joint", HostChoices.JointWinners.values(), choices.jointWinners, value -> {
+            choices.jointWinners = value;
+            allied.run();
+        })));
+        list.add(grace);
+        allied.run();
         list.add(choice(WIDE, "hivecraft.host.win.after", HostChoices.AfterWin.values(), choices.afterWin, value -> choices.afterWin = value));
         return page;
     }
 
-    /** The hive's fuel and disk limits, its turtles, and how fast the threat to it grows. The starting values that v1
-     *  had are v1's. */
-    private SettingsList.Page hiveCraftPage() {
+    /** The hive's fuel and disk limits, its turtles, and how fast the threat to it grows (the starting values
+     *  that v1 had are v1's); then the colony's settings, suggestions only. */
+    private SettingsList.Page hivePage() {
         SettingsList.Page page = new SettingsList.Page(Component.translatable("hivecraft.host.tab.hivecraft"), this.minecraft);
         SettingsList list = page.list;
         HostChoices choices = this.choices;
@@ -859,28 +880,21 @@ public class HostGameScreen extends Screen {
         list.heading(Component.translatable("hivecraft.host.head.hive"));
         HostChoices.HIVE.forEach(setting -> list.add(this.slider(setting)));
 
-        // chunk-loading turtles are a cost to the server, and so on System, under Team limits
+        // chunk-loading turtles are a cost to the server, and so on Config, under Team limits
         list.heading(Component.translatable("hivecraft.host.head.turtles"));
         list.add(onOff(WIDE, "hivecraft.host.hive.capturable", choices.capturableTurtles, value -> choices.capturableTurtles = value));
 
         list.heading(Component.translatable("hivecraft.host.head.threat"));
         HostChoices.THREAT.forEach(setting -> list.add(this.slider(setting)));
-        return page;
-    }
 
-    /** The colony's own settings: MineColonies' as the pack runs it. Suggestions only so far: each is a
-     *  button greyed out, showing the value the pack has now, and none is recorded in the setup. */
-    private SettingsList.Page colonyPage() {
-        SettingsList.Page page = new SettingsList.Page(Component.translatable("hivecraft.host.tab.colony"), this.minecraft);
-        SettingsList list = page.list;
-
-        list.gap();
+        // the colony's own settings: MineColonies' as the pack runs it. Suggestions only so far: each is a
+        // button greyed out, showing the value the pack has now, and none is recorded in the setup
+        list.heading(Component.translatable("hivecraft.host.head.colony"));
         list.text(Component.translatable("hivecraft.host.colony.note"));
-        this.suggested(list, "hivecraft.host.head.citizens", "startingCitizens", "food", "disease", "workInRain");
+        this.suggested(list, "hivecraft.host.head.citizens", "startingCitizens", "disease");
         this.suggested(list, "hivecraft.host.head.land", "startingSize", "maxSize", "apart", "otherDimensions", "keptLoaded");
         this.suggested(list, "hivecraft.host.head.raids", "raids", "raidNights", "maxRaiders", "raidersBreakBlocks", "raidersBreakDoors");
         this.suggested(list, "hivecraft.host.head.defence", "guardDamage", "guardHealth", "mobsAttackCitizens", "pvp", "explosions");
-        this.suggested(list, "hivecraft.host.head.travel", "teleportLevel", "allyTeleport");
         return page;
     }
 

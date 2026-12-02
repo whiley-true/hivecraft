@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The settings that cost the server, as numbers: what the System page of the Host Game screen sets before a
+ * The settings that cost the server, as numbers: what the Config page of the Host Game screen sets before a
  * world exists, and what the host may change afterwards while it runs (LiveSettings). Kept here, away from
  * any screen, because a server that runs on its own needs them too.
  *

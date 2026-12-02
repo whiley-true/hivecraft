@@ -13,7 +13,7 @@ import net.minecraft.network.chat.Component;
  * System, Determine Recommended Settings: asks how many teams, how many players and how many spectators the
  * host wants (each slider on its own, with the two counted together under them), and the server load they
  * are aiming for on this computer. The answer (HostChoices.recommend) is kept, and shown in a
- * gold box on the System page, where a button sets the game up that way; nothing is changed from here.
+ * gold box on the Config page, where a button sets the game up that way; nothing is changed from here.
  *
  * Only four of the settings recommended have a sum behind them. The rest are first guesses by the rating,
  * until they come from measuring: a session of stress tests, simulated games run under load, is planned

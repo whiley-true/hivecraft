@@ -190,7 +190,7 @@ class SettingsList extends ContainerObjectSelectionList<SettingsList.Row> {
             }
             IntSupplier impact = this.widgets.size() == 1 ? SettingsList.this.impactOf(this.widgets.get(0)) : null;
             if (impact != null) this.renderImpact(graphics, impact.getAsInt(), rowLeft - 6, top);
-            if (this.widgets.contains(SettingsList.this.impactHeading)) this.renderImpactHeading(graphics, rowLeft - 6, top);
+            if (SettingsList.this.impactHeading != null && this.widgets.contains(SettingsList.this.impactHeading)) this.renderImpactHeading(graphics, rowLeft - 6, top);
             if (this.widgets.stream().anyMatch(SettingsList.this.locked::contains)) this.renderLock(graphics, rowLeft + WIDE + 6, top + 5, mouseX, mouseY);
         }
 
