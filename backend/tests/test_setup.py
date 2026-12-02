@@ -76,15 +76,16 @@ def test_hives_are_never_fewer_than_the_teams_that_may_have_one(client):
 
 
 def test_the_sliders_are_the_mods():
-    """Every Num in the mod's Java that is in a setup has a field here with the same range, step and start."""
+    """Every Num in the mod's Java (the settings a host may change while the world runs) has a field here
+    with the same range, step and start. The rest of a setup is defined here alone."""
     if not MOD.is_dir():
         pytest.skip("the mod's sources are not here")
     found = {}
-    for source in (MOD / "world" / "SystemSettings.java", MOD / "client" / "HostChoices.java"):
+    for source in (MOD / "world" / "SystemSettings.java",):
         for name, low, high, step, start, divisor, off in NUM.findall(source.read_text(encoding="utf-8")):
             number = lambda text: CONSTANTS[text] if text in CONSTANTS else int(text)
             found[name] = (number(low), number(high), number(step), number(start), int(divisor or 1), off == "true")
-    assert len(found) > 40
+    assert len(found) > 15
     for name, (low, high, step, start, divisor, off) in found.items():
         field = setup.FIELDS.get(name)
         assert field is not None, f"{name} is a setting in the mod and not in the app"

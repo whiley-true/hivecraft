@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The Set up game page: the Host Game screen's choices, as a form built from GET /api/game/setup/form.
+// The Set up game page: the only place a game is set up. A form built from GET /api/game/setup/form.
 import { computed, onMounted, ref } from "vue";
 
 type Field = {
@@ -106,11 +106,18 @@ onMounted(load);
     <h1>Set up game</h1>
     <p v-if="failed">{{ failed }}</p>
     <template v-else-if="form && choices">
+      <p class="lead">Everything about a game is chosen here, saved, and then taken by the game when its world is created.</p>
+      <ol class="steps">
+        <li><strong>Choose and save.</strong> Go through the pages below and press Save.</li>
+        <li><strong>Make a pairing key</strong> on the <RouterLink to="/">home page</RouterLink>, if you have not got one.</li>
+        <li>
+          <strong>Create the world.</strong> On your own PC: <em>Host Game</em>, then <em>New Game from App</em>, in the game. On a
+          dedicated server: <code>run_cli server-setup</code>, before its first start.
+        </li>
+      </ol>
       <p class="note">
-        What the Host Game screen asks, kept in the app. A dedicated server takes it when
-        <code>run_cli server-setup</code> is given the pairing key, before the server's first start. A world
-        that already exists keeps the setup it has. Settings marked <span class="early">before the world</span>
-        only have an effect then. Teams' flags and anthems are not set here.
+        A world that already exists keeps the setup it was created with. Settings marked
+        <span class="early">before the world</span> only have an effect when the world is created.
       </p>
 
       <nav class="pages">
@@ -154,8 +161,8 @@ onMounted(load);
             </template>
 
             <template v-for="field in section.fields" :key="field.id">
-              <div v-if="applies(field)" class="field">
-                <label v-if="field.kind === 'flag'"><input v-model="choices[field.id]" type="checkbox" /> {{ field.label }}</label>
+              <div v-if="applies(field)" class="field" :class="{ under: field.when }">
+                <label v-if="field.kind === 'flag'" class="flag"><input v-model="choices[field.id]" type="checkbox" /> {{ field.label }}</label>
                 <template v-else-if="field.kind === 'many'">
                   <span class="label">{{ field.label }}</span>
                   <label v-for="(words, option) in field.options" :key="option" class="option">
@@ -189,7 +196,7 @@ onMounted(load);
           <li v-for="problem in problems" :key="problem">{{ problem }}</li>
         </ul>
         <p class="actions">
-          <button type="submit">Save</button>
+          <button type="submit" class="primary">Save</button>
           <button type="button" @click="reset">Starting values</button>
           <span v-if="changed" class="off">Not saved yet</span>
           <span v-else-if="justSaved" class="on">Saved</span>
@@ -203,11 +210,25 @@ onMounted(load);
 </template>
 
 <style scoped>
+.lead {
+  margin-bottom: 0.5rem;
+}
+.steps {
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 1rem 0.75rem 2.25rem;
+  background: #faf7ea;
+  border: 1px solid #eadfae;
+  border-radius: 6px;
+}
+.steps li + li {
+  margin-top: 0.25rem;
+}
 .pages {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   border-bottom: 1px solid #ddd;
-  margin-bottom: 1rem;
+  margin: 1.25rem 0 1rem;
 }
 .pages button {
   border: 0;
@@ -217,26 +238,54 @@ onMounted(load);
   font: inherit;
   border-bottom: 2px solid transparent;
 }
+.pages button:hover {
+  background: #f4f4f4;
+}
 .pages button.current {
   border-bottom-color: #c9a227;
   font-weight: 600;
 }
+h2 {
+  font-size: 1.1rem;
+  margin: 1.5rem 0 0.75rem;
+}
 .field {
-  margin: 0.6rem 0;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+/* a setting that only shows while another has a certain value sits in from the edge, under it */
+.field.under {
+  padding-left: 1rem;
+  border-left: 3px solid #eadfae;
+}
+.field > label:not(.flag) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
 }
 .field .label {
-  display: inline-block;
-  min-width: 22rem;
+  flex: 0 0 22rem;
+  max-width: 100%;
 }
 .field .option {
   display: block;
   margin-left: 1rem;
 }
+.field input:not([type="checkbox"]),
+.field select,
+.team input:not([type="checkbox"]),
+.team select {
+  font: inherit;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+}
 .field input[type="number"] {
   width: 7rem;
 }
 .field .note {
-  margin: 0.1rem 0 0;
+  margin: 0.15rem 0 0;
 }
 .team {
   display: flex;
@@ -250,6 +299,7 @@ onMounted(load);
 }
 .team .wide input {
   width: 20rem;
+  max-width: 100%;
 }
 .early {
   font-size: 0.8rem;
@@ -258,16 +308,41 @@ onMounted(load);
   border-radius: 4px;
   padding: 0 0.4rem;
   margin-left: 0.5rem;
+  white-space: nowrap;
 }
 .problems {
   color: #b3261e;
 }
+/* Save stays in reach however long the page is */
 .actions {
+  position: sticky;
+  bottom: 0;
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
   align-items: center;
+  margin: 1rem 0 0;
+  padding: 0.75rem 0;
   border-top: 1px solid #ddd;
-  padding-top: 1rem;
+  background: #fff;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+.actions button,
+.team button,
+form > div > button {
+  padding: 0.3rem 0.9rem;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+  background: #fff;
+}
+.actions button.primary {
+  background: #c9a227;
+  border-color: #a98a1c;
+  color: #fff;
+  font-weight: 600;
 }
 .note {
   color: #666;

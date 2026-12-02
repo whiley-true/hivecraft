@@ -67,7 +67,7 @@ curl -X POST http://127.0.0.1:8200/api/game/key
 
 Keep the key to yourself: anyone who has it can pair a world with your app.
 
-Then choose **Set up game** at the top of the page. It asks what the game's own Host Game screen asks: the
+Then choose **Set up game** at the top of the page. This is where a game is set up, and the only place: the
 world's name and seed, the teams, the rules, the ways to win and the limits. Go through its pages and
 choose **Save**. Step 5 hands what you saved to the server.
 

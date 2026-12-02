@@ -30,7 +30,10 @@ class SettingsList extends ContainerObjectSelectionList<SettingsList.Row> {
     static final int WIDE = 310;
     static final int HALF = 150;
 
-    private static final IntSupplier NOT_MEASURED = () -> HostChoices.NOT_MEASURED;
+    /** The level of a setting with no sum behind it yet: shown as "?". */
+    static final int NOT_MEASURED_LEVEL = -1;
+    static final int[] IMPACT_COLOURS = {0x55FF55, 0xFFFF55, 0xFFAA00, 0xFF5555}; // Low, Moderate, High, Ultra-High
+    private static final IntSupplier NOT_MEASURED = () -> NOT_MEASURED_LEVEL;
     private static final int NOT_MEASURED_COLOUR = 0x808080;
 
     /** Whether the sliders being added have their own impact beside them. One added while this is true and
@@ -109,7 +112,7 @@ class SettingsList extends ContainerObjectSelectionList<SettingsList.Row> {
     }
 
     /** What this widget's setting alone is predicted to cost, shown to the left of its row: 0 Low to
-     *  3 Ultra-High, or HostChoices.NOT_MEASURED. Asked for again every time the row is drawn. */
+     *  3 Ultra-High, or NOT_MEASURED_LEVEL. Asked for again every time the row is drawn. */
     void impact(AbstractWidget widget, IntSupplier level) {
         this.impacts.put(widget, level);
     }
@@ -224,7 +227,7 @@ class SettingsList extends ContainerObjectSelectionList<SettingsList.Row> {
             var font = SettingsList.this.minecraft.font;
             boolean measured = level >= 0;
             Component words = Component.translatable(measured ? "hivecraft.host.impact." + level : "hivecraft.host.impact.unknown");
-            int colour = measured ? HostGameScreen.IMPACT_COLOURS[level] : NOT_MEASURED_COLOUR;
+            int colour = measured ? IMPACT_COLOURS[level] : NOT_MEASURED_COLOUR;
             if (font.width(words) <= right - SettingsList.this.getX() - 2) {
                 graphics.drawString(font, words, right - font.width(words), top + 6, colour);
             } else {

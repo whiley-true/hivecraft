@@ -20,7 +20,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * HiveCraft Settings, from the game menu of a world being played: how its server is doing right now, and
- * the settings it runs with (SystemSettings), laid out as on the Config page of the Host Game screen.
+ * the settings it runs with (SystemSettings), laid out as on the Config page of the app's Set up game page.
  *
  * Every player may read it. Only the host may change anything: the player whose own game is the server, or
  * an operator of level 4 on a server that runs on its own. The server decides who that is (LiveSettings);
@@ -39,7 +39,7 @@ class GameSettingsScreen extends Screen {
     private HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this);
     private SettingsList list;
     private StringWidget now;
-    private final Map<String, HostGameScreen.IntSlider> sliders = new HashMap<>();
+    private final Map<String, IntSlider> sliders = new HashMap<>();
     /** What the host has moved and the server has not been told yet, by id. */
     private final Map<String, Integer> moved = new LinkedHashMap<>();
     private int shown = -1; // SettingsPayload.received() as it was when this was last drawn from it
@@ -97,9 +97,9 @@ class GameSettingsScreen extends Screen {
             return;
         }
         int steps = (setting.max() - setting.min()) / setting.step();
-        HostGameScreen.IntSlider slider = new HostGameScreen.IntSlider(SettingsList.WIDE, 0, steps, (setting.nearest(value) - setting.min()) / setting.step(), step -> {
+        IntSlider slider = new IntSlider(SettingsList.WIDE, 0, steps, (setting.nearest(value) - setting.min()) / setting.step(), step -> {
             int at = setting.min() + step * setting.step();
-            return setting.zeroOff() && at == 0 ? Component.translatable(key + ".off") : Component.translatable(key, HostChoices.shown(setting, at));
+            return setting.zeroOff() && at == 0 ? Component.translatable(key + ".off") : Component.translatable(key, worded(setting, at));
         }, step -> this.moved.put(setting.id(), setting.min() + step * setting.step()), Component.translatable(key + ".info"));
         slider.active = from.host() && !fixed;
         this.list.add(slider);
@@ -131,7 +131,7 @@ class GameSettingsScreen extends Screen {
         // the host's sliders are the host's own to move; anyone else's follow what the host does
         if (!latest.host()) {
             latest.values().forEach((id, value) -> {
-                HostGameScreen.IntSlider slider = this.sliders.get(id);
+                IntSlider slider = this.sliders.get(id);
                 Num setting = SystemSettings.byId(id);
                 if (slider != null && setting != null && value != SettingsPayload.NONE) slider.set((setting.nearest(value) - setting.min()) / setting.step());
             });
@@ -157,5 +157,10 @@ class GameSettingsScreen extends Screen {
     @Override
     public void onClose() {
         this.minecraft.setScreen(this.parent);
+    }
+
+    /** A setting as it is shown: 2,500, or 1.5 where it is kept in tenths. */
+    private static String worded(Num setting, int value) {
+        return setting.divisor() > 1 ? String.format(Locale.ROOT, "%.1f", value / (double) setting.divisor()) : String.format(Locale.ROOT, "%,d", value);
     }
 }

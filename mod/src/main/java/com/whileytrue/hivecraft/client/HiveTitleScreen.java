@@ -6,6 +6,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.LogoRenderer;
 import net.minecraft.client.gui.components.PlainTextButton;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.CreditsAndAttributionScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
@@ -23,9 +24,12 @@ import net.minecraft.resources.ResourceLocation;
  * ours on top: a sprayed line through MINE and HIVE sprayed above it. We ship only that picture
  * (tools/logo_spray.py draws it), never a copy of Mojang's logo.
  *
- * Host Game goes straight to the setup of a world (HostGameScreen, which takes the place of the game's
- * create-world screen wherever that is opened). Join Game is a stand-in until there is a server: the game's
- * server list.
+ * Join Game is the game's server list. Host Game is for a host playing on their own computer: it carries
+ * on with a world, or creates one from the setup saved in the HiveCraft app (HostGameScreen, which takes
+ * the place of the game's create-world screen wherever that is opened). No game is set up in the game.
+ *
+ * Laid out as the game's own title screen is: the two ways into a game full width, then Options and Quit
+ * Game side by side under a wider gap.
  */
 public class HiveTitleScreen extends Screen {
     private static final Component COPYRIGHT = Component.translatable("title.credits");
@@ -40,6 +44,8 @@ public class HiveTitleScreen extends Screen {
     private static final int BUTTON_WIDTH = 200;
     private static final int BUTTON_HEIGHT = 20;
     private static final int BUTTON_STEP = 24;
+    private static final int HALF_WIDTH = 98;
+    private static final int LOWER_GAP = 12; // more room above Options and Quit Game, as the game has
 
     private final LogoRenderer logo = new LogoRenderer(false);
 
@@ -52,11 +58,13 @@ public class HiveTitleScreen extends Screen {
         int left = this.width / 2 - BUTTON_WIDTH / 2;
         int top = this.height / 4 + 48;
 
-        addButton("hivecraft.menu.join", left, top, () -> this.minecraft.setScreen(new JoinMultiplayerScreen(this)));
-        addButton("hivecraft.menu.host", left, top + BUTTON_STEP, () -> CreateWorldScreen.openFresh(this.minecraft, this));
-        addButton("hivecraft.menu.options", left, top + BUTTON_STEP * 2,
-                () -> this.minecraft.setScreen(new OptionsScreen(this, this.minecraft.options)));
-        addButton("hivecraft.menu.quit", left, top + BUTTON_STEP * 3, this.minecraft::stop);
+        addButton("hivecraft.menu.join", left, top, BUTTON_WIDTH, () -> this.minecraft.setScreen(new JoinMultiplayerScreen(this)))
+                .setTooltip(Tooltip.create(Component.translatable("hivecraft.menu.join.info")));
+        addButton("hivecraft.menu.host", left, top + BUTTON_STEP, BUTTON_WIDTH, () -> CreateWorldScreen.openFresh(this.minecraft, this))
+                .setTooltip(Tooltip.create(Component.translatable("hivecraft.menu.host.info")));
+        int lower = top + BUTTON_STEP * 2 + LOWER_GAP;
+        addButton("hivecraft.menu.options", left, lower, HALF_WIDTH, () -> this.minecraft.setScreen(new OptionsScreen(this, this.minecraft.options)));
+        addButton("hivecraft.menu.quit", left + BUTTON_WIDTH - HALF_WIDTH, lower, HALF_WIDTH, this.minecraft::stop);
 
         // Mojang's copyright line stays, where the game has it, and still opens the credits
         int copyrightWidth = this.font.width(COPYRIGHT);
@@ -64,9 +72,9 @@ public class HiveTitleScreen extends Screen {
                 COPYRIGHT, button -> this.minecraft.setScreen(new CreditsAndAttributionScreen(this)), this.font));
     }
 
-    private void addButton(String key, int x, int y, Runnable action) {
-        this.addRenderableWidget(Button.builder(Component.translatable(key), button -> action.run())
-                .bounds(x, y, BUTTON_WIDTH, BUTTON_HEIGHT)
+    private Button addButton(String key, int x, int y, int width, Runnable action) {
+        return this.addRenderableWidget(Button.builder(Component.translatable(key), button -> action.run())
+                .bounds(x, y, width, BUTTON_HEIGHT)
                 .build());
     }
 

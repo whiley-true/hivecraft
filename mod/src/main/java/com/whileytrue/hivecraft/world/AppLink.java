@@ -17,7 +17,7 @@ import org.slf4j.Logger;
  * world (WorldStart freezes it otherwise).
  *
  * The host has the app make a pairing key on its home page, where it is shown once, and types it into the
- * game: on the Host Game screen's Network page, or with /hivecraft pair. Every five seconds the world sends the app a heartbeat,
+ * game: on the Host Game screen, or with /hivecraft pair. Every five seconds the world sends the app a heartbeat,
  * POST /api/game/heartbeat, with that key and the world's own id. The first world to send one is the world
  * the app is paired with; any other is refused until the host has the app make a new key, which lets go of
  * the world.
@@ -27,7 +27,8 @@ import org.slf4j.Logger;
  * miss in a row, so one slow answer does not freeze the game. A link not heard from yet is down, and so is
  * one with no key or no address: there is no way to run a game without the app.
  *
- * The Host Game screen asks once, before there is a world, whether an address and a key are right: ask().
+ * The Host Game screen asks once, before there is a world, whether an address and a key are right (ask())
+ * and for the setup the host saved in the app (setup()): a world is created from that setup and no other.
  */
 public final class AppLink {
     /** How the link stands. Only UP lets the game run. */
@@ -101,6 +102,15 @@ public final class AppLink {
         return place;
     }
 
+    /** A page of the app at this address, for the host's browser; null when it is not an address. */
+    public static URI page(String address, String path) {
+        try {
+            return at(address, path);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     private static HttpClient client() {
         // HTTP/1.1 and nothing else: left to itself the client offers an upgrade to HTTP/2 with each request, and
         // the app's server, which has no HTTP/2, then does not read the heartbeat's body and refuses it (422 or 400). Seen with a real server, 2.18.0
@@ -158,7 +168,8 @@ public final class AppLink {
     }
 
     /** Asks the app at an address for the setup the host saved on its Set up game page (GET
-     *  /api/game/pairing/setup, with the key). Nothing is changed by asking. The answer comes in on a
+     *  /api/game/pairing/setup, with the key): the Host Game screen creates the world from it. Nothing is
+     *  changed by asking. The answer comes in on a
      *  thread of its own. */
     public static CompletableFuture<Loaded> setup(String address, String key) {
         if (key.isBlank()) return CompletableFuture.completedFuture(new Loaded(Answer.NO_KEY, null));

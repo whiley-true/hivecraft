@@ -155,18 +155,19 @@ setup installs NeoForge's server into `SERVER_DIR` (`server/`, not in git, when 
 server (Sodium, Iris, More Overlays, Freecam), asks the host to agree to Minecraft's licence, and writes
 the memory line and a first `server.properties` (`SERVER_PORT`; `SERVER_MEMORY`, 16G unless set). Run again, it updates the
 mods and settings and leaves the world and `server.properties` alone. `--world <save>` copies a save from
-the instance in as the server's world, which is how a server gets a world made on the Host Game screen.
+the instance in as the server's world, which is how a server gets a world made on a PC.
 The backups do not cover a server's world yet: they follow `GAME_DIR/saves`.
 
-A game can be set up in the app: the **Set up game** page (`frontend/src/pages/Setup.vue`) is a form built
-from `GET /api/game/setup/form`, whose fields are listed once, in `backend/app/setup.py`, and checked
-against the mod's own sliders by `backend/tests/test_setup.py`. What the host saves is handed out, to
+A game is set up in the app and nowhere else (the game has no setup screens since mod 2.20.0): the
+**Set up game** page (`frontend/src/pages/Setup.vue`) is a form built from `GET /api/game/setup/form`,
+whose fields are listed once, in `backend/app/setup.py`; the few the host may also change while a world
+runs are checked against the mod's own numbers by `backend/tests/test_setup.py`. What the host saves is handed out, to
 whoever holds the pairing key, as the setup JSON the game keeps in a world (`GET /api/game/pairing/setup`).
 `run_cli server-setup --key <key>` fetches it, writes the seed, port, difficulty, players and distances
 into `server.properties`, and leaves the setup and the key in the server's folder as
 `hivecraft-server.json`, which the mod takes at the next start if the world has none (`ServerSetup.java`).
-On a PC, **Load from App** on the Host Game screen's Network page fills the screen in from it. A world
-that already has a setup keeps its own.
+On a PC, **New Game from App** on the game's Host Game screen fetches it with the key, shows it, and
+creates the world from it. A world that already has a setup keeps its own.
 
 The API is described in `openapi.json` at the top of the repo, written from the routes by
 `python -m app.openapi` in `backend/`; a test fails while it is behind or a route has no description.

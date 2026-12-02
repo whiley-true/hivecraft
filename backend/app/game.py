@@ -2,7 +2,7 @@
 
 The host has the app make a pairing key on the home page. It is shown once, then and there: the app keeps
 only a hash of it, so it cannot be shown again, only replaced. The host types it into the game (the Host
-Game screen's Network page, or /hivecraft pair on a server). The game then sends a heartbeat every few
+Game screen, or /hivecraft pair on a server). The game then sends a heartbeat every few
 seconds with that key and its world's id; the first world to do so is the one the app is paired with, and
 from then on any other world is refused. The game runs only while its heartbeat is accepted.
 

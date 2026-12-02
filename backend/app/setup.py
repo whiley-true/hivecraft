@@ -1,13 +1,14 @@
-"""A game's setup, made in the app: what the Host Game screen asks, as a form the frontend builds from SECTIONS.
+"""A game's setup. It is made here and nowhere else: the game has no setup screens of its own. SECTIONS is
+every setting there is, as a form the frontend builds its Set up game page from.
 
 The host fills it in on the Set up game page; it is kept as one row. Whoever holds the pairing key can then
-read it as the game's own setup JSON (the text mod/.../client/HostChoices.toJson writes, which the game
-keeps in the world): cli.py server-setup hands it to a dedicated server before its first start, and the
-Host Game screen can load it.
+read it as the game's own setup JSON (game_json, which the game keeps in the world): cli.py server-setup
+hands it to a dedicated server before its first start, and on a PC the game's Host Game screen fetches it
+and creates the world from it.
 
-The fields here repeat the mod's: each slider's range and start is a Num in the mod's Java.
-tests/test_setup.py reads those sources and fails when the two disagree. Not offered here: the teams' flags
-and anthems, which are files on the host's computer, and the pairing key, which is never in a setup.
+The settings a host may also change while the world runs are numbers in the mod's Java too
+(world/SystemSettings.java): tests/test_setup.py reads that source and fails when the two disagree. Not in
+a setup: the pairing key.
 
 Like the other host routes in game.py, GET and PUT /api/game/setup have no login yet.
 """
@@ -337,7 +338,7 @@ def put(into: dict, path: str, value: Any) -> None:
 
 
 def game_json(values: dict) -> dict:
-    """The setup as HostChoices.toJson writes it: what applies and no more, numbers that are off as words."""
+    """The setup as the game reads it: what applies and no more, numbers that are off as words."""
     setup: dict = {"system": {}, "teams": {}, "network": {}, "world": {}, "win_conditions": {}, "hivecraft": {}}
     for f in FIELDS.values():
         if f.id in DERIVED or not applies(f, values):
@@ -459,8 +460,9 @@ def read_setup(db: Session = Depends(session)) -> Saved:
                        503: {"description": "The database is not answering."}})
 def save_setup(choices: dict, db: Session = Depends(session)) -> Saved:
     """For the host: saves the setup, replacing the one before. Send the form's values by id; any left out
-    take their starting value. Nothing reaches a game from here: a dedicated server is given the setup by
-    cli.py server-setup before its first start, and a world that already exists keeps the setup it has.
+    take their starting value. This is the only way a game is set up. Nothing reaches a game from here:
+    the game asks for the setup when a world is created (GET /api/game/pairing/setup), and a world that
+    already exists keeps the setup it has.
     No login yet: reachable from the host's own machine only."""
     values = checked(choices)
     row = row_of(db)
@@ -486,8 +488,9 @@ class ForGame(BaseModel):
                        503: {"description": "The database is not answering."}})
 def setup_for_game(link: GameLink = Depends(keyed), db: Session = Depends(session)) -> ForGame:
     """For whoever holds the pairing key ("Authorization: Bearer <key>"): the setup the host saved in the
-    app, in the JSON the game keeps in a world. cli.py server-setup asks for it to set a dedicated server
-    up, and the Host Game screen to fill itself in. Nothing is changed by asking."""
+    app, in the JSON the game keeps in a world. A world is created from it and from nothing else: cli.py
+    server-setup asks for it to set a dedicated server up, and the game's Host Game screen to create a
+    world on the host's own PC. Nothing is changed by asking."""
     row = row_of(db)
     if row is None:
         return ForGame(saved=False, setup=None)

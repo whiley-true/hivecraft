@@ -231,7 +231,7 @@
           "game setup"
         ],
         "summary": "Save the game setup",
-        "description": "For the host: saves the setup, replacing the one before. Send the form's values by id; any left out\ntake their starting value. Nothing reaches a game from here: a dedicated server is given the setup by\ncli.py server-setup before its first start, and a world that already exists keeps the setup it has.\nNo login yet: reachable from the host's own machine only.",
+        "description": "For the host: saves the setup, replacing the one before. Send the form's values by id; any left out\ntake their starting value. This is the only way a game is set up. Nothing reaches a game from here:\nthe game asks for the setup when a world is created (GET /api/game/pairing/setup), and a world that\nalready exists keeps the setup it has.\nNo login yet: reachable from the host's own machine only.",
         "operationId": "save_setup_api_game_setup_put",
         "requestBody": {
           "content": {
@@ -271,7 +271,7 @@
           "game setup"
         ],
         "summary": "The saved setup, as the game reads it",
-        "description": "For whoever holds the pairing key (\"Authorization: Bearer <key>\"): the setup the host saved in the\napp, in the JSON the game keeps in a world. cli.py server-setup asks for it to set a dedicated server\nup, and the Host Game screen to fill itself in. Nothing is changed by asking.",
+        "description": "For whoever holds the pairing key (\"Authorization: Bearer <key>\"): the setup the host saved in the\napp, in the JSON the game keeps in a world. A world is created from it and from nothing else: cli.py\nserver-setup asks for it to set a dedicated server up, and the game's Host Game screen to create a\nworld on the host's own PC. Nothing is changed by asking.",
         "operationId": "setup_for_game_api_game_pairing_setup_get",
         "parameters": [
           {
