@@ -23,6 +23,8 @@ Commands for working on HiveCraft itself are in dev.py.
 
 from __future__ import annotations
 
+import functools
+import os
 import re
 import socket
 import sys
@@ -49,7 +51,7 @@ import backup  # noqa: E402  (tools/backup.py)
 import server  # noqa: E402  (tools/server.py)
 from backup import Problem  # noqa: E402
 from common import (  # noqa: E402  (tools/common.py)
-    ensure_env, env_value, latest_version, require_docker, run, set_env_value, version,
+    WINDOWS, ensure_env, env_value, latest_version, require_docker, run, set_env_value, version,
 )
 
 # ---------------------------------------------------------------- the app
@@ -59,9 +61,36 @@ def app_url() -> str:
     return f"http://localhost:{env_value('APP_PORT', '8200')}"
 
 
+def tell_game_where_app_is() -> None:
+    """Writes the app's address into the game's own HiveCraft settings (config/hivecraft-common.toml in the game
+    folder; HiveConfig in the mod), so the game's Host Game button looks for the app on the port in .env.
+    Does nothing without a game folder, and leaves alone an address someone pointed at another machine."""
+    folder = Path(env_value("GAME_DIR"))
+    if not env_value("GAME_DIR") or not ((folder / "config").is_dir() or (folder / "mods").is_dir()):
+        return
+    file = folder / "config" / "hivecraft-common.toml"
+    line = f'address = "http://127.0.0.1:{env_value("APP_PORT", "8200")}"'
+    text = file.read_text(encoding="utf-8") if file.is_file() else ""
+    section = re.search(r"(?ms)^\[app\][ \t]*$(.*?)(?=^\[|\Z)", text)
+    if not section:  # the mod fills in the rest of the file when the game next starts
+        text = (text.rstrip("\n") + "\n\n" if text.strip() else "") + f"[app]\n\t{line}\n"
+    else:
+        was = re.search(r'(?m)^([ \t]*)address[ \t]*=[ \t]*"([^"]*)"', section.group(1))
+        if was and not re.fullmatch(r"https?://(127\.0\.0\.1|localhost)(:\d+)?/?", was.group(2)):
+            return
+        start, end = (section.start(1) + was.start(), section.start(1) + was.end()) if was else (section.start(1), section.start(1))
+        new = (was.group(1) + line) if was else f"\n\t{line}"
+        if text[start:end] == new:
+            return
+        text = text[:start] + new + text[end:]
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(text, encoding="utf-8")
+
+
 def start(open_browser: bool = True) -> None:
     require_docker()
     ensure_env()
+    tell_game_where_app_is()
     if run("docker", "compose", "up", "-d", "--build", "--wait") != 0:
         raise Problem('HiveCraft did not start. The lines above say why; "docker compose logs" has more.')
     click.secho(f"\nHiveCraft is running at {app_url()}", fg="green")
@@ -226,15 +255,111 @@ SETTINGS = {
 }
 
 
-def edit_setting(setting: Setting) -> None:
+PRISM = (  # where Prism Launcher keeps its instances
+    [Path(os.environ.get("APPDATA", "")) / "PrismLauncher"] if WINDOWS else [
+        Path.home() / "Library/Application Support/PrismLauncher",
+        Path.home() / ".local/share/PrismLauncher",
+        Path.home() / ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher",
+    ]
+)
+PRISM_HINT = (
+    "%APPDATA%\\PrismLauncher\\instances\\<instance>\\minecraft" if WINDOWS
+    else "~/Library/Application Support/PrismLauncher/instances/<instance>/minecraft" if sys.platform == "darwin"
+    else "~/.local/share/PrismLauncher/instances/<instance>/minecraft"
+)
+BROWSE, TYPE = object(), object()
+
+
+def prism_instances() -> list[Path]:
+    """The minecraft folders of the Prism Launcher instances on this machine, the last used first."""
+    found = [p for root in PRISM for name in ("minecraft", ".minecraft") for p in root.glob(f"instances/*/{name}") if p.is_dir()]
+    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)[:5]
+
+
+def hidden_window():
+    """A tkinter window that is not shown, for a file explorer window to belong to."""
+    import tkinter
+
+    if sys.prefix != sys.base_prefix:  # in a venv on Windows, Tcl does not find its own files
+        for name, pattern in (("TCL_LIBRARY", "tcl8*"), ("TK_LIBRARY", "tk8*")):
+            found = sorted((Path(sys.base_prefix) / "tcl").glob(pattern))
+            if found and name not in os.environ:
+                os.environ[name] = str(found[-1])
+    root = tkinter.Tk()
+    root.withdraw()
+    return root
+
+
+@functools.cache
+def can_browse() -> bool:
+    """Whether a file explorer window can be opened here: not over SSH, and not without Python's tkinter."""
+    if not WINDOWS and sys.platform != "darwin" and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return False
+    try:
+        hidden_window().destroy()
+    except Exception:  # no tkinter in this Python, or no display after all
+        return False
+    return True
+
+
+def browse_folder(title: str, start: str) -> str:
+    """The folder chosen in a file explorer window; empty when the window was closed."""
+    from tkinter import filedialog
+
+    root = hidden_window()
+    root.attributes("-topmost", True)  # or the window opens behind the terminal
+    try:
+        chosen = filedialog.askdirectory(title=title, initialdir=start or None, mustexist=True, parent=root)
+    finally:
+        root.destroy()
+    return str(Path(chosen)) if chosen else ""
+
+
+def ask_folder(setting: Setting, current: str, leave: str) -> str | None:
+    """Ask for a folder: one that was found, one picked in a file explorer window, or a typed path.
+    None when the question was left; empty for the setting's default."""
+    import questionary
+
+    game = setting.key == "GAME_DIR"
+    question = "Where is your Minecraft folder located?" if game else f"Where should the {setting.label.lower()} be?"
+    hint = f"With Prism Launcher (recommended) this is usually {PRISM_HINT}" if game else f"Now {current or setting.default}"
+    while True:
+        items = [Item(p.parent.name, f"found in Prism Launcher: {p}", str(p)) for p in (prism_instances() if game else [])]
+        if can_browse():
+            items.append(Item("Browse", "choose the folder in a file explorer window", BROWSE))
+        items.append(Item("Type the path", "type or paste it; Tab completes folder names", TYPE))
+        if not game:
+            items.append(Item("Use the default", setting.default, ""))
+        items.append(Item(leave, value=None))
+        picked = choose(question, items, instruction=hint, echo=False)
+        if picked is BROWSE:
+            note = "A file explorer window has opened; it may be behind this one."
+            click.echo(note, nl=False)
+            start = current or next((str(root / "instances") for root in PRISM if (root / "instances").is_dir()), "")
+            try:
+                picked = browse_folder(question, start)
+            except Exception:  # no display after all, or a broken tkinter
+                picked = ""
+            click.echo("\r" + " " * len(note) + "\r", nl=False)  # take the note away again
+            if not picked:
+                continue
+        elif picked is TYPE:
+            picked = answer_to(questionary.path(
+                "Path:", default=current, only_directories=True, qmark=">", style=style(), erase_when_done=True,
+            ))
+            if picked is None or not picked.strip():
+                continue
+        if picked is not None:
+            answered(question, picked.strip().strip('"') or f"{setting.default} (default)")
+        return picked
+
+
+def edit_setting(setting: Setting, leave: str = "Cancel") -> None:
     import questionary
 
     current = env_value(setting.key)
     if setting.kind == "folder":
-        prompt = f"{setting.label} (empty for {setting.default})" if setting.key != "GAME_DIR" else (
-            "Game folder: the instance's minecraft folder, the one holding saves and mods"
-        )
-        answer = answer_to(questionary.path(prompt, default=current, only_directories=True, qmark=">", style=style()))
+        answer = ask_folder(setting, current, leave)
     else:
         answer = answer_to(questionary.text(f"{setting.label} (empty for {setting.default})", default=current, qmark=">", style=style()))
     if answer is None:
@@ -253,7 +378,10 @@ def edit_setting(setting: Setting) -> None:
     if value == current:
         return
     set_env_value(setting.key, value.upper() if setting.kind == "memory" else value, setting.comment)
-    click.secho(f"{setting.label}: {value or setting.default}", fg="green")
+    if setting.key in ("APP_PORT", "GAME_DIR"):
+        tell_game_where_app_is()
+    if setting.kind != "folder":  # a folder's answer is already on the question's line
+        click.secho(f"{setting.label}: {value or setting.default}", fg="green")
     if setting.note:
         click.echo(setting.note)
 
@@ -308,8 +436,14 @@ def answer_to(question):
         return None
 
 
-def choose(question: str, items: list[Item], default: object = None):
-    """An arrow-key list. Returns the chosen item's value, or None when it is left with Ctrl+C."""
+def answered(question: str, answer: str) -> None:
+    """The line an answered question leaves behind."""
+    click.echo(f"{click.style('>', fg='yellow', bold=True)} {click.style(question, bold=True)} {click.style(answer, fg='yellow')}")
+
+
+def choose(question: str, items: list[Item], default: object = None, instruction: str = "(arrow keys, then Enter)", echo: bool = True):
+    """An arrow-key list. Returns the chosen item's value, or None when it is left with Ctrl+C.
+    Once answered, the list is replaced with one line: the question and the chosen label, without its detail."""
     try:
         import questionary
     except ImportError:
@@ -325,8 +459,10 @@ def choose(question: str, items: list[Item], default: object = None):
     first = next((c for c in choices if not c.disabled and default is not None and default in (c.value.value, c.value.label)), None)
     picked = answer_to(questionary.select(
         question, choices=choices, default=first, qmark=">", pointer=">", style=style(),
-        instruction="(arrow keys, then Enter)",
+        instruction=instruction, erase_when_done=True,
     ))
+    if picked and echo:
+        answered(question, picked.label)
     return picked.value if picked else None
 
 
@@ -346,7 +482,8 @@ def header(title: str, status: list[str]) -> None:
         click.secho(f"  {line}", fg="yellow", bold=True)
     current, latest = version(), latest_version()
     note = click.style("(latest)", fg="green") if current == latest else click.style(f"(v{latest} is out)", fg="yellow")
-    click.echo(f"\n  v{current} {note}\n")
+    pad = " " * max(0, len(banner()[0]) - len(f"v{current} {click.unstyle(note)}"))
+    click.echo(f"  {pad}v{current} {note}\n")
     if title:
         click.secho(f"  {title}", bold=True)
     for line in status:
@@ -399,8 +536,8 @@ def setting_items(keys: list[str]) -> list[Item]:
 # ---------------------------------------------------------------- how this machine hosts
 
 MODES = {
-    "pc": ("On this PC", "you play and host from the same machine"),
-    "server": ("On a dedicated server", "a separate server that players join"),
+    "pc": ("From your Minecraft game", "others can join only while you have the world open"),
+    "server": ("On a Minecraft server", "others can join whenever the server is running, even when you are not playing"),
 }
 MODE_COMMENT = "how HiveCraft is hosted here: pc (you play and host on this machine) or server (a dedicated server)"
 
@@ -413,7 +550,7 @@ def host_mode() -> str:
 
 def choose_mode() -> None:
     items = [Item(label, detail, mode) for mode, (label, detail) in MODES.items()]
-    mode = choose("How will you host HiveCraft?", items + [Item("Cancel", value=None)], default=host_mode() or None)
+    mode = choose("How will your Minecraft world be hosted?", items + [Item("Cancel", value=None)], default=host_mode() or None)
     if mode is None:
         raise Problem("Cancelled.")
     set_env_value("HOST_MODE", mode, MODE_COMMENT)
@@ -421,14 +558,13 @@ def choose_mode() -> None:
 
 def welcome() -> bool:
     """The first run: how this machine hosts, and where the game is. False when it was left unanswered."""
-    header("Welcome", ["Two questions, asked once. Both can be changed later under Settings."])
+    header("", ["Welcome, please answer the questions below to complete your setup. You can change your answers in settings."])
     try:
         choose_mode()
         if not env_value("GAME_DIR"):
-            click.echo("\nWhere is the game? Enter leaves it for later; backups and the server need it.")
             for _ in range(3):
                 try:
-                    edit_setting(SETTINGS["GAME_DIR"])
+                    edit_setting(SETTINGS["GAME_DIR"], leave="Skip for now")
                     break
                 except Problem as exc:
                     if str(exc) == "Cancelled.":
@@ -510,11 +646,33 @@ def backups_page() -> None:
     page("Backups", build)
 
 
+def reset_values() -> None:
+    """Puts every value the menu keeps in .env back to .env.example's, how you host included, so the next launch
+    asks the welcome questions again; then closes the menu. Nothing but .env is touched."""
+    keys = ["HOST_MODE", "WORLD", *SETTINGS]
+    click.echo("This puts how you host, the game folder, the world in play, the ports, the backup folder and the")
+    click.echo("server's folder and memory back to their defaults. Backups, the database, the world and the")
+    click.echo("server's own files are not touched.")
+    click.echo()
+    items = [Item("Cancel", value=False), Item("Reset the values", "the menu closes; its next launch asks how you host again", True)]
+    if not choose("Reset the values?", items):
+        raise Problem("Cancelled.")
+    defaults = backup.read_env_file(REPO / ".env.example")
+    for key in keys:
+        set_env_value(key, defaults.get(key, ""), MODE_COMMENT if key == "HOST_MODE" else key)
+    click.echo()
+    click.secho("The values are reset. Open the menu again to set HiveCraft up.", fg="green")
+    click.echo()
+    click.pause("Press any key to close ...")
+    raise SystemExit(0)
+
+
 def settings_page() -> None:
     def build():
         mode = host_mode()
         keys = ["GAME_DIR", "APP_PORT", "BACKUP_DIR"] + (["SERVER_DIR", "SERVER_PORT", "SERVER_MEMORY"] if mode == "server" else [])
         items = [Item("Hosting", MODES[mode][0] if mode else "not chosen", choose_mode, quiet=True)] + setting_items(keys)
+        items.append(Item("Reset Values", "back to the defaults; the next launch asks how you host again", reset_values))
         return ["Kept in .env beside cli.py."], items, None
 
     page("Settings", build)

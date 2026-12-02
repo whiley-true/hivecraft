@@ -1,5 +1,6 @@
 package com.whileytrue.hivecraft.world;
 
+import com.whileytrue.hivecraft.HiveConfig;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -35,7 +36,7 @@ public class HiveWorldData extends SavedData {
     private int insomniaDays = HostSettings.VANILLA_INSOMNIA_DAYS;
     private int simulationDistance; // 0 = not set: the game's own
     private String setup = "";
-    private String app = ""; // where the app answers; blank = HostSettings.DEFAULT_APP
+    private String app = ""; // where the app answers; blank = the address in the mod's settings file (HiveConfig.appAddress)
     private String appKey = ""; // the app's pairing key, as the host typed it; blank = not paired
     private String worldId = ""; // made the first time it is asked for
     private boolean pregenerationBegun;
@@ -96,7 +97,7 @@ public class HiveWorldData extends SavedData {
 
     /** Where the HiveCraft app answers for this world. */
     public String app() {
-        return this.app.isBlank() ? HostSettings.DEFAULT_APP : this.app;
+        return this.app.isBlank() ? HiveConfig.appAddress() : this.app;
     }
 
     void setApp(String address) {

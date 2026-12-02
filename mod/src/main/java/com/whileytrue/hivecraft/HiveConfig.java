@@ -1,5 +1,6 @@
 package com.whileytrue.hivecraft;
 
+import com.whileytrue.hivecraft.world.HostSettings;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** The mod's own settings file, {@code config/hivecraft-common.toml}. A world's setup is not here: see HostSettings. */
@@ -23,8 +24,29 @@ public final class HiveConfig {
     /** Projectors one team may have placed. 0: no limit. */
     public static final ModConfigSpec.IntValue PROJECTORS_PER_TEAM;
 
+    /** Where the HiveCraft app answers for a game hosted from this computer. Read it with appAddress(). */
+    public static final ModConfigSpec.ConfigValue<String> APP_ADDRESS;
+
+    /** Where the HiveCraft app answers; where it is on the host's own computer if the file is not read yet. */
+    public static String appAddress() {
+        try {
+            String address = APP_ADDRESS.get().trim();
+            return address.isEmpty() ? HostSettings.DEFAULT_APP : address;
+        } catch (IllegalStateException e) { // asked before the file was read
+            return HostSettings.DEFAULT_APP;
+        }
+    }
+
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        builder.comment("The HiveCraft app, for a game hosted from this computer (Host Game).",
+                "A server that runs on its own takes its app's address from hivecraft-server.json instead.")
+                .push("app");
+        APP_ADDRESS = builder
+                .comment("Where the app answers: its address and port. Host Game on the title screen is greyed out until",
+                        "the app answers here. The HiveCraft menu (cli.py) keeps the port in step with APP_PORT in its .env.")
+                .define("address", HostSettings.DEFAULT_APP);
+        builder.pop();
         builder.comment("Force fields (Modular Force Field System) can be hit, and every hit costs the projector Fortron.",
                 "A projector that cannot pay is switched off and its field falls.",
                 "A projector holds 500000 Fortron before capacity modules, and a small field costs from 5 a tick.")

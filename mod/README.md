@@ -17,6 +17,18 @@ line through MINE and HIVE above. Only that picture is in this repo, never a cop
 Join Game and Host Game are full width, each with a line under the mouse saying what it is for; Options and
 Quit Game sit side by side under them, as on the game's own title screen (2.20.0).
 
+**Host Game is greyed out until the HiveCraft app answers** (2.21.0). While the title screen is up it asks
+the app every two seconds whether it is well (`AppLink.ask`), and the line under the mouse says to start the
+app first. Where the app answers is no longer typed in the game: it is `address` under `[app]` in
+`config/hivecraft-common.toml` (`HiveConfig.appAddress`, `http://127.0.0.1:8200` to begin with), and
+`cli.py` writes the port from `APP_PORT` in `.env` there whenever the app is started or the port or game
+folder is changed, unless the address points at another machine. A world created from now on keeps no
+address of its own and goes by that file; `/hivecraft app <address>` still gives a world its own.
+
+Between Join Game and Host Game is a row reading "Port to look for HiveCraft on:" with a small **port box** showing the port the app is looked for on. Typing another saves it
+to the same file and asks the app again at once; it is for a game the menu cannot write to. When the file
+holds an address on another computer the box is locked and the line under the mouse gives the address.
+
 It also replaces the game's Create New World screen with the Host Game screen, which the title screen's
 Host Game opens directly, and changes the game's Options screen: Online and Telemetry Data are taken off.
 Nothing of HiveCraft's own is on it.
@@ -35,8 +47,8 @@ Host Game is now one page (`client/HostGameScreen`):
 | Part | Holds |
 | --- | --- |
 | Carry on with a world | only when worlds exist: the newest three (each button reads Load, the name and when it was last played), and All Worlds, the game's full list |
-| Start a new game | **App Address** (`http://127.0.0.1:8200` to begin with) and **Pairing Key**, kept while the game is open; **Open Set up game**, which opens the app's `/setup` page in the browser; and a line that says what the app answered |
-| New Game from App | at the bottom, greyed out until there is an address and a key. It asks the app whether it is well, takes the key and has no world yet (`AppLink.ask`), then for the saved setup (`AppLink.setup`: `GET /api/game/pairing/setup`) |
+| Start a new game | **Pairing Key**, kept while the game is open; **Open Set up game**, which opens the app's `/setup` page in the browser; and a line that says what the app answered |
+| New Game from App | at the bottom, greyed out until there is a key. It asks the app whether it is well, takes the key and has no world yet (`AppLink.ask`), then for the saved setup (`AppLink.setup`: `GET /api/game/pairing/setup`) |
 
 What the line can say: the app already has a world (make a new key there), it does not take the key,
 something answered that is not a well app, no answer, not an address, no setup is saved in the app yet, or

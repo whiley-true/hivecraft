@@ -1,11 +1,16 @@
 package com.whileytrue.hivecraft.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.whileytrue.hivecraft.HiveConfig;
 import com.whileytrue.hivecraft.HiveCraft;
+import com.whileytrue.hivecraft.world.AppLink;
 import net.minecraft.client.gui.GuiGraphics;
+import java.net.URI;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.LogoRenderer;
 import net.minecraft.client.gui.components.PlainTextButton;
+import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.CreditsAndAttributionScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -28,8 +33,19 @@ import net.minecraft.resources.ResourceLocation;
  * on with a world, or creates one from the setup saved in the HiveCraft app (HostGameScreen, which takes
  * the place of the game's create-world screen wherever that is opened). No game is set up in the game.
  *
- * Laid out as the game's own title screen is: the two ways into a game full width, then Options and Quit
- * Game side by side under a wider gap.
+ * Host Game is greyed out until the HiveCraft app answers: no world is made without the app, and a world
+ * carried on with is frozen without it. While this screen is up the app is asked every two seconds whether
+ * it is well (AppLink.ask, at HiveConfig.appAddress), so the button comes on by itself once the app is
+ * started. The last answer is kept between visits, so the button does not flicker on the way back here.
+ *
+ * Between Join Game and Host Game is a line of words and a small box with the port the app is looked for on. It is the port of the address in
+ * the mod's settings file, and typing another saves it there and asks the app again at once. The HiveCraft
+ * menu (cli.py) writes the same line when it starts the app, so the box is for a game the menu cannot
+ * reach. An address on another computer cannot be said with a port alone: the box is then locked, and the
+ * line under the mouse gives the address.
+ *
+ * Laid out as the game's own title screen is: three full-width rows (Join Game, the port, Host Game), then
+ * Options and Quit Game side by side under a wider gap.
  */
 public class HiveTitleScreen extends Screen {
     private static final Component COPYRIGHT = Component.translatable("title.credits");
@@ -46,8 +62,17 @@ public class HiveTitleScreen extends Screen {
     private static final int BUTTON_STEP = 24;
     private static final int HALF_WIDTH = 98;
     private static final int LOWER_GAP = 12; // more room above Options and Quit Game, as the game has
+    private static final int PORT_WIDTH = 44; // five digits
+
+    private static final int ASK_EVERY = 40; // ticks: two seconds
+    private static final Tooltip HOST_ON = Tooltip.create(Component.translatable("hivecraft.menu.host.info"));
+    private static final Tooltip HOST_OFF = Tooltip.create(Component.translatable("hivecraft.menu.host.off"));
+    private static boolean appWell; // what the app last answered
+    private static boolean asking;
 
     private final LogoRenderer logo = new LogoRenderer(false);
+    private Button host;
+    private int untilAsk;
 
     public HiveTitleScreen() {
         super(Component.translatable("narrator.screen.title"));
@@ -60,9 +85,12 @@ public class HiveTitleScreen extends Screen {
 
         addButton("hivecraft.menu.join", left, top, BUTTON_WIDTH, () -> this.minecraft.setScreen(new JoinMultiplayerScreen(this)))
                 .setTooltip(Tooltip.create(Component.translatable("hivecraft.menu.join.info")));
-        addButton("hivecraft.menu.host", left, top + BUTTON_STEP, BUTTON_WIDTH, () -> CreateWorldScreen.openFresh(this.minecraft, this))
-                .setTooltip(Tooltip.create(Component.translatable("hivecraft.menu.host.info")));
-        int lower = top + BUTTON_STEP * 2 + LOWER_GAP;
+        this.addRenderableWidget(new StringWidget(left, top + BUTTON_STEP, BUTTON_WIDTH - PORT_WIDTH - 4, BUTTON_HEIGHT,
+                Component.translatable("hivecraft.menu.port.label"), this.font).alignLeft());
+        this.addPortBox(left + BUTTON_WIDTH - PORT_WIDTH, top + BUTTON_STEP);
+        this.host = addButton("hivecraft.menu.host", left, top + BUTTON_STEP * 2, BUTTON_WIDTH, () -> CreateWorldScreen.openFresh(this.minecraft, this));
+        this.showApp();
+        int lower = top + BUTTON_STEP * 3 + LOWER_GAP;
         addButton("hivecraft.menu.options", left, lower, HALF_WIDTH, () -> this.minecraft.setScreen(new OptionsScreen(this, this.minecraft.options)));
         addButton("hivecraft.menu.quit", left + BUTTON_WIDTH - HALF_WIDTH, lower, HALF_WIDTH, this.minecraft::stop);
 
@@ -76,6 +104,61 @@ public class HiveTitleScreen extends Screen {
         return this.addRenderableWidget(Button.builder(Component.translatable(key), button -> action.run())
                 .bounds(x, y, width, BUTTON_HEIGHT)
                 .build());
+    }
+
+    /** The port the app is looked for on. Locked when the settings file has an address on another computer. */
+    private void addPortBox(int x, int y) {
+        String address = HiveConfig.appAddress();
+        URI at = AppLink.page(address, "");
+        boolean here = at != null && ("127.0.0.1".equals(at.getHost()) || "localhost".equals(at.getHost()));
+        int port = at == null ? -1 : at.getPort() != -1 ? at.getPort() : "https".equals(at.getScheme()) ? 443 : 80;
+        // one pixel in on every side: a box draws its border outside the size it is given
+        EditBox box = new EditBox(this.font, x + 1, y + 1, PORT_WIDTH - 2, BUTTON_HEIGHT - 2, Component.translatable("hivecraft.menu.port"));
+        box.setMaxLength(5);
+        box.setFilter(typed -> typed.chars().allMatch(Character::isDigit));
+        box.setValue(port > 0 ? Integer.toString(port) : "");
+        box.setEditable(here);
+        box.setTooltip(Tooltip.create(here ? Component.translatable("hivecraft.menu.port.info")
+                : Component.translatable("hivecraft.menu.port.elsewhere", address)));
+        box.setResponder(typed -> {
+            int wanted = typed.isEmpty() ? 0 : Integer.parseInt(typed);
+            if (wanted < 1 || wanted > 65535) return;
+            String next = "http://127.0.0.1:" + wanted;
+            if (next.equals(HiveConfig.appAddress())) return;
+            HiveConfig.APP_ADDRESS.set(next);
+            HiveConfig.APP_ADDRESS.save();
+            appWell = false; // nothing is known about the new port yet
+            this.showApp();
+            this.untilAsk = 0;
+        });
+        this.addRenderableWidget(box);
+    }
+
+    @Override
+    protected void setInitialFocus() { // or the box takes the keyboard as the screen opens
+    }
+
+    private void showApp() {
+        this.host.active = appWell;
+        this.host.setTooltip(appWell ? HOST_ON : HOST_OFF);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (--this.untilAsk > 0 || asking) return;
+        this.untilAsk = ASK_EVERY;
+        asking = true;
+        String address = HiveConfig.appAddress();
+        AppLink.ask(address, "").thenAccept(answer -> this.minecraft.execute(() -> {
+            asking = false;
+            if (!address.equals(HiveConfig.appAddress())) { // the port was changed while this was out: ask again
+                this.untilAsk = 0;
+                return;
+            }
+            appWell = answer == AppLink.Answer.NO_KEY; // well, and no key was sent to try
+            if (this.host != null) this.showApp();
+        }));
     }
 
     @Override

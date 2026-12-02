@@ -1,5 +1,6 @@
 package com.whileytrue.hivecraft.client;
 
+import com.whileytrue.hivecraft.HiveConfig;
 import com.whileytrue.hivecraft.world.AppLink;
 import com.whileytrue.hivecraft.world.HostSettings;
 import java.net.URI;
@@ -37,15 +38,16 @@ import net.minecraft.world.level.storage.LevelSummary;
  * Create New World.
  *
  * Nothing about a game is chosen here. A game is set up in the HiveCraft app, on its Set up game page, and
- * nowhere else: this screen asks only where the app answers and for its pairing key, fetches the setup the
- * host saved there (AppLink.setup), and shows it to be read before the world is created from it
+ * nowhere else: this screen asks only for the app's pairing key, fetches the setup the host saved there
+ * (AppLink.setup), and shows it to be read before the world is created from it
  * (SetupSummaryScreen). To change the setup the host changes it in the app and fetches it again. So no
  * world is made without the app running, and a PC and a server that runs on its own are set up the same
  * way (ServerSetup).
  *
  * One page, top to bottom: the newest few worlds to carry on with and a way to the game's full list (only
- * when there are worlds already); then the app's address, its pairing key, and a button that opens the
- * app's Set up game page in the browser. New Game from App at the bottom does the asking, and the line
+ * when there are worlds already); then the app's pairing key, and a button that opens the app's Set up
+ * game page in the browser. Where the app answers is not asked: it is in the mod's settings file
+ * (HiveConfig.appAddress), and the title screen lets no one in here until the app answers there. New Game from App at the bottom does the asking, and the line
  * under the boxes says what the app answered.
  *
  * The game's own screen is kept behind this one and still does the work: the setup's name, difficulty and
@@ -62,7 +64,6 @@ public class HostGameScreen extends Screen {
     private static final String SAID = "hivecraft.host.new.said.";
 
     // typed once and kept while the game is open: the host comes back here from the summary and the app
-    private static String app = HostSettings.DEFAULT_APP;
     private static String appKey = "";
 
     private final CreateWorldScreen vanilla;
@@ -121,7 +122,6 @@ public class HostGameScreen extends Screen {
 
         this.list.heading(Component.translatable("hivecraft.host.head.new"));
         this.list.text(Component.translatable("hivecraft.host.new.note"));
-        this.box("hivecraft.network.app", app, 200, typed -> app = typed);
         EditBox key = this.box("hivecraft.network.key", appKey, 40, typed -> appKey = typed);
         key.setHint(Component.translatable("hivecraft.network.key.hint").withStyle(ChatFormatting.DARK_GRAY));
         this.list.add(Button.builder(Component.translatable("hivecraft.host.new.open"), pressed -> this.openApp())
@@ -164,7 +164,7 @@ public class HostGameScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
-        boolean keyed = !app.isBlank() && !appKey.isBlank();
+        boolean keyed = !appKey.isBlank();
         this.forward.active = keyed && !this.asking;
         this.forward.setTooltip(keyed ? null : Tooltip.create(Component.translatable("hivecraft.host.new.keyless")));
     }
@@ -184,7 +184,7 @@ public class HostGameScreen extends Screen {
 
     /** Opens the app's Set up game page in the host's browser. */
     private void openApp() {
-        URI page = AppLink.page(app, "/setup");
+        URI page = AppLink.page(HiveConfig.appAddress(), "/setup");
         if (page == null) this.problem("invalid", "hivecraft.network.test.invalid.info");
         else Util.getPlatform().openUri(page);
     }
@@ -193,7 +193,7 @@ public class HostGameScreen extends Screen {
      *  in it. With a setup in hand the host is shown it, and creates the world from there. Nothing is
      *  paired by asking. */
     private void fetch() {
-        String address = app;
+        String address = HiveConfig.appAddress();
         String key = appKey;
         this.asking = true;
         this.say(Component.translatable(SAID + "asking").withStyle(ChatFormatting.GRAY), null);
@@ -202,8 +202,8 @@ public class HostGameScreen extends Screen {
                         : CompletableFuture.completedFuture(new AppLink.Loaded(answer, null)))
                 .thenAccept(loaded -> this.minecraft.execute(() -> {
                     this.asking = false;
-                    // the host has left, or the address or the key has changed since
-                    if (this.minecraft.screen != this || !address.equals(app) || !key.equals(appKey)) return;
+                    // the host has left, or the key has changed since
+                    if (this.minecraft.screen != this || !key.equals(appKey)) return;
                     if (loaded.answer() != AppLink.Answer.READY) {
                         String name = loaded.answer().name().toLowerCase(Locale.ROOT);
                         this.problem(name, "hivecraft.network.test." + name + ".info");
@@ -241,7 +241,7 @@ public class HostGameScreen extends Screen {
         this.minecraft.options.renderDistance().set(setup.viewDistance());
         this.minecraft.options.save();
         HostSettings.setPending(new HostSettings(this.state.getTargetFolder(), setup.starvingKills(), setup.insomniaDays(),
-                setup.simulationDistance(), app, appKey, setup.json(), Map.of()));
+                setup.simulationDistance(), "", appKey, setup.json(), Map.of())); // no address: the world goes by the settings file
         this.vanilla.onCreate();
     }
 
