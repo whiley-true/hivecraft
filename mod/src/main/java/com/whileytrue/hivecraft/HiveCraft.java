@@ -8,6 +8,7 @@ import com.whileytrue.hivecraft.net.SettingsPayload;
 import com.whileytrue.hivecraft.net.SettingsRequestPayload;
 import com.whileytrue.hivecraft.world.Countdowns;
 import com.whileytrue.hivecraft.world.HostSettings;
+import com.whileytrue.hivecraft.world.ServerSetup;
 import com.whileytrue.hivecraft.world.LiveSettings;
 import com.whileytrue.hivecraft.world.WorldRules;
 import com.whileytrue.hivecraft.world.WorldStart;
@@ -47,6 +48,7 @@ public class HiveCraft {
                 }));
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
             HostSettings.applyTo(event.getServer());
+            ServerSetup.applyTo(event.getServer());
             WorldRules.started(event.getServer());
             WorldStart.started(event.getServer());
             Countdowns.started(event.getServer());
@@ -80,5 +82,6 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener(Countdowns::joined);
         NeoForge.EVENT_BUS.addListener(Countdowns::commands);
         NeoForge.EVENT_BUS.addListener(LiveSettings::commands);
+        NeoForge.EVENT_BUS.addListener(WorldStart::commands);
     }
 }

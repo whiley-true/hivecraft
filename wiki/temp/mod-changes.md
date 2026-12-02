@@ -1,7 +1,7 @@
 ---
 title: Mod changes
 order: 30
-category: Playing
+category: Wiki pages (temp)
 ---
 
 # Mod changes

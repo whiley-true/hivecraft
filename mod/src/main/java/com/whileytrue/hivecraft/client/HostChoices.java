@@ -52,6 +52,9 @@ class HostChoices {
 
     enum Backups { OFF, PLAY, DAILY }
 
+    /** When the app fetches the map: never, after so many hours of play, or after so many hours on the clock. */
+    enum MapPull { OFF, PLAY, REAL }
+
     enum LivesDrain { TEAM_FIRST, TEAM_LAST }
 
     enum Spawning { TEAMS, SHARED, RANDOM }
@@ -112,7 +115,9 @@ class HostChoices {
     static final Num BACKUP_HOURS = new Num("backup_hours", 1, 48, 1, 1);
     /** How many daily backups there may be: the numbers that share a day out in whole hours. */
     static final List<Integer> BACKUPS_PER_DAY = List.of(1, 2, 3, 4, 6, 8, 12, 24);
-    static final Num MAP_PULL = new Num("map_pull_hours", 0, 48, 1, 2, 1, true);
+    static final Num MAP_PULL = new Num("map_pull_hours", 1, 48, 1, 2);
+    /** The most alliances teams can start in: named Alpha, Bravo, Charlie until the host names them. */
+    static final int MAX_ALLIANCES = 3;
     static final Num DOWNTIME_HOURS = new Num("downtime_hours", 1, 12, 1, 1);
 
     // World
@@ -140,7 +145,7 @@ class HostChoices {
         String reserved = ""; // player names, separated by commas
         Path flag; // a PNG picture on this computer, or none
         Path anthem; // an OGG sound file on this computer, or none
-        String api = ""; // where this team's API answers, or blank: it has none. Set on the Network page
+        int alliance; // the alliance the team starts in, 1 to MAX_ALLIANCES, or 0: none
         boolean hive = true; // whether the team may have a hive. One without is in the game for flavour
 
         Team(ChatFormatting colour) {
@@ -162,6 +167,7 @@ class HostChoices {
     int simulationDistance = this.system.simulationDistance();
     int hives = this.system.hives();
     Backups backups = Backups.PLAY;
+    MapPull mapPull = MapPull.PLAY;
     int backupAt = 8; // the first daily backup, in half hours past midnight: 04:00
     int backupsPerDay = 1; // one of BACKUPS_PER_DAY: the rest follow the first, evenly apart
     boolean downtime = false;
@@ -179,8 +185,6 @@ class HostChoices {
 
     {
         for (int index = 0; index < MAX_TEAMS; index++) this.teams.add(new Team(COLOURS.get(index)));
-        // the game needs one API to run, and the host's own app is where one is to begin with
-        this.teams.get(0).api = HostSettings.DEFAULT_API;
     }
 
     int maxPlayers = 8;
@@ -188,6 +192,21 @@ class HostChoices {
     NewPlayers newPlayers = NewPlayers.SMALLEST;
     Switching switching = Switching.OFF;
     boolean alliances = false;
+    /** The alliances teams can start in, by name: alliance 1 first. A blank one goes by its first name. */
+    final List<String> allianceNames = new ArrayList<>();
+
+    {
+        for (int alliance = 1; alliance <= MAX_ALLIANCES; alliance++) this.allianceNames.add(allianceDefault(alliance));
+    }
+
+    static String allianceDefault(int alliance) {
+        return Component.translatable("hivecraft.alliance.default." + alliance).getString();
+    }
+
+    String allianceName(int alliance) {
+        String name = this.allianceNames.get(alliance - 1).trim();
+        return name.isEmpty() ? allianceDefault(alliance) : name;
+    }
     boolean friendlyFire = false;
     boolean whitelistOn = false;
     String whitelist = "";
@@ -210,6 +229,10 @@ class HostChoices {
 
     // Network
     int port = HostSettings.DEFAULT_PORT; // the port other players join on
+    String app = HostSettings.DEFAULT_APP; // where the HiveCraft app answers: the game runs only while it does
+    /** The app's pairing key, from its home page. Never in the setup's JSON, which is shown and copied:
+     *  it goes into the world on its own (HostSettings). */
+    String appKey = "";
 
     // Win
     final Map<Win, Boolean> wins = new HashMap<>();
@@ -421,7 +444,7 @@ class HostChoices {
         Map<Num, Integer> numbers = new java.util.LinkedHashMap<>();
         numbers.put(KEPT_LOADED, 25 * (step + 1));
         numbers.put(ACTIVE_CITIZENS, new int[] {100, 150, 250, 400}[rating]);
-        numbers.put(PREGENERATION, new int[] {256, 512, 768, 1024}[rating]);
+        // pregeneration is done before anyone plays and costs a running game nothing: not recommended on
         numbers.put(COMPUTER_MS, 4 + step);
         numbers.put(BLOCK_COOLDOWN, new int[] {30, 20, 10, 10}[rating]);
         numbers.put(ENTITY_COOLDOWN, new int[] {30, 20, 10, 10}[rating]);
@@ -506,6 +529,184 @@ class HostChoices {
         return value.name().toLowerCase(Locale.ROOT);
     }
 
+    // Reading a setup back: what the app's Set up game page saved, in the JSON toJson writes
+
+    private static JsonObject child(JsonObject from, String name) {
+        return from.has(name) && from.get(name).isJsonObject() ? from.getAsJsonObject(name) : new JsonObject();
+    }
+
+    private static String text(JsonObject from, String name, String fallback) {
+        return from.has(name) && from.get(name).isJsonPrimitive() ? from.get(name).getAsString() : fallback;
+    }
+
+    private static boolean flag(JsonObject from, String name, boolean fallback) {
+        return from.has(name) && from.get(name).isJsonPrimitive() && from.getAsJsonPrimitive(name).isBoolean() ? from.get(name).getAsBoolean() : fallback;
+    }
+
+    /** A whole number kept within its limits; a word in its place ("never", "unlimited") is 0. */
+    private static int whole(JsonObject from, String name, int low, int high, int fallback) {
+        if (!from.has(name) || !from.get(name).isJsonPrimitive()) return fallback;
+        return from.getAsJsonPrimitive(name).isNumber() ? Math.max(low, Math.min(high, from.get(name).getAsInt())) : 0;
+    }
+
+    private static <E extends Enum<E>> E pick(E[] values, JsonObject from, String name, E fallback) {
+        String id = text(from, name, "");
+        for (E value : values) if (id(value).equals(id)) return value;
+        return fallback;
+    }
+
+    private static String joined(JsonObject from, String name) {
+        List<String> names = new ArrayList<>();
+        if (from.has(name) && from.get(name).isJsonArray()) from.getAsJsonArray(name).forEach(entry -> names.add(entry.getAsString()));
+        return String.join(", ", names);
+    }
+
+    /** A time of day back to half hours past midnight: "04:00" is 8. */
+    private static int halfHours(String clock, int fallback) {
+        try {
+            String[] parts = clock.split(":");
+            return (Integer.parseInt(parts[0]) * 2 + Integer.parseInt(parts[1]) / 30) % 48;
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+
+    private void read(JsonObject from, Num setting) {
+        if (!from.has(setting.id()) || !from.get(setting.id()).isJsonPrimitive()) return;
+        var value = from.getAsJsonPrimitive(setting.id());
+        if (value.isNumber()) this.set(setting, setting.nearest((int) Math.round(value.getAsDouble() * setting.divisor())));
+        else if (setting.zeroOff()) this.set(setting, 0); // "off"
+    }
+
+    private void read(JsonObject from, List<Num> settings) {
+        settings.forEach(setting -> this.read(from, setting));
+    }
+
+    /**
+     * Takes a setup as toJson writes it: the one the host saved in the app. Whatever it does not say stays
+     * as it is here, and so do the app's address and key, the teams' flags and anthems, and the teams not
+     * in the game. The world's name, difficulty and seed go into the game's own state.
+     */
+    void fromJson(JsonObject setup, WorldCreationUiState state) {
+        JsonObject system = child(setup, "system");
+        JsonObject limits = child(system, "team_limits");
+        this.viewDistance = whole(system, "view_distance", SystemSettings.VIEW.min(), SystemSettings.VIEW.max(), this.viewDistance);
+        this.simulationDistance = whole(system, "simulation_distance", SystemSettings.SIMULATION.min(), SystemSettings.SIMULATION.max(), this.simulationDistance);
+        this.read(system, PERFORMANCE);
+        this.read(system, COMPUTERS);
+        this.read(limits, TEAM_LIMITS);
+        this.chunkTurtles = flag(limits, SystemSettings.CHUNK_TURTLES, this.chunkTurtles);
+        this.read(limits, TURTLES_LOADING);
+        this.backups = pick(Backups.values(), system, "backups", this.backups);
+        this.read(system, BACKUP_HOURS);
+        int perDay = whole(system, "backups_per_day", 1, 24, this.backupsPerDay);
+        if (BACKUPS_PER_DAY.contains(perDay)) this.backupsPerDay = perDay;
+        if (system.has("backup_times") && system.get("backup_times").isJsonArray() && !system.getAsJsonArray("backup_times").isEmpty()) {
+            this.backupAt = halfHours(system.getAsJsonArray("backup_times").get(0).getAsString(), this.backupAt);
+        }
+        this.mapPull = pick(MapPull.values(), system, "map_pull", this.mapPull);
+        this.read(system, MAP_PULL);
+        this.downtime = flag(system, "scheduled_downtime", this.downtime);
+        this.downtimeAt = halfHours(text(system, "downtime_at", ""), this.downtimeAt);
+        this.read(system, DOWNTIME_HOURS);
+
+        JsonObject network = child(setup, "network");
+        int port = whole(network, "port", 0, HostSettings.HIGHEST_PORT, this.port);
+        if (portInRange(port)) this.port = port;
+        this.read(child(network, "api"), API);
+        this.read(child(network, "websockets"), WEBSOCKETS);
+
+        JsonObject teams = child(setup, "teams");
+        this.read(teams, CLAIMED);
+        this.alliances = flag(teams, "alliances", this.alliances);
+        if (teams.has("starting_alliances") && teams.get("starting_alliances").isJsonArray()) {
+            int alliance = 0;
+            for (var entry : teams.getAsJsonArray("starting_alliances")) {
+                if (alliance < MAX_ALLIANCES) this.allianceNames.set(alliance++, text(entry.getAsJsonObject(), "name", allianceDefault(alliance)));
+            }
+        }
+        if (teams.has("teams") && teams.get("teams").isJsonArray() && !teams.getAsJsonArray("teams").isEmpty()) {
+            var list = teams.getAsJsonArray("teams");
+            this.teamCount = Math.min(MAX_TEAMS, list.size());
+            for (int index = 0; index < this.teamCount; index++) {
+                JsonObject entry = list.get(index).getAsJsonObject();
+                Team team = this.teams.get(index);
+                team.name = text(entry, "name", team.name);
+                ChatFormatting colour = ChatFormatting.getByName(text(entry, "colour", ""));
+                if (colour != null && COLOURS.contains(colour)) team.colour = colour;
+                String leader = text(entry, "leader", "random");
+                team.leader = leader.equals("random") ? "" : leader;
+                team.reserved = joined(entry, "reserved_for");
+                team.hive = flag(entry, "hive", team.hive);
+                team.alliance = this.allianceNames.indexOf(text(entry, "alliance", "")) + 1; // 0 where it names none
+            }
+        }
+        this.maxPlayers = whole(teams, "max_players", 1, MOST_PEOPLE, this.maxPlayers);
+        this.maxPerTeam = whole(teams, "max_players_per_team", 1, MOST_PEOPLE, this.maxPerTeam);
+        this.newPlayers = pick(NewPlayers.values(), teams, "new_players", this.newPlayers);
+        this.switching = pick(Switching.values(), teams, "team_switching", this.switching);
+        this.friendlyFire = flag(teams, "friendly_fire", this.friendlyFire);
+        this.whitelistOn = flag(teams, "whitelist", this.whitelistOn);
+        if (teams.has("whitelisted")) this.whitelist = joined(teams, "whitelisted");
+        this.spectators = flag(teams, "spectators", this.spectators);
+        this.maxSpectators = whole(teams, "max_starting_spectators", 0, MOST_PEOPLE, this.maxSpectators);
+        this.defeated = pick(Defeated.values(), teams, "defeated_players", this.defeated);
+        this.defeatedTo = pick(DefeatedTo.values(), teams, "defeated_players_join", this.defeatedTo);
+        JsonObject fallen = child(teams, "defeated_team");
+        this.defeatedTeam.name = text(fallen, "name", this.defeatedTeam.name);
+        this.defeatedAs = pick(DefeatedAs.values(), fallen, "players", this.defeatedAs);
+        this.hives = Math.max(whole(system, "max_hives", 1, SystemSettings.MAX_HIVES, this.hives), Math.max(1, this.hiveTeams()));
+
+        JsonObject world = child(setup, "world");
+        String name = text(world, "world_name", "").trim();
+        if (!name.isEmpty()) state.setName(name);
+        net.minecraft.world.Difficulty difficulty = net.minecraft.world.Difficulty.byName(text(world, "difficulty", ""));
+        if (difficulty != null && difficulty != net.minecraft.world.Difficulty.PEACEFUL) state.setDifficulty(difficulty);
+        if (world.has("seed")) state.setSeed(text(world, "seed", "random").equals("random") ? "" : text(world, "seed", ""));
+        this.commands = switch (text(world, "commands", "")) {
+            case "off" -> Commands.OFF;
+            case "online_vote" -> Commands.ONLINE;
+            case "player_vote" -> Commands.PLAYER;
+            default -> this.commands;
+        };
+        this.votePercent = whole(world, "command_vote_percent", 1, 100, this.votePercent);
+        this.starvingKills = flag(world, "starving_to_death", this.starvingKills);
+        if (world.has("player_starting_resources")) this.resources = StartingResources.byId(text(world, "player_starting_resources", ""));
+        int insomnia = whole(world, "insomnia_days", 0, 20, this.insomniaDays); // "never" is 0
+        this.insomniaDays = insomnia == 0 ? 0 : Math.max(HostSettings.VANILLA_INSOMNIA_DAYS, insomnia);
+        this.sleepingPercent = whole(world, "sleeping_percentage", 1, 100, this.sleepingPercent);
+        this.read(world, List.of(PLAYER_LIVES, TEAM_LIVES, SPAWN_DISTANCE, FORFEIT_DAYS));
+        if (world.has("player_lives") && !world.getAsJsonPrimitive("player_lives").isNumber()) this.set(PLAYER_LIVES, 0); // "unlimited"
+        if (world.has("team_lives") && !world.getAsJsonPrimitive("team_lives").isNumber()) this.set(TEAM_LIVES, 0); // "none"
+        this.livesDrain = pick(LivesDrain.values(), world, "lives_drain", this.livesDrain);
+        this.buyLives = flag(world, "buying_lives", this.buyLives);
+        this.spawning = pick(Spawning.values(), world, "spawning", this.spawning);
+        this.startType = pick(StartType.values(), world, "player_start_type", this.startType);
+
+        JsonObject win = child(setup, "win_conditions");
+        if (win.has("conditions") && win.get("conditions").isJsonArray()) {
+            this.wins.clear();
+            for (var way : win.getAsJsonArray("conditions")) {
+                String id = way.getAsString();
+                for (Win by : Win.values()) if ((by == Win.TIME ? "time_limit" : id(by)).equals(id)) this.wins.put(by, true);
+            }
+        }
+        this.lengthDays = Math.max(5, whole(win, "length_days", 5, 200, this.lengthDays) / 5 * 5);
+        if (win.has("tiebreakers") && win.get("tiebreakers").isJsonArray() && !win.getAsJsonArray("tiebreakers").isEmpty()) {
+            this.tiebreak = win.getAsJsonArray("tiebreakers").get(0).getAsString().equals("population") ? Tiebreak.POPULATION_SCORE : Tiebreak.SCORE_POPULATION;
+        }
+        this.stalemate = pick(Stalemate.values(), win, "stalemate", this.stalemate);
+        this.alliedVictory = flag(win, "allied_victory", this.alliedVictory);
+        this.jointWinners = pick(JointWinners.values(), win, "joint_winners", this.jointWinners);
+        this.read(win, SUDDEN_DEATH_GRACE);
+        this.afterWin = pick(AfterWin.values(), win, "after_win", this.afterWin);
+
+        JsonObject hivecraft = child(setup, "hivecraft");
+        this.read(hivecraft, HIVE);
+        this.capturableTurtles = flag(hivecraft, "capturable_turtles", this.capturableTurtles);
+        this.read(hivecraft, THREAT);
+    }
+
     /** The whole setup as text, the fixed parts included: what the summary shows and copies, and what is
      *  kept in the world. */
     String toJson(WorldCreationUiState state) {
@@ -530,7 +731,8 @@ class HostChoices {
             }
             system.add("backup_times", times);
         }
-        this.write(system, MAP_PULL);
+        system.addProperty("map_pull", id(this.mapPull)); // off, or by hours of play or real hours
+        if (this.mapPull != MapPull.OFF) this.write(system, MAP_PULL);
         system.addProperty("scheduled_downtime", this.downtime);
         if (this.downtime) {
             system.addProperty("downtime_at", clock(this.downtimeAt));
@@ -539,9 +741,9 @@ class HostChoices {
 
         JsonObject network = new JsonObject();
         network.addProperty("port", this.port);
+        network.addProperty("app", this.app.trim()); // as it was at setup: the world keeps its own, which the host can change
         JsonObject api = new JsonObject();
         this.write(api, API);
-        api.addProperty("remote_apis", false); // teams running their own: to come
         network.add("api", api);
         JsonObject websockets = new JsonObject();
         this.write(websockets, WEBSOCKETS);
@@ -561,7 +763,7 @@ class HostChoices {
             entry.addProperty("hive", team.hive);
             if (team.flag != null) entry.addProperty("flag", teamFolder(index) + "/flag.png");
             if (team.anthem != null) entry.addProperty("anthem", teamFolder(index) + "/anthem.ogg");
-            if (!team.api.isBlank()) entry.addProperty("api", team.api.trim());
+            if (this.alliances && team.alliance > 0) entry.addProperty("alliance", this.allianceName(team.alliance));
             list.add(entry);
         }
         teams.add("teams", list);
@@ -570,6 +772,21 @@ class HostChoices {
         teams.addProperty("new_players", id(this.newPlayers));
         teams.addProperty("team_switching", id(this.switching));
         teams.addProperty("alliances", this.alliances);
+        if (this.alliances) { // the alliances teams start in: the ones with a team in the game, and those teams
+            JsonArray starting = new JsonArray();
+            for (int alliance = 1; alliance <= MAX_ALLIANCES; alliance++) {
+                JsonArray members = new JsonArray();
+                for (int index = 0; index < this.teamCount; index++) {
+                    if (this.teams.get(index).alliance == alliance) members.add(index + 1);
+                }
+                if (members.isEmpty()) continue;
+                JsonObject entry = new JsonObject();
+                entry.addProperty("name", this.allianceName(alliance));
+                entry.add("teams", members);
+                starting.add(entry);
+            }
+            teams.add("starting_alliances", starting);
+        }
         teams.addProperty("friendly_fire", this.friendlyFire);
         teams.addProperty("whitelist", this.whitelistOn);
         if (this.whitelistOn) teams.add("whitelisted", array(names(this.whitelist)));

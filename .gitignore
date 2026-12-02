@@ -2,6 +2,7 @@
 CLAUDE.md
 
 backups/
+server/
 __pycache__/
 *.py[cod]
 .venv/

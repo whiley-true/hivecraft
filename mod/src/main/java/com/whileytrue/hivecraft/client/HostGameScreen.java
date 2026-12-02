@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import net.minecraft.client.resources.language.I18n;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.whileytrue.hivecraft.world.AppHealth;
+import com.whileytrue.hivecraft.world.AppLink;
 import com.whileytrue.hivecraft.world.HostSettings;
 import com.whileytrue.hivecraft.world.Num;
 import com.whileytrue.hivecraft.world.StartingResources;
@@ -104,10 +104,9 @@ public class HostGameScreen extends Screen {
     private static final int LONGEST_INSOMNIA = 20; // one step past this on the slider is Never
     private static final int LONGEST_GAME = 200; // in-game days
     private static final int PORT_BOX = 60;
-    private static final int TEAM_LABEL = 56; // "Team 5" and its colour, beside the team's API address
-    private static final int TEST_BUTTON = 60;
     private static final int LOOK_EVERY = 20; // ticks between looking whether the port is still free
     private static final Component TEST = Component.translatable("hivecraft.network.test");
+    private static final Component LOAD = Component.translatable("hivecraft.network.load");
     private static final Component TESTING = Component.translatable("hivecraft.network.test.asking");
     private static final int IMPACT_BAR = 16; // the height of the bar along the bottom of Config
     static final int[] IMPACT_COLOURS = {0x55FF55, 0xFFFF55, 0xFFAA00, 0xFF5555}; // Low, Moderate, High, Ultra-High
@@ -129,6 +128,8 @@ public class HostGameScreen extends Screen {
     private IntSlider hivesSlider; // Hives on Config and Teams on Teams push each other: one hive to a team
     private IntSlider teamsSlider;
     private int ticks;
+    private Component loadSaid; // what Load from App came to, for the button on the page rebuilt after it
+    private StringWidget testLine; // under the Network page's Test button: that there is no key yet
     private TabNavigationBar tabs;
     private SettingsList.Page performancePage;
     private Button forward;
@@ -277,7 +278,7 @@ public class HostGameScreen extends Screen {
             if (fallen.anthem != null) files.put(HostChoices.DEFEATED_FOLDER + "/anthem.ogg", fallen.anthem);
         }
         HostSettings.setPending(new HostSettings(this.state.getTargetFolder(), this.choices.starvingKills, this.choices.insomniaDays,
-                this.choices.simulationDistance, this.choices.toJson(this.state), files));
+                this.choices.simulationDistance, this.choices.app, this.choices.appKey, this.choices.toJson(this.state), files));
         this.vanilla.onCreate();
     }
 
@@ -516,7 +517,18 @@ public class HostGameScreen extends Screen {
         list.add(everyHours);
         list.add(aDay);
         list.add(firstAt);
-        list.add(this.slider(HostChoices.MAP_PULL));
+        // map pulls, like backups: off, or every so many hours, of play or on the clock
+        Num pull = HostChoices.MAP_PULL;
+        IntSlider pullHours = this.slider(WIDE, pull.min(), pull.max(), choices.get(pull),
+                hours -> Component.translatable(choices.mapPull == HostChoices.MapPull.REAL ? "hivecraft.set.map_pull_hours.real" : "hivecraft.set.map_pull_hours", hours),
+                hours -> choices.set(pull, hours), "hivecraft.set.map_pull_hours.info");
+        pullHours.active = choices.mapPull != HostChoices.MapPull.OFF;
+        list.add(choice(WIDE, "hivecraft.host.system.mapPull", HostChoices.MapPull.values(), choices.mapPull, value -> {
+            choices.mapPull = value;
+            pullHours.active = value != HostChoices.MapPull.OFF;
+            pullHours.reword();
+        }));
+        list.add(pullHours);
 
         IntSlider downAt = this.clock("hivecraft.host.system.downtimeAt", choices.downtimeAt, halfHours -> choices.downtimeAt = halfHours);
         IntSlider downFor = this.slider(HostChoices.DOWNTIME_HOURS);
@@ -643,9 +655,50 @@ public class HostGameScreen extends Screen {
         list.add(this.slider(HostChoices.CLAIMED)); // moved from Config: claiming land costs the server nothing
         list.add(choice(HALF, "hivecraft.host.teams.switching", HostChoices.Switching.values(), choices.switching, value -> choices.switching = value),
                 onOff(HALF, "hivecraft.host.teams.friendlyFire", choices.friendlyFire, value -> choices.friendlyFire = value));
+
+        // alliances: whether teams may ally, and with that on, the alliances teams start in. Each alliance
+        // has a name the host may change, and each team in the game starts in one of them or in none
+        list.heading(Component.translatable("hivecraft.host.head.alliances"));
+        List<EditBox> allianceNames = new ArrayList<>();
+        List<CycleButton<Integer>> starts = new ArrayList<>();
         // what an alliance allows is still to be designed: the button is its place
         list.add(onOff(HALF, "hivecraft.host.teams.alliances", choices.alliances, value -> choices.alliances = value),
                 toCome(HALF, "hivecraft.host.teams.allianceRules", "hivecraft.host.teams.allianceRules.info"));
+        list.text(Component.translatable("hivecraft.host.teams.alliances.note"));
+        for (int alliance = 1; alliance <= HostChoices.MAX_ALLIANCES; alliance++) {
+            int number = alliance;
+            Component label = Component.translatable("hivecraft.host.teams.alliance", alliance);
+            EditBox name = new EditBox(this.font, WIDE - 90 - 2, 20, label);
+            name.setMaxLength(32);
+            name.setValue(choices.allianceNames.get(alliance - 1));
+            name.setHint(Component.literal(HostChoices.allianceDefault(alliance)).withStyle(ChatFormatting.DARK_GRAY));
+            name.setResponder(typed -> {
+                choices.allianceNames.set(number - 1, typed);
+                starts.forEach(button -> button.setValue(button.getValue())); // they name the alliance: worded again
+            });
+            allianceNames.add(name);
+            list.add(new StringWidget(80, 20, label, this.font).alignLeft(), name);
+        }
+        List<Integer> places = new ArrayList<>();
+        for (int alliance = 0; alliance <= HostChoices.MAX_ALLIANCES; alliance++) places.add(alliance);
+        for (int index = 0; index < HostChoices.MAX_TEAMS; index++) {
+            HostChoices.Team team = choices.teams.get(index);
+            Component label = Component.translatable("hivecraft.host.teams.team", index + 1).append(" ")
+                    .append(Component.literal("\u25A0 ").withStyle(team.colour)).append(Component.literal(team.name).withStyle(ChatFormatting.WHITE));
+            starts.add(list.add(CycleButton.<Integer>builder(alliance -> alliance == 0 ? Component.translatable("hivecraft.host.teams.alliance.none")
+                            : Component.literal(choices.allianceName(alliance)))
+                    .withValues(places)
+                    .withInitialValue(team.alliance)
+                    .withTooltip(alliance -> tip("hivecraft.host.teams.alliance.info"))
+                    .create(0, 0, WIDE, 20, label, (button, alliance) -> team.alliance = alliance)));
+        }
+        this.refresh.add(() -> {
+            allianceNames.forEach(name -> {
+                name.active = choices.alliances;
+                name.setEditable(choices.alliances);
+            });
+            for (int index = 0; index < starts.size(); index++) starts.get(index).active = choices.alliances && choices.playing(index);
+        });
 
         list.heading(Component.translatable("hivecraft.host.head.defeated"));
         CycleButton<HostChoices.DefeatedTo> where = choice(WIDE, "hivecraft.host.teams.defeatedTo", HostChoices.DefeatedTo.values(), choices.defeatedTo,
@@ -669,7 +722,7 @@ public class HostGameScreen extends Screen {
         return Component.literal(hive ? "\u2B22" : "\u2B21").withStyle(hive ? ChatFormatting.GOLD : ChatFormatting.GRAY);
     }
 
-    /** The game's port, and where each team's API answers and a test that it does. */
+    /** The game's port, and where the app answers, its pairing key and a test of both. */
     private SettingsList.Page networkPage() {
         SettingsList.Page page = new SettingsList.Page(Component.translatable("hivecraft.host.tab.network"), this.minecraft);
         SettingsList list = page.list;
@@ -702,51 +755,82 @@ public class HostGameScreen extends Screen {
             if (this.ticks % LOOK_EVERY == 0) look.run(); // something else may have taken it, or let it go
         });
 
-        // a row for each team, 1 to 5, whatever is in the game: the ones that are not are greyed out
-        list.heading(Component.translatable("hivecraft.host.head.teamApis"));
-        list.text(Component.translatable("hivecraft.network.apis.note"));
-        List<Runnable> tests = new ArrayList<>();
-        for (int index = 0; index < HostChoices.MAX_TEAMS; index++) {
-            int slot = index;
-            HostChoices.Team team = choices.teams.get(index);
-            Component label = Component.literal("\u25A0 ").withStyle(team.colour)
-                    .append(Component.translatable("hivecraft.host.teams.team", index + 1).withStyle(ChatFormatting.WHITE));
-            EditBox api = new EditBox(this.font, WIDE - TEAM_LABEL - TEST_BUTTON - 20, 20, Component.translatable("hivecraft.team.api", index + 1));
-            api.setMaxLength(200);
-            api.setValue(team.api);
-            api.setHint(Component.translatable("hivecraft.team.api.none").withStyle(ChatFormatting.DARK_GRAY));
-            api.setTooltip(tip("hivecraft.team.api.info"));
-            Button test = Button.builder(TEST, pressed -> this.test(team, pressed)).width(TEST_BUTTON).tooltip(tip("hivecraft.network.test.info")).build();
-            api.setResponder(typed -> {
-                team.api = typed;
-                test.setMessage(TEST); // what the test said was about the address as it was
-                test.setTooltip(tip("hivecraft.network.test.info"));
-            });
-            list.add(new StringWidget(TEAM_LABEL, 20, label, this.font).alignLeft(), api, test);
-            this.refresh.add(() -> {
-                boolean playing = choices.playing(slot);
-                api.active = playing;
-                api.setEditable(playing);
-                test.active = playing && !team.api.isBlank() && test.getMessage() != TESTING;
-            });
-            tests.add(() -> {
-                if (test.active) this.test(team, test);
-            });
+        // the app: where it answers, its pairing key, and a test of both. The game runs only while the
+        // app is running and paired with the world
+        list.heading(Component.translatable("hivecraft.host.head.app"));
+        list.text(Component.translatable("hivecraft.network.app.note"));
+        Button test = Button.builder(TEST, this::test).width(HALF).tooltip(tip("hivecraft.network.test.info")).build();
+        Runnable changed = () -> { // what the test said was about the address and the key as they were
+            test.setMessage(TEST);
+            test.setTooltip(tip("hivecraft.network.test.info"));
+            if (this.testLine != null) this.testLine.setMessage(choices.appKey.isBlank() ? Component.translatable("hivecraft.network.key.missing").withStyle(ChatFormatting.RED) : Component.empty());
+        };
+        EditBox app = this.box(list, "hivecraft.network.app", choices.app, typed -> {
+            choices.app = typed;
+            changed.run();
+        });
+        app.setMaxLength(200);
+        app.setTooltip(tip("hivecraft.network.app.info"));
+        EditBox key = this.box(list, "hivecraft.network.key", choices.appKey, typed -> {
+            choices.appKey = typed;
+            changed.run();
+        });
+        key.setMaxLength(40);
+        key.setHint(Component.translatable("hivecraft.network.key.hint").withStyle(ChatFormatting.DARK_GRAY));
+        key.setTooltip(tip("hivecraft.network.key.info"));
+        Button load = Button.builder(LOAD, this::load).width(HALF).tooltip(tip("hivecraft.network.load.info")).build();
+        list.add(test, load);
+        this.testLine = list.text(Component.empty()); // in red while there is no key
+        changed.run();
+        this.refresh.add(() -> test.active = !choices.app.isBlank() && test.getMessage() != TESTING);
+        this.refresh.add(() -> load.active = !choices.app.isBlank() && !choices.appKey.isBlank() && load.getMessage() != TESTING);
+        if (this.loadSaid != null) { // what the load just done came to: the page was rebuilt to show what it brought
+            load.setMessage(this.loadSaid);
+            this.loadSaid = null;
         }
-        list.add(Button.builder(Component.translatable("hivecraft.network.testAll"), pressed -> tests.forEach(Runnable::run))
-                .width(HALF).tooltip(tip("hivecraft.network.testAll.info")).build());
         return page;
     }
 
-    /** Asks a team's API once how it is, and has the button say what it answered. */
-    private void test(HostChoices.Team team, Button button) {
-        String asked = team.api;
+    /** Asks the app once whether it is there and takes the key, and has the button say what it answered
+     *  (the whole of it under the mouse). Nothing is paired by asking. */
+    private void test(Button button) {
+        String address = this.choices.app;
+        String key = this.choices.appKey;
         button.setMessage(TESTING);
-        AppHealth.ask(asked).thenAccept(answer -> this.minecraft.execute(() -> {
-            if (!asked.equals(team.api) || button.getMessage() != TESTING) return; // the address has changed since
-            String key = "hivecraft.network.test." + answer.name().toLowerCase(Locale.ROOT);
-            button.setMessage(Component.translatable(key).withStyle(answer == AppHealth.Answer.HEALTHY ? ChatFormatting.GREEN : ChatFormatting.RED));
-            button.setTooltip(tip(key + ".info"));
+        AppLink.ask(address, key).thenAccept(answer -> this.minecraft.execute(() -> {
+            // the address or the key has changed since, or the page was rebuilt
+            if (!address.equals(this.choices.app) || !key.equals(this.choices.appKey) || button.getMessage() != TESTING) return;
+            String name = "hivecraft.network.test." + answer.name().toLowerCase(Locale.ROOT);
+            ChatFormatting colour = answer == AppLink.Answer.READY ? ChatFormatting.GREEN : ChatFormatting.RED;
+            button.setMessage(Component.translatable(name).withStyle(colour));
+            button.setTooltip(tip(name + ".info"));
+        }));
+    }
+
+    /** Asks the app for the setup saved on its Set up game page and takes it: every page is filled in from
+     *  it, to be looked over and changed before the world is created. The address and the key stay. */
+    private void load(Button button) {
+        String address = this.choices.app;
+        String key = this.choices.appKey;
+        button.setMessage(TESTING);
+        AppLink.setup(address, key).thenAccept(loaded -> this.minecraft.execute(() -> {
+            if (this.minecraft.screen != this || !address.equals(this.choices.app) || !key.equals(this.choices.appKey)) return;
+            if (loaded.answer() != AppLink.Answer.READY) {
+                String name = "hivecraft.network.test." + loaded.answer().name().toLowerCase(Locale.ROOT);
+                button.setMessage(Component.translatable(name).withStyle(ChatFormatting.RED));
+                button.setTooltip(tip(name + ".info"));
+            } else if (loaded.setup() == null) {
+                button.setMessage(Component.translatable("hivecraft.network.load.none").withStyle(ChatFormatting.RED));
+                button.setTooltip(tip("hivecraft.network.load.none.info"));
+            } else {
+                try {
+                    this.choices.fromJson(loaded.setup(), this.state);
+                    this.loadSaid = Component.translatable("hivecraft.network.load.done").withStyle(ChatFormatting.GREEN);
+                } catch (RuntimeException e) { // a setup this game cannot read: what was read before it failed stays
+                    this.loadSaid = Component.translatable("hivecraft.network.test.unhealthy").withStyle(ChatFormatting.RED);
+                }
+                this.rebuildWidgets();
+            }
         }));
     }
 

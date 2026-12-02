@@ -32,7 +32,8 @@ stream.
 - X-ray: honour rules.
 - Offline raiding: handled by rules and claim protection.
 - Server load: per-hive limits and rate limits.
-- The host is trusted and sees everything; players get keys for the UI.
+- The host is trusted and sees everything; players get keys for the UI. Teams build their tools against
+  the host's API with a key of their team; no team runs an API of its own (decided 2026-12-02, `v2.md`).
 - Teams are decided at setup.
 
 ## Still open

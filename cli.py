@@ -10,6 +10,9 @@
     python cli.py wipe [--yes]         back up, then start over: empty database, no world
     python cli.py set-world [name]     choose which save in GAME_DIR is the world in play
     python cli.py configure-world      not built yet
+    python cli.py server-setup [--key <key>] [--eula] [--world <save>]
+                                       install or update a dedicated server from the instance (tools/server.py)
+    python cli.py server               run that server; its console is this window
 
 Settings come from .env beside this file (copied from .env.example on first use). The world in play is the
 WORLD line there: the name of a folder under GAME_DIR/saves. Standard library only.
@@ -32,6 +35,7 @@ sys.path.insert(0, str(REPO / "tools"))
 
 import backup  # noqa: E402  (tools/backup.py)
 from backup import Problem  # noqa: E402
+import server  # noqa: E402  (tools/server.py)
 
 ENV = REPO / ".env"
 WINDOWS = os.name == "nt"
@@ -244,6 +248,8 @@ MENU = [
     ("List backups", lambda: backup.list_backups(backup_settings())),
     ("Set world", set_world),
     ("Configure world (not built yet)", configure_world),
+    ("Set up or update the dedicated server", server.setup),
+    ("Run the dedicated server", server.start),
 ]
 
 
@@ -285,6 +291,11 @@ def main() -> int:
     p = sub.add_parser("set-world", help="choose which save in the instance is the world in play")
     p.add_argument("name", nargs="?", help="the save's folder name (asks when not given)")
     sub.add_parser("configure-world", help="not built yet")
+    p = sub.add_parser("server-setup", help="install or update a dedicated server from the instance in GAME_DIR")
+    p.add_argument("--eula", action="store_true", help="you agree to the Minecraft EULA (https://aka.ms/MinecraftEULA); otherwise it asks")
+    p.add_argument("--key", help="the app's pairing key: pairs the server and brings the setup saved in the app; otherwise it asks")
+    p.add_argument("--world", metavar="SAVE", help="copy this save from the instance in as the server's world")
+    sub.add_parser("server", help="run the dedicated server; its console is this window")
     args = parser.parse_args()
 
     try:
@@ -308,6 +319,10 @@ def main() -> int:
             set_world(args.name)
         elif args.command == "configure-world":
             configure_world()
+        elif args.command == "server-setup":
+            server.setup(args.eula, args.world, args.key)
+        elif args.command == "server":
+            server.start()
     except Problem as exc:
         print(f"\n{exc}", file=sys.stderr)
         return 1

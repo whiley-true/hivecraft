@@ -71,9 +71,10 @@ public final class Countdowns {
     }
 
     public static void commands(RegisterCommandsEvent event) {
+        // the root asks for nothing: each command under it says who may run it (WorldStart's are the host's)
         event.getDispatcher().register(Commands.literal("hivecraft")
-                .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("difficulty")
+                        .requires(source -> source.hasPermission(2))
                         .then(Commands.literal("none").executes(context -> {
                             HiveWorldData.get(context.getSource().getServer()).setDifficulty(HiveWorldData.NO_DIFFICULTY);
                             return 1;

@@ -1147,18 +1147,21 @@ function hiveColonyDifficulty(state, c) {
 }
 
 // Improved Mobs' difficulty (GLOBAL): read and set through its API, else its command. { ok, current, note }
+// Improved Mobs 1.16.0 keeps it by server, not by level: DifficultyData.get(MinecraftServer) and
+// setDifficulty(double, MinecraftServer), which saves it and tells the players. Until 2026-12-02 this asked
+// with the overworld, which no version in the pack takes, so nothing was ever set and the log said so
+// once a minute.
 function hiveImprovedMobsSet(server, value) {
   if (!Platform.isLoaded('improvedmobs')) return { ok: false, current: null, note: 'improved mobs not installed' }
   try {
-    let data = Java.loadClass('io.github.flemmli97.improvedmobs.common.difficulty.DifficultyData').get(server.overworld())
+    let data = Java.loadClass('io.github.flemmli97.improvedmobs.common.difficulty.DifficultyData').get(server)
     let current = data.getDifficulty()
     if (Math.abs(current - value) < 0.005) return { ok: true, current: current, note: 'unchanged' }
-    data.setDifficulty(value)
-    try { data.setDirty() } catch (e) { }
+    data.setDifficulty(value, server)
     return { ok: true, current: data.getDifficulty(), note: `api: ${current.toFixed(2)} -> ${value.toFixed(2)}` }
   } catch (e) {
     let r = 0
-    try { r = server.runCommandSilent(`improvedmobs difficulty ${value.toFixed(2)}`) } catch (e2) { return { ok: false, current: null, note: `api failed (${e}), command failed (${e2})` } }
+    try { r = server.runCommandSilent(`improvedmobs difficulty set ${value.toFixed(2)}`) } catch (e2) { return { ok: false, current: null, note: `api failed (${e}), command failed (${e2})` } }
     return { ok: r > 0, current: value, note: `command (api said ${e})` }
   }
 }
@@ -1186,15 +1189,27 @@ function hiveDifficultyTick(server) {
   return `difficulty: ${best.value.toFixed(1)} (${best.why}); ${set.ok ? set.note : 'NOT applied: ' + set.note}`
 }
 
+// A failure is logged when it first happens and when it changes, not once a minute for as long as it lasts;
+// the first pass that works again says so.
+let hiveDifficultyProblem = ''
+
 ServerEvents.tick(event => {
   if (event.server.tickCount % HIVE_DIFFICULTY.every_ticks !== 0) return
+  let line
+  let problem = ''
   try {
-    let line = hiveDifficultyTick(event.server)
-    if (line.indexOf('NOT applied') >= 0) console.error(`[hive] ${line}`)
-    else if (line.indexOf('unchanged') < 0) console.info(`[hive] ${line}`)
+    line = hiveDifficultyTick(event.server)
+    if (line.indexOf('NOT applied') >= 0) problem = line.substring(line.indexOf('NOT applied'))
   } catch (e) {
-    console.error(`[hive] difficulty tick failed: ${e}`)
+    line = `difficulty tick failed: ${e}`
+    problem = line
   }
+  if (problem) {
+    if (problem !== hiveDifficultyProblem) console.error(`[hive] ${line} (not logged again while it stays so)`)
+  } else if (hiveDifficultyProblem || line.indexOf('unchanged') < 0) {
+    console.info(`[hive] ${line}`)
+  }
+  hiveDifficultyProblem = problem
 })
 
 // ---- 4. game rules ------------------------------------------------------------------------------

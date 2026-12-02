@@ -1,18 +1,21 @@
 ---
-title: Setting up as a host
+title: Setting up as a host (PC)
 order: 20
-category: Getting started
+category: Wiki pages (temp)
 ---
 
-# Setting up as a host
+# Setting up as a host (PC)
 
 The host is the person who runs HiveCraft for everyone else: the app, its database and the world. This
-page sets all three up on your computer. It takes about half an hour, most of it waiting for downloads.
+page sets all three up on your own computer, with the world running inside your game: it is up while you
+are playing and gone when you quit. It takes about half an hour, most of it waiting for downloads.
 
-If you are joining someone else's HiveCraft, you want [Setting up as a player](setting-up-as-a-player.md)
-instead.
+| You want | Read |
+| --- | --- |
+| A world that stays up without your game open | [Setting up as a host (server)](setting-up-as-a-host-server.md) |
+| To join someone else's HiveCraft | [Setting up as a player](setting-up-as-a-player.md) |
 
-There are two halves: the app (steps 1 to 4) and the game (steps 5 to 9).
+There are two halves: the app (steps 1 to 5) and the game (steps 6 to 11).
 
 ## What you need
 
@@ -69,20 +72,36 @@ The home page should read:
 
 If it does, the app is set up.
 
+### 5. Make a pairing key
+
+A game only runs while the app is running and paired with its world. Without that the world is frozen:
+nobody can move or mine, and a line above the hotbar says why. The pairing key is what ties the two
+together.
+
+1. On the home page, under **Game**, choose **Make a pairing key**.
+2. Copy the key and keep it somewhere safe for the next few steps. **It is shown once.** The app cannot
+   show it again; if you lose it, choose **Make a new key** and use that one.
+
+Keep the key to yourself: anyone who has it can pair a world with your app.
+
+If you like, set the game up here too: **Set up game** at the top of the page asks what the game's Host
+Game screen asks (the world, teams, rules, ways to win and limits) and saves it in the app. Step 8 can
+then load it. You can skip this and choose everything in the game instead.
+
 ## The game
 
-### 5. Install Prism Launcher and sign in
+### 6. Install Prism Launcher and sign in
 
 1. Install Prism Launcher and open it. The first time, it asks a few questions:
    - **Language:** yours.
    - **Java:** leave the automatic Java download switched on. The game needs Java 21, and Prism then
      fetches it for you.
-   - **Memory:** set the maximum to `8192` MiB if your computer has 16 GB of memory or more. See
+   - **Memory:** set the maximum to `16384` MiB (16 GB), which is what HiveCraft is played with, if your computer has 24 GB of memory or more. See
      **Memory** below if it has less.
 2. Click **Accounts** in the top right, then **Manage Accounts**, then **Add Microsoft**, and sign in with
    your Minecraft account.
 
-### 6. Add the HiveCraft instance
+### 7. Add the HiveCraft instance
 
 1. Click **Add Instance**.
 2. Choose **Import** in the list on the left.
@@ -93,19 +112,44 @@ Prism unpacks it and `HiveCraft v2` appears in the main window.
 The instance is Minecraft 1.21.1 with NeoForge 21.1.265 and about a hundred mods. Do not update the game,
 NeoForge or the mods from inside Prism: the versions are chosen to work together.
 
-### 7. Start the game and create the world
+### 8. Start the game and create the world
 
 1. Double-click `HiveCraft v2`. The first start downloads Minecraft and NeoForge, then loads the mods,
    which takes a few minutes.
 2. At the title screen choose **Host Game**.
-3. Go through the pages with **Next Page**, setting the world up as you want it, and choose **Create World**
-   on the last one. Later, Host Game opens on a **Load** page listing your worlds. HiveCraft sets itself up inside the world each
-   time it loads; there is no command to run.
+3. Go through the pages with **Next Page**, setting the world up as you want it. On the **Network** page:
+   - **Game Port** is the port other players join on. Leave it at `25565` unless something else uses it.
+   - **App Address** stays `http://127.0.0.1:8200`, the app on this computer.
+   - **Pairing Key** is the key from step 5. Press **Test**: it should read **Ready**.
+   - **Load from App** fills every page in from what you saved on the app's Set up game page. Look the
+     pages over afterwards: you can still change anything before the world is created.
+4. Choose **Create World** on the last page. Later, Host Game opens on a **Load** page listing your worlds.
 
-> HiveCraft is single-player for now. Hosting one world for several players needs a dedicated server,
-> which does not exist yet; this page will be extended when it does.
+The world is frozen while it is first made (the line above the hotbar counts up), and then runs for as long
+as the app does. If you stop the app, the world freezes until it is back.
 
-### 8. Tell the app where the game is
+| The line above the hotbar says | What to do |
+| --- | --- |
+| this world is not paired with the HiveCraft app | You created the world without a key. Open chat and run `/hivecraft pair` followed by the key. |
+| the HiveCraft app is not answering | Start the app (step 3). |
+| the app does not take this world's pairing key | The key was mistyped, or a new one has been made since. Make a new key on the home page and run `/hivecraft pair` followed by it. |
+| the app is paired with another world | The app serves one world at a time. Make a new key on the home page, which lets go of the other world, and run `/hivecraft pair` followed by it. |
+
+`/hivecraft app` in chat says how the link stands at any time. You can run these commands as the host even
+if the world was set up with commands off.
+
+### 9. Let your players in
+
+Your world is open to other players from the moment you are in it, on the Game Port from step 8.
+
+| Your players are | They join at |
+| --- | --- |
+| On your home network | Your computer's local address and the port, such as `192.168.1.20:25565`. |
+| Somewhere else | Your public address and the port. Your router has to forward that port (TCP) to your computer; how is in the router's own instructions. |
+
+Only the game's port is needed. The app stays on your computer: players cannot open it yet.
+
+### 10. Tell the app where the game is
 
 Backups copy the world out of the game's folder, so the app needs to know where that folder is.
 
@@ -118,7 +162,7 @@ Backups copy the world out of the game's folder, so the app needs to know where 
    GAME_DIR=C:\Users\you\AppData\Roaming\PrismLauncher\instances\HiveCraft-v2\minecraft
    ```
 
-### 9. Give your players the instance
+### 11. Give your players the instance
 
 Everyone who joins needs the same mods as you.
 
@@ -135,7 +179,8 @@ Prism's **Settings**, choose **Java**, and set **Maximum memory allocation**.
 
 | Your computer has | Set the maximum to |
 | --- | --- |
-| 16 GB or more | `8192` MiB |
+| 24 GB or more | `16384` MiB: what HiveCraft is played with |
+| 16 GB | `8192` MiB |
 | 12 GB | `6144` MiB |
 | 8 GB | `4096` MiB, and expect it to be slow. Close other programs, and Docker Desktop will compete with the game. |
 
@@ -167,6 +212,9 @@ yet.
 | The start fails saying a port is already in use | Another program is using port 8200. Open the file `.env` in the `hivecraft` folder, change `APP_PORT=8200` to another number such as `8300`, and start again. HiveCraft is then at that number: <http://localhost:8300>. |
 | The page says "The API is not answering" | Wait a few seconds and reload. If it stays, stop HiveCraft and start it again. |
 | The home page says "Database: unavailable" | Stop HiveCraft and start it again. |
+| The game is frozen and a line above the hotbar says why | See the table under step 8. |
+| **Test** on the Network page reads **No answer** | The app is not running, or the App Address is wrong. Start the app and check <http://localhost:8200> opens. |
+| A player cannot connect | Check they have your address and port right, that you are in the world, and that your firewall and router let the Game Port through. |
 | Prism says no compatible Java was found | Open Prism's **Settings**, choose **Java**, switch on the automatic Java download, and start the instance again. |
 | The game closes while loading, or Prism reports exit code `-1` | Usually too little memory: see **Memory** above. If it still fails, send whoever shared HiveCraft with you the log Prism shows. |
 | Prism will not start the game and asks you to sign in | Add your Microsoft account under **Accounts**, **Manage Accounts**. |

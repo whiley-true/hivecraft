@@ -1,0 +1,905 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HiveCraft v2",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/game": {
+      "get": {
+        "tags": [
+          "game"
+        ],
+        "summary": "Whether there is a pairing key, and the paired world",
+        "description": "For the host: whether a pairing key has been made, and the world the app is paired with, with whether\nits game is running now. The key is not given: it is shown once, when it is made (POST /api/game/key).\nNo login yet: reachable from the host's own machine only.",
+        "operationId": "game_api_game_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Game"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not answering."
+          }
+        }
+      }
+    },
+    "/api/game/key": {
+      "post": {
+        "tags": [
+          "game"
+        ],
+        "summary": "Make a new pairing key and let go of the world",
+        "description": "For the host: makes a pairing key, the first or a replacement, and answers with it this once; only\nits hash is kept. Any key before it stops working and the paired world is forgotten, so that world's\ngame freezes from its next heartbeat until the new key is typed into it; the first world given the new\nkey becomes the paired one. No login yet: reachable from the host's own machine only.",
+        "operationId": "make_key_api_game_key_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewKey"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not answering."
+          }
+        }
+      }
+    },
+    "/api/game/pairing": {
+      "get": {
+        "tags": [
+          "game"
+        ],
+        "summary": "Check a pairing key without pairing",
+        "description": "For the game, before a world exists: whether the key sent as \"Authorization: Bearer <key>\" is this\napp's, and whether the app is already paired with a world. Nothing is changed by asking.",
+        "operationId": "pairing_api_game_pairing_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pairing"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key sent is not this app's pairing key."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/heartbeat": {
+      "post": {
+        "tags": [
+          "game"
+        ],
+        "summary": "The game says its world is running",
+        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes.",
+        "operationId": "heartbeat_api_game_heartbeat_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Heartbeat"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key sent is not this app's pairing key."
+          },
+          "409": {
+            "description": "The app is paired with another world."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/setup/form": {
+      "get": {
+        "tags": [
+          "game setup"
+        ],
+        "summary": "The settings a game's setup is made of",
+        "description": "For the app's Set up game page: every setting the host can choose, in pages, with its kind, range,\nwords and starting value, and when it applies. The page is built from this; nothing is read or changed.",
+        "operationId": "form_api_game_setup_form_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Form"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/setup": {
+      "get": {
+        "tags": [
+          "game setup"
+        ],
+        "summary": "The game setup the host has saved",
+        "description": "For the host: the setup as the form's values, or the defaults while none has been saved. No login\nyet: reachable from the host's own machine only.",
+        "operationId": "read_setup_api_game_setup_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not answering."
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "game setup"
+        ],
+        "summary": "Save the game setup",
+        "description": "For the host: saves the setup, replacing the one before. Send the form's values by id; any left out\ntake their starting value. Nothing reaches a game from here: a dedicated server is given the setup by\ncli.py server-setup before its first start, and a world that already exists keeps the setup it has.\nNo login yet: reachable from the host's own machine only.",
+        "operationId": "save_setup_api_game_setup_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Choices"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Something sent is not a setting, or not a value it can have; detail lists each."
+          },
+          "503": {
+            "description": "The database is not answering."
+          }
+        }
+      }
+    },
+    "/api/game/pairing/setup": {
+      "get": {
+        "tags": [
+          "game setup"
+        ],
+        "summary": "The saved setup, as the game reads it",
+        "description": "For whoever holds the pairing key (\"Authorization: Bearer <key>\"): the setup the host saved in the\napp, in the JSON the game keeps in a world. cli.py server-setup asks for it to set a dedicated server\nup, and the Host Game screen to fill itself in. Nothing is changed by asking.",
+        "operationId": "setup_for_game_api_game_pairing_setup_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForGame"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key sent is not this app's pairing key."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wiki": {
+      "get": {
+        "summary": "List Pages",
+        "description": "Every page without its text, in the order the list of pages shows them.",
+        "operationId": "list_pages_api_wiki_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response List Pages Api Wiki Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wiki/images/{name}": {
+      "get": {
+        "summary": "Get Image",
+        "description": "A picture from the wiki's images folder, by its file name: lower case, a picture's ending. 404 for\nanything else.",
+        "operationId": "get_image_api_wiki_images__name__get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wiki/{slug}": {
+      "get": {
+        "summary": "Get Page",
+        "description": "One page by its name, whichever folder of the wiki it is in: its title, category and order, and its\ntext as Markdown without the header.\n404 when there is no such page.",
+        "operationId": "get_page_api_wiki__slug__get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Page Api Wiki  Slug  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "summary": "Whether the app and its database are up",
+        "description": "Whether the app is up and can reach its database: \"status\" is always \"ok\", \"database\" is \"ok\" or\n\"unavailable\". Anyone may ask. It no longer decides whether the game runs: that is the heartbeat's\n(POST /api/game/heartbeat).",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Api Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Accepted": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Always \"ok\": the app is paired with this world, and the game may run."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "Accepted"
+      },
+      "ForGame": {
+        "properties": {
+          "saved": {
+            "type": "boolean",
+            "title": "Saved",
+            "description": "Whether the host has saved a setup in the app. False = setup is null."
+          },
+          "setup": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup",
+            "description": "The setup as the game keeps it in a world: system, teams, network, world, win_conditions, hivecraft."
+          }
+        },
+        "type": "object",
+        "required": [
+          "saved",
+          "setup"
+        ],
+        "title": "ForGame"
+      },
+      "Form": {
+        "properties": {
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/FormSection"
+            },
+            "type": "array",
+            "title": "Sections",
+            "description": "The pages of settings, in order."
+          },
+          "colours": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Colours",
+            "description": "The colours a team can have."
+          },
+          "max_teams": {
+            "type": "integer",
+            "title": "Max Teams"
+          },
+          "max_alliances": {
+            "type": "integer",
+            "title": "Max Alliances"
+          },
+          "defaults": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Defaults",
+            "description": "A setup nobody has touched: every setting at its start, one team."
+          }
+        },
+        "type": "object",
+        "required": [
+          "sections",
+          "colours",
+          "max_teams",
+          "max_alliances",
+          "defaults"
+        ],
+        "title": "Form"
+      },
+      "FormField": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The setting's name, as it is sent and saved."
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "\"number\", \"choice\" (one of options), \"many\" (a list from options), \"flag\" (true or false), \"text\" or \"names\" (a list of player names)."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "help": {
+            "type": "string",
+            "title": "Help",
+            "description": "A line more about it, or empty."
+          },
+          "start": {
+            "title": "Start",
+            "description": "Its value until the host changes it."
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low",
+            "description": "For a number: the least it can be."
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High",
+            "description": "For a number: the most it can be."
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step",
+            "description": "For a number: it goes in steps of this from the least."
+          },
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Options",
+            "description": "For a choice or many: each value, and its words."
+          },
+          "when": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {},
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "When",
+            "description": "The setting applies only while this other setting has one of these values; null = always."
+          },
+          "before_world": {
+            "type": "boolean",
+            "title": "Before World",
+            "description": "Whether it only has an effect before the world is made."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "help",
+          "start",
+          "low",
+          "high",
+          "step",
+          "options",
+          "when",
+          "before_world"
+        ],
+        "title": "FormField"
+      },
+      "FormSection": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FormField"
+            },
+            "type": "array",
+            "title": "Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "fields"
+        ],
+        "title": "FormSection"
+      },
+      "Game": {
+        "properties": {
+          "has_key": {
+            "type": "boolean",
+            "title": "Has Key",
+            "description": "Whether a pairing key has been made. The key itself is never given here."
+          },
+          "world": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/World"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The world the app is paired with, or null: it has none yet."
+          }
+        },
+        "type": "object",
+        "required": [
+          "has_key",
+          "world"
+        ],
+        "title": "Game"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Heartbeat": {
+        "properties": {
+          "world_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "World Id",
+            "description": "The world's own id."
+          },
+          "world_name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "World Name",
+            "description": "The world's name, to show the host.",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "world_id"
+        ],
+        "title": "Heartbeat"
+      },
+      "NewKey": {
+        "properties": {
+          "pairing_key": {
+            "type": "string",
+            "title": "Pairing Key",
+            "description": "The new pairing key, to type into the game. This is the only time it is given."
+          }
+        },
+        "type": "object",
+        "required": [
+          "pairing_key"
+        ],
+        "title": "NewKey"
+      },
+      "Pairing": {
+        "properties": {
+          "paired": {
+            "type": "boolean",
+            "title": "Paired",
+            "description": "Whether the app is paired with a world."
+          },
+          "world_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "World Id",
+            "description": "The id of the world it is paired with, or null."
+          },
+          "world_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "World Name",
+            "description": "The name of the world it is paired with, or null."
+          }
+        },
+        "type": "object",
+        "required": [
+          "paired",
+          "world_id",
+          "world_name"
+        ],
+        "title": "Pairing"
+      },
+      "Saved": {
+        "properties": {
+          "saved": {
+            "type": "boolean",
+            "title": "Saved",
+            "description": "Whether the host has saved a setup. False = these are the defaults."
+          },
+          "saved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved At",
+            "description": "When it was last saved, or null."
+          },
+          "choices": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Choices",
+            "description": "Every setting by its id, with \"teams\" (a list of name, colour, leader, reserved_for, hive, alliance) and \"alliance_names\"."
+          }
+        },
+        "type": "object",
+        "required": [
+          "saved",
+          "saved_at",
+          "choices"
+        ],
+        "title": "Saved"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "World": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The world's own id, made by the game when the world was first started."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The world's name, as the game last gave it."
+          },
+          "paired_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Paired At",
+            "description": "When this world was paired with the app."
+          },
+          "last_heard_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Heard At",
+            "description": "When the game last sent a heartbeat for this world."
+          },
+          "online": {
+            "type": "boolean",
+            "title": "Online",
+            "description": "Whether a heartbeat came in the last 15 seconds: the game is running."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "paired_at",
+          "last_heard_at",
+          "online"
+        ],
+        "title": "World"
+      }
+    }
+  }
+}

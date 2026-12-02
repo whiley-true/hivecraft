@@ -29,6 +29,8 @@ macOS) open its menu; a command after either runs that one thing and exits.
 | Start over (wipe) | `run_cli wipe` |
 | Choose the world in play | `run_cli set-world` |
 | Configure the world | `run_cli configure-world` (not built yet) |
+| Set up or update a dedicated server | `run_cli server-setup` |
+| Run the dedicated server | `run_cli server` |
 
 The rest of this page writes `run_cli`; on Linux and macOS that is `bash run_cli.sh`. Stopping keeps your
 data, and starting again carries on where it left off.
@@ -92,6 +94,7 @@ wiki/                  the wiki's pages, in Markdown: shown in the app, and to b
 pack/                  the modpack setup, copied from v1: KubeJS scripts, mod configs, config_list.xlsx
                        and tools/depcheck.py. pack/README.md says what each file is (it still describes v1)
 tools/backup.py        backs up, restores and wipes the world and the database (cli.py calls it)
+tools/server.py        sets up and runs a dedicated server from the instance (cli.py calls it)
 backups/               where the backups go (not in git)
 docs/                  v2.md (why a rebuild, the instance, the world and its seed), multiplayer.md
 ```
@@ -105,7 +108,7 @@ copied into the app's image, so the wiki a player reads matches the version they
 The same folder is meant to be built into the HiveCraft website, which is why pages keep to plain Markdown
 with a small header and link to each other by file name. The website does not exist yet.
 
-To add or change a page, see [wiki/writing-wiki-pages.md](wiki/writing-wiki-pages.md). With `run_cli dev` an
+To add or change a page, see [wiki/temp/writing-wiki-pages.md](wiki/temp/writing-wiki-pages.md). The wiki is being begun again: its front page is blank, and the pages written so far are in `wiki/temp/`, listed under Wiki pages (temp), each to be deleted once it is rewritten. With `run_cli dev` an
 edit shows on the next page load; with `run_cli start` it shows after the next start, which rebuilds the image.
 
 ## Backups
@@ -135,11 +138,45 @@ What differs is outside the containers:
   check for a world left open in the game was run in a Linux container; none of it has been run on a
   Linux or macOS machine yet.
 
+## The game and the app
+
+A game runs only while the app is running and paired with its world; otherwise it is frozen and nobody can
+move or mine. **Make a pairing key** on the home page shows a key once (the app keeps only its hash). Type
+it on the Network page when hosting a game, or run `/hivecraft pair <key>` in a world that exists (on a
+dedicated server, in its console). The first world to present the key is the app's world; **Make a new
+key** replaces the key and lets go of that world, which freezes it until it is given the new one. A server that cannot reach `127.0.0.1:8200` (one in a
+container, say) is told where the app is with `/hivecraft app <address>`. The mod's side is in
+`mod/README.md`, and the steps for a host in the wiki (`temp/setting-up-as-a-host-pc.md`,
+`temp/setting-up-as-a-host-server.md`).
+
+A dedicated server is set up by `run_cli server-setup` and run by `run_cli server` (`tools/server.py`). The
+setup installs NeoForge's server into `SERVER_DIR` (`server/`, not in git, when that is empty), copies the
+`mods`, `config`, `kubejs` and `defaultconfigs` of the instance in `GAME_DIR` less the four jars that crash a
+server (Sodium, Iris, More Overlays, Freecam), asks the host to agree to Minecraft's licence, and writes
+the memory line and a first `server.properties` (`SERVER_PORT`; `SERVER_MEMORY`, 16G unless set). Run again, it updates the
+mods and settings and leaves the world and `server.properties` alone. `--world <save>` copies a save from
+the instance in as the server's world, which is how a server gets a world made on the Host Game screen.
+The backups do not cover a server's world yet: they follow `GAME_DIR/saves`.
+
+A game can be set up in the app: the **Set up game** page (`frontend/src/pages/Setup.vue`) is a form built
+from `GET /api/game/setup/form`, whose fields are listed once, in `backend/app/setup.py`, and checked
+against the mod's own sliders by `backend/tests/test_setup.py`. What the host saves is handed out, to
+whoever holds the pairing key, as the setup JSON the game keeps in a world (`GET /api/game/pairing/setup`).
+`run_cli server-setup --key <key>` fetches it, writes the seed, port, difficulty, players and distances
+into `server.properties`, and leaves the setup and the key in the server's folder as
+`hivecraft-server.json`, which the mod takes at the next start if the world has none (`ServerSetup.java`).
+On a PC, **Load from App** on the Host Game screen's Network page fills the screen in from it. A world
+that already has a setup keeps its own.
+
+The API is described in `openapi.json` at the top of the repo, written from the routes by
+`python -m app.openapi` in `backend/`; a test fails while it is behind or a route has no description.
+
 ## Not there yet
 
 - **The website.** The wiki is written to be built into it, but nothing builds it yet.
 - **Logins.** The app only answers on this machine (`127.0.0.1`) until it has them.
 - **A published image.** `run_cli start` builds the app on the host's machine. Once the repo has a home, the
   image is published from there and `run_cli start` only downloads it.
-- **The game talking to the app.** The plan is for the mod to send its data to the API, so the app never
-  reads the instance's folder; only backups do.
+- **The game's data.** The game and the app are paired (below) and the game sends a heartbeat; the plan is
+  for the mod to send its data the same way, so the app never reads the instance's folder. Only backups do.
+- **Team keys.** Players and their tools are to use this app's API with a key of their team.

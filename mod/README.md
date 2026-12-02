@@ -23,10 +23,10 @@ Host Game is pages, walked through with Next Page; the last has Create World.
 | Page | Sets |
 | --- | --- |
 | Load | only when worlds exist, and then shown first: the newest four (each button reads Load, the name and when it was last played), and the game's full list |
-| Config | what `SystemTest` read of the computer; Check Again, under the graphics card line, and Determine Recommended Settings (gold-bordered until used; asks teams, players, spectators and the Target Server Load, then shows `HostChoices.recommend`'s answer in a gold box with Use These Settings: view, simulation, active chunks and computer time by the impact sums, the rest first guesses by load); view distance, simulation distance and hives (1 to 5); active chunks per team (`active_chunks_per_team`), max active citizens per colony (`max_active_citizens`), pregeneration (the estimate counts a square per team where teams spawn apart; one is made), computer time, scanners; team limits (computers, turtles, geo scanners, environment detectors, geo scans and environment scans a minute per team, each on its own, chunk-loading turtles and how many per team, on top of active chunks; colony integrators and player detectors are not limited). A bar along the bottom predicts the cost (`HostChoices.impact`), and each slider under its Performance heading has its own impact to its left, under an "Impact on Server" heading: "?" where there is no sum yet, which is most of Computers and Team limits (pregeneration has none at all). A padlock to the right marks what cannot be changed once the game has started, and says so under the mouse. The list's scrollbar is at the right edge of the screen |
-| System | backups by hours of play, or daily, one or several a day evenly apart from a first time (`backups_per_day`, `backup_times`); map pulls; scheduled downtime (2.15.3: all that is left here; the rest moved to the page before it, called Config since 2.16.0). None is rated |
-| Teams | team 1 to team 5, always listed, and a Teams slider for how many are in the game (one always, one to a hive; the rest are greyed out and left out of the setup); each team's name (which follows its colour, "Red Team" to "Yellow Team", until the host writes one), colour, leader, reserved players, flag, anthem, and whether it may have a hive (`hive`, also a hexagon button beside its row; hives must cover the teams that may have one, not every team); a sixth row, the Defeated team (name, flag, anthem, never a hive; `teams.defeated_team`); claimed chunks per team (`teams.claimed_chunks_per_team`, moved from System); max players and max per team (50 at most), where new players go, a whitelist, spectators and how many start as spectators (50 at most, set apart from the players; a line shows the total, written as `server_slots`), team switching (off, limited, on), friendly fire, alliances, what becomes of a defeated team's players (join the Defeated team, as spectators or still playing, or join another team) |
-| Network | the port other players join on (`network.port`), with a line saying whether it is free; a row for each of team 1 to 5 with its API address and a Test button (`AppHealth.ask`: one `GET /api/health`), and Test All. The app's limits per team and the websocket limits are on Config since 2.15.4 (Set Up Remote APIs was removed in 2.16.0), each with "?"; they are still written under `network` |
+| Config | what `SystemTest` read of the computer; Check Again, under the graphics card line, and Determine Recommended Settings (gold-bordered until used; asks teams, players, spectators and the Target Server Load, then shows `HostChoices.recommend`'s answer in a gold box with Use These Settings: view, simulation, active chunks and computer time by the impact sums, the rest first guesses by load; pregeneration is not part of it since 2.17.0); view distance, simulation distance and hives (1 to 5); active chunks per team (`active_chunks_per_team`), max active citizens per colony (`max_active_citizens`), pregeneration (the estimate counts a square per team where teams spawn apart; one is made), computer time, scanners; team limits (computers, turtles, geo scanners, environment detectors, geo scans and environment scans a minute per team, each on its own, chunk-loading turtles and how many per team, on top of active chunks; colony integrators and player detectors are not limited). A bar along the bottom predicts the cost (`HostChoices.impact`), and each slider under its Performance heading has its own impact to its left, under an "Impact on Server" heading: "?" where there is no sum yet, which is most of Computers and Team limits (pregeneration has none at all). A padlock to the right marks what cannot be changed once the game has started, and says so under the mouse. The list's scrollbar is at the right edge of the screen |
+| System | backups by hours of play, or daily, one or several a day evenly apart from a first time (`backups_per_day`, `backup_times`); map pulls, off or every so many hours of play or real hours (`map_pull`: `off`, `play`, `real`; `map_pull_hours`, since 2.17.0); scheduled downtime (2.15.3: all that is left here; the rest moved to the page before it, called Config since 2.16.0). None is rated |
+| Teams | team 1 to team 5, always listed, and a Teams slider for how many are in the game (one always, one to a hive; the rest are greyed out and left out of the setup); each team's name (which follows its colour, "Red Team" to "Yellow Team", until the host writes one), colour, leader, reserved players, flag, anthem, and whether it may have a hive (`hive`, also a hexagon button beside its row; hives must cover the teams that may have one, not every team); a sixth row, the Defeated team (name, flag, anthem, never a hive; `teams.defeated_team`); claimed chunks per team (`teams.claimed_chunks_per_team`, moved from System); max players and max per team (50 at most), where new players go, a whitelist, spectators and how many start as spectators (50 at most, set apart from the players; a line shows the total, written as `server_slots`), team switching (off, limited, on), friendly fire; a section of their own for alliances (2.17.0): on or off, and with them on up to three alliances the host may name (Alpha, Bravo, Charlie to begin with) and the one each team starts in, or none (`teams.starting_alliances`, and `alliance` on a team); what becomes of a defeated team's players (join the Defeated team, as spectators or still playing, or join another team) |
+| Network | the port other players join on (`network.port`), with a line saying whether it is free; then the HiveCraft app (2.18.0, in place of the five teams' API addresses): its address (`network.app`, `http://127.0.0.1:8200` to begin with), its pairing key, and a Test button (`AppLink.ask`: `GET /api/game/pairing` with the key, or `GET /api/health` with none) that reads Ready, Already paired, Wrong key, No key, Unhealthy, No answer or Not valid. A red line says so while there is no key: the world would start frozen. The key is not in the setup's JSON: it goes into the world on its own. The app's limits per team and the websocket limits are on Config since 2.15.4, each with "?"; they are still written under `network` |
 | World | the game: name, difficulty (no Peaceful), starving to death, commands (off, online vote, player vote) and the share who must agree. The world: seed, starting resources, days awake before phantoms, share asleep to skip the night. Lives: per player, a team pool, which is used first, buying. Spawning: by team, shared or random, and how far apart. The start: days to found a hive before forfeit |
 | Win | the ways to win (regicide, deathmatch, exodus, score, wonder, capture the flag) and the time limit (length, tiebreaker order, sudden death or a draw), all greyed out since 2.16.0 until they are built; Allied Victory (`win_conditions.allied_victory`), and with it off how joint winners are settled, by point scoring or a sudden death after a grace period (`joint_winners`, `sudden_death_grace_minutes`); what happens after a win |
 | Hive | (HiveCraft until 2.16.0) fuel limits, disk space, capturable turtles, the threat (colonies before difficulty rises, cap, drift, raids); then the colony's settings, which had a page of their own until 2.16.0: citizens, land, raids, defence, every one a greyed-out suggestion, none recorded. Raiders Break Blocks is to be Off or a whitelist of blocks; food eaten, working in the rain and the two teleport settings were dropped |
@@ -37,12 +37,13 @@ they take (`HostChoices.pregenerationTime`: 3 chunks a second for each processor
 making 4,225 chunks in 72 to 105 seconds).
 
 The vote and sleeping sliders show their share as players of a full game ("5 of 8"), from Max Players.
-Greyed-out buttons (Set Up Remote APIs, Seed Biases, each way to win's Settings, Alliance Rules, Alliance Options, Sudden Death
+Greyed-out buttons (Seed Biases, each way to win's Settings, Alliance Rules, Alliance Options, Sudden Death
 Settings) are places kept for screens still to be designed.
 
 The setup's JSON has a part for each page: `system` (with `team_limits` inside it), `teams`, `network`
-(`port`, `api`, `websockets`), `world`, `win_conditions`, `hivecraft`. A team's API address stays on the
-team's own entry (`teams.teams[].api`), beside its number (`team`, 1 to 5).
+(`port`, `app`, `api`, `websockets`), `world`, `win_conditions`, `hivecraft`. Until 2.18.0 each team's entry
+could carry an API address (`teams.teams[].api`) and `network.api` a `remote_apis`; both are gone, and one
+in an older world's setup is ignored.
 
 Create World always shows the whole setup as JSON first (`SetupSummaryScreen`), to read or copy. Above the JSON it lists the whitelisted players by name, or says the whitelist is off (2.15.1). The last
 choice is made there: the **Player Start Type**, Equal or Any. The **port** other players join on is set
@@ -101,7 +102,7 @@ the hotbar. Spectators are left alone.
 | --- | --- | --- |
 | Any start type | the world is being pregenerated | is frozen, as `/tick freeze` does it |
 | Equal only | a player the host named has never been online (`HiveWorldData` remembers everyone who has been) | is frozen |
-| Any time | none of the teams' APIs is online and healthy | is frozen |
+| Any time | the HiveCraft app is not running and paired with this world | is frozen |
 
 A frozen game stops counting how long a chunk has been asked for, so the chunks Chunky had finished with
 would never be let go. While the world is frozen by the mod, `WorldStart` does that counting itself each
@@ -115,15 +116,43 @@ waited for.
   it make a square of the Config page's Pregeneration Radius around spawn, or carry on with the task of an
   earlier run, and hears when it is done. Chunky is reached by name, not compiled against. Radius off, or
   no Chunky: the world counts as made. `hive_setup.js` no longer starts Chunky itself.
-- **The teams' APIs** (`world/AppHealth`): each team may have an API address, set on the Network page; the first
-  team starts with `http://127.0.0.1:8200`, the host's own app. Every five seconds each is asked for
-  `GET /api/health` and is healthy when it answers 200 with `status` and `database` both `ok`. Two checks
-  missed in a row and it is down. One healthy API of any team is enough; with no address on any team
-  nothing is checked.
-- A world made before 2.6.0 has no start type and no addresses in its setup, and is never held.
+- **The app** (`world/AppLink`, 2.18.0): a game runs only while the HiveCraft app is running and paired with
+  its world. The host has the app make a pairing key on its home page, where it is shown once; the host types it on the Network page, and
+  it is kept in the world (`hivecraft.dat`, beside the app's address and the world's own id, a UUID made the
+  first time it is needed), not in the setup. Every five seconds the world sends
+  `POST /api/game/heartbeat` with the key as `Authorization: Bearer` and its id and name. 200: the link is
+  up. 401 (not the app's key) or 409 (the app is paired with another world): down at once. No answer, or
+  any other answer: down on the second miss in a row. Not heard from yet, no key, or no valid address:
+  down. Nothing turns the check off.
+- **HTTP/1.1 only** (2.18.1). Left to itself Java's client offers an upgrade to HTTP/2 with every request;
+  the app's server has none, and then does not read a heartbeat's body and refuses it. Seen with a real
+  server on 2.18.0, where every heartbeat was answered 422.
+- **A setup from the app** (2.19.0). The host can make the setup on the app's Set up game page instead of,
+  or before, the Host Game screen. A dedicated server takes it from `hivecraft-server.json` in its folder
+  (`world/ServerSetup`; `cli.py server-setup --key <key>` writes the file, with the key and the app's
+  address) when it has started: a world with no setup takes the file's, with the game rules a created
+  world gets (sleeping percentage, insomnia, the difficulty locked), and a world with no key takes the
+  file's key. A world that has either keeps its own. On the Host Game screen, **Load from App** on the
+  Network page asks `GET /api/game/pairing/setup` with the key and fills every page in
+  (`HostChoices.fromJson`, the reverse of `toJson`); the address, the key, and the teams' flags and anthems
+  stay as they were. Seen on a trial server: setup and key taken, paired. Load from App has not been tried
+  in game.
+- **Which worlds.** Every world set up on the Host Game screen, whenever it was made (one from before 2.18.0
+  has no key and is frozen until it is given one), and every world on a dedicated server, set up or not.
+  A world with no setup in a player's own game is left alone, and so is the test server.
+- **The host's commands**, for the player whose own game is the server (commands on or off), an operator of
+  level 4, or the console: `/hivecraft app` says how the link stands, `/hivecraft app <address>` moves it,
+  `/hivecraft pair <key>` gives the world a key. The line above the hotbar says which of these is needed.
+  `/hivecraft`'s root no longer asks for a permission level: each command under it does.
+- **Pointing the app at another world** is done in the app: Make a new key on its home page replaces the
+  key and lets go of the world, so the old world freezes and the next one to be given the new key is paired.
+- **A dedicated server's host** is its console and any operator of level 4 (`op <name>`; `op-permission-level`
+  in `server.properties` is 4 unless changed). There is no HiveCraft list of admins beside that.
+- A world made before 2.6.0 has no start type in its setup: its start is not held, the app's check aside.
 
-The hold for pregeneration has been seen in game (2.6.0). The rest has not been played yet: it compiles
-and is built into the jar.
+The hold for pregeneration has been seen in game (2.6.0). The rest has not been played yet, 2.18.0's link
+to the app included: it compiles and is built into the jar, and the app's side has tests of its own
+(`backend/tests/test_game.py`).
 
 ## No coordinates
 

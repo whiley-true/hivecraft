@@ -9,16 +9,21 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .config import settings
 from .db import engine
+from .game import router as game_router
+from .setup import router as setup_router
 from .wiki import router as wiki_router
 
 app = FastAPI(title="HiveCraft v2")
+app.include_router(game_router)
+app.include_router(setup_router)
 app.include_router(wiki_router)
 
 
-@app.get("/api/health")
+@app.get("/api/health", summary="Whether the app and its database are up")
 def health() -> dict[str, str]:
-    """Whether the app is up and can reach its database. The game asks this every few seconds: it runs only
-    while a team's API answers with both "status" and "database" as "ok", and freezes otherwise."""
+    """Whether the app is up and can reach its database: "status" is always "ok", "database" is "ok" or
+    "unavailable". Anyone may ask. It no longer decides whether the game runs: that is the heartbeat's
+    (POST /api/game/heartbeat)."""
     try:
         with engine.connect() as conn:
             conn.execute(text("select 1"))

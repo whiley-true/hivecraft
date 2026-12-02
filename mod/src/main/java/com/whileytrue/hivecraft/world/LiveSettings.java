@@ -133,7 +133,6 @@ public final class LiveSettings {
     /** The console's way in: /hivecraft settings and /hivecraft set. The same root as Countdowns' command. */
     public static void commands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("hivecraft")
-                .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("settings")
                         .requires(source -> source.hasPermission(HOST_LEVEL))
                         .executes(context -> {

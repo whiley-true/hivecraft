@@ -4,15 +4,18 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.whileytrue.hivecraft.HiveCraft;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 import net.minecraft.core.Holder;
+import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -25,6 +28,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -53,8 +57,16 @@ import org.slf4j.Logger;
  * world where the host named nobody has nobody to wait for. A world that was not set up on the Host Game
  * screen, or was set up before there was a start type, is never held.
  *
- * The game is also held, at any time and not only at its start, while none of the teams' APIs is online
- * and healthy (AppHealth). A world whose teams have no API address is not checked.
+ * The game is also held, at any time and not only at its start, while the HiveCraft app is not running and
+ * paired with this world (AppLink). That goes for every world set up on the Host Game screen, whenever it
+ * was made, and for every world on a server that runs on its own: one with no pairing key is held until it
+ * has one. Only a world with no setup in a player's own game, and the test server, are left alone. The
+ * host has two commands for it, and is the player whose own game is the server, an operator of level 4, or
+ * the console:
+ *
+ *   /hivecraft app                  how the link stands
+ *   /hivecraft app <address>        where the app answers, if not at 127.0.0.1:8200
+ *   /hivecraft pair <key>           the app's pairing key, from its home page
  *
  * Whatever the game is held for, the world is frozen as well as the players, as /tick freeze does it:
  * nothing grows, burns, or moves, mobs stand still, and no time passes. That goes for the pregeneration
@@ -75,7 +87,8 @@ public final class WorldStart {
     private static final int BEGIN_AFTER = 100; // ticks a server runs before the pregeneration is begun: Chunky is ready by then
     private static final int SAY_EVERY = 20; // ticks between the lines above the hotbar: one fades after about three seconds
     private static final double DRIFT = 0.5; // blocks a held player may be carried (water, a push) before being put back
-    private static final int CHECK_EVERY = 100; // ticks between asking the teams' APIs how they are
+    private static final int CHECK_EVERY = 100; // ticks between heartbeats to the app
+    private static final int HOST_LEVEL = 4;
 
     /** What the game is held for; NONE = it is not. */
     private enum Hold { NONE, APP, PREGENERATION, PLAYERS }
@@ -85,7 +98,7 @@ public final class WorldStart {
     }
 
     private static boolean applies; // whether the world running has a start type at all
-    private static AppHealth apps; // the teams' APIs; null = no team has one, and nothing is checked
+    private static AppLink app; // the link to the app; null = this world is not one that needs it
     private static boolean froze; // whether the world is frozen, and by this
     private static boolean equal;
     private static List<String> awaited = List.of(); // the players the host named, in lower case
@@ -102,6 +115,8 @@ public final class WorldStart {
     public static void started(MinecraftServer server) {
         stopped();
         String setup = HiveWorldData.get(server).setup();
+        // the test server is left alone, whatever its world holds: its tests need the world to run
+        if (!(server instanceof GameTestServer) && (!setup.isEmpty() || server.isDedicatedServer())) link(server);
         if (setup.isEmpty()) return;
         try {
             JsonObject json = JsonParser.parseString(setup).getAsJsonObject();
@@ -110,14 +125,6 @@ public final class WorldStart {
             radius = around != null && around.getAsJsonPrimitive().isNumber() ? around.getAsInt() : 0; // "off" otherwise
 
             JsonObject teams = json.getAsJsonObject("teams");
-            List<String> addresses = new ArrayList<>();
-            if (teams != null && teams.has("teams")) {
-                for (JsonElement team : teams.getAsJsonArray("teams")) {
-                    if (team.getAsJsonObject().has("api")) addresses.add(team.getAsJsonObject().get("api").getAsString());
-                }
-            }
-            if (!addresses.isEmpty()) apps = new AppHealth(addresses);
-
             JsonObject world = json.getAsJsonObject("world");
             if (world == null || !world.has("player_start_type")) return;
             equal = "equal".equals(world.get("player_start_type").getAsString());
@@ -144,9 +151,19 @@ public final class WorldStart {
         }
     }
 
+    /** Makes the link from what the world holds: at the start, and again when the host changes either half. */
+    private static void link(MinecraftServer server) {
+        HiveWorldData data = HiveWorldData.get(server);
+        app = new AppLink(data.app(), data.appKey(), data.worldId(), server.getWorldData().getLevelName());
+        if (app.state() == AppLink.State.UNPAIRED) {
+            LOGGER.warn("HiveCraft: this world is not paired with the app, so it is frozen: /hivecraft pair <key>, with a key made on the app's home page");
+        }
+        app.check();
+    }
+
     public static void stopped() {
         applies = false;
-        apps = null;
+        app = null;
         froze = false;
         equal = false;
         awaited = List.of();
@@ -161,16 +178,16 @@ public final class WorldStart {
     /** Whether the players may move: the game is not held, for whatever reason. The forfeit is counted
      *  from the first time this is so (Countdowns). */
     public static boolean running() {
-        if (!applies && apps == null) return true;
+        if (!applies && app == null) return true;
         return ticks > 0 && hold == Hold.NONE;
     }
 
     public static void tick(ServerTickEvent.Post event) {
-        if (!applies && apps == null) return;
+        if (!applies && app == null) return;
         MinecraftServer server = event.getServer();
         HiveWorldData data = HiveWorldData.get(server);
         ticks++;
-        if (apps != null && ticks % CHECK_EVERY == 1) apps.check();
+        if (app != null && ticks % CHECK_EVERY == 0) app.check();
         if (applies && !data.pregenerated() && !begun && ticks >= BEGIN_AFTER) {
             begun = true;
             boolean running = radius > 0 && Pregeneration.begin(server, radius, data.pregenerationBegun(), percent -> progress = percent, () -> {
@@ -181,7 +198,7 @@ public final class WorldStart {
             else data.setPregenerated(); // nothing to make, or nothing to make it with
         }
 
-        hold = apps != null && !apps.anyUp() ? Hold.APP
+        hold = app != null && !app.up() ? Hold.APP
                 : applies && !data.pregenerated() ? Hold.PREGENERATION
                 : applies && equal && waitingFor(data) > 0 ? Hold.PLAYERS
                 : Hold.NONE;
@@ -196,7 +213,7 @@ public final class WorldStart {
         }
         if (hold == Hold.NONE && places.isEmpty()) return;
         Component waiting = switch (hold) {
-            case APP -> Component.translatable("hivecraft.hold.app");
+            case APP -> Component.translatable("hivecraft.hold.app." + app.state().name().toLowerCase(Locale.ROOT));
             case PREGENERATION -> Component.translatable("hivecraft.hold.pregeneration", progress);
             case PLAYERS -> Component.translatable("hivecraft.hold.players", waitingFor(data));
             case NONE -> null;
@@ -209,6 +226,43 @@ public final class WorldStart {
                 if (ticks % SAY_EVERY == 0) player.displayClientMessage(waiting, true);
             }
         }
+    }
+
+    private static boolean host(CommandSourceStack source) {
+        if (source.hasPermission(HOST_LEVEL)) return true;
+        ServerPlayer player = source.getPlayer();
+        return player != null && source.getServer().isSingleplayerOwner(player.getGameProfile());
+    }
+
+    private static int say(CommandSourceStack source) {
+        HiveWorldData data = HiveWorldData.get(source.getServer());
+        String state = app == null ? "not needed" : app.state().name().toLowerCase(Locale.ROOT);
+        source.sendSuccess(() -> Component.translatable("hivecraft.app.status", data.app(), Component.translatable("hivecraft.app.state." + state)), false);
+        return 1;
+    }
+
+    /** The host's commands for the link to the app. Neither repeats the key, and neither is told to the
+     *  other operators. */
+    public static void commands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("hivecraft")
+                .then(Commands.literal("app")
+                        .requires(WorldStart::host)
+                        .executes(context -> say(context.getSource()))
+                        .then(Commands.argument("address", StringArgumentType.greedyString()).executes(context -> {
+                            MinecraftServer server = context.getSource().getServer();
+                            HiveWorldData.get(server).setApp(StringArgumentType.getString(context, "address"));
+                            link(server);
+                            return say(context.getSource());
+                        })))
+                .then(Commands.literal("pair")
+                        .requires(WorldStart::host)
+                        .then(Commands.argument("key", StringArgumentType.greedyString()).executes(context -> {
+                            MinecraftServer server = context.getSource().getServer();
+                            HiveWorldData.get(server).setAppKey(StringArgumentType.getString(context, "key"));
+                            link(server);
+                            context.getSource().sendSuccess(() -> Component.translatable("hivecraft.app.pairing"), false);
+                            return 1;
+                        }))));
     }
 
     /** How many of the players the host named have never been online. */

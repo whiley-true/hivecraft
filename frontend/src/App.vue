@@ -3,6 +3,7 @@
     <strong>HiveCraft</strong>
     <nav>
       <RouterLink to="/">Home</RouterLink>
+      <RouterLink to="/setup">Set up game</RouterLink>
       <RouterLink to="/wiki">Wiki</RouterLink>
     </nav>
   </header>

@@ -1,7 +1,7 @@
 ---
 title: Writing wiki pages
 order: 90
-category: Contributing
+category: Wiki pages (temp)
 ---
 
 # Writing wiki pages
@@ -54,5 +54,5 @@ Keep pictures small enough to load quickly: a screenshot rarely needs to be wide
 ## What to avoid
 
 - **HTML.** The app shows it as text rather than running it. Use Markdown.
-- **Folders.** Pages sit directly in `wiki/`; use `category` to group them.
+- **Folders for grouping.** New pages sit directly in `wiki/`; use `category` to group them. A folder is no part of a page's address. `wiki/temp/` holds the pages from before the wiki was begun again (this one too): each is deleted once it has been rewritten as a new page.
 - **SVG pictures and pictures from other websites.** Keep every picture as a file in `wiki/images/`.

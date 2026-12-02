@@ -19,6 +19,10 @@ import net.minecraft.world.level.saveddata.SavedData;
  * win conditions, starting resources) waits in the setup text until the part of HiveCraft that acts on it
  * is built.
  *
+ * It keeps the world's link to the HiveCraft app as well (AppLink): where the app answers, the pairing key
+ * the host typed, and the world's own id, made the first time it is asked for. The key is kept here and not
+ * in the setup, which is shown and copied.
+ *
  * It also keeps how far the world's start has come, for WorldStart: whether the pregeneration was begun and
  * whether it finished, and every player who has been online.
  */
@@ -31,6 +35,9 @@ public class HiveWorldData extends SavedData {
     private int insomniaDays = HostSettings.VANILLA_INSOMNIA_DAYS;
     private int simulationDistance; // 0 = not set: the game's own
     private String setup = "";
+    private String app = ""; // where the app answers; blank = HostSettings.DEFAULT_APP
+    private String appKey = ""; // the app's pairing key, as the host typed it; blank = not paired
+    private String worldId = ""; // made the first time it is asked for
     private boolean pregenerationBegun;
     private boolean pregenerated;
     private long startedAt = -1; // the game time at which the players were first let go; -1 = not yet
@@ -47,6 +54,9 @@ public class HiveWorldData extends SavedData {
         if (tag.contains("insomniaDays")) data.insomniaDays = tag.getInt("insomniaDays");
         data.simulationDistance = tag.getInt("simulationDistance");
         data.setup = tag.getString("setup");
+        data.app = tag.getString("app");
+        data.appKey = tag.getString("appKey");
+        data.worldId = tag.getString("worldId");
         data.pregenerationBegun = tag.getBoolean("pregenerationBegun");
         data.pregenerated = tag.getBoolean("pregenerated");
         if (tag.contains("startedAt")) data.startedAt = tag.getLong("startedAt");
@@ -61,6 +71,9 @@ public class HiveWorldData extends SavedData {
         tag.putInt("insomniaDays", this.insomniaDays);
         tag.putInt("simulationDistance", this.simulationDistance);
         tag.putString("setup", this.setup);
+        tag.putString("app", this.app);
+        tag.putString("appKey", this.appKey);
+        tag.putString("worldId", this.worldId);
         tag.putBoolean("pregenerationBegun", this.pregenerationBegun);
         tag.putBoolean("pregenerated", this.pregenerated);
         tag.putLong("startedAt", this.startedAt);
@@ -76,7 +89,38 @@ public class HiveWorldData extends SavedData {
         this.insomniaDays = settings.insomniaDays();
         this.simulationDistance = settings.simulationDistance();
         this.setup = settings.setup();
+        this.app = settings.app().trim();
+        this.appKey = settings.appKey().trim();
         this.setDirty();
+    }
+
+    /** Where the HiveCraft app answers for this world. */
+    public String app() {
+        return this.app.isBlank() ? HostSettings.DEFAULT_APP : this.app;
+    }
+
+    void setApp(String address) {
+        this.app = address.trim();
+        this.setDirty();
+    }
+
+    /** The app's pairing key as the host typed it; blank = the world is not paired. */
+    String appKey() {
+        return this.appKey;
+    }
+
+    void setAppKey(String key) {
+        this.appKey = key.trim();
+        this.setDirty();
+    }
+
+    /** The world's own id, which the app knows it by. A copy of the world's folder is the same world. */
+    public String worldId() {
+        if (this.worldId.isBlank()) {
+            this.worldId = java.util.UUID.randomUUID().toString();
+            this.setDirty();
+        }
+        return this.worldId;
     }
 
     /** False = hunger stops at half a heart whatever the difficulty. */

@@ -70,6 +70,10 @@ Difficulty: nothing until a colony is founded, then a band per town hall level (
 4: 45-60, 5: 60-80) that drifts up half a point per colony day and jumps to the next floor on an upgrade.
 `HIVE_DIFFICULTY` at the top of section 3d holds the numbers. Improved Mobs' own clock is off in the shipped
 config, so without the script the difficulty stays where it was last set.
+Until 2026-12-02 the script asked Improved Mobs for its difficulty by level, which Improved Mobs 1.16.0 does not
+take (it keeps it by server), so nothing was ever set, on a PC or a server, and the log said "NOT applied" once
+a minute. It now asks by server; a failure is logged when it starts and when it changes, not every minute.
+Seen on a trial server: the read works. A change of difficulty, which needs a colony, has not been seen.
 
 The game-data dump is not kept here: the game writes `<instance>/minecraft/local/hive-game-data.json` on every
 world load and the API imports it from there.
