@@ -198,10 +198,15 @@ def copy_pack(folder: Path, instance: Path) -> None:
         print("instance's. Players and the server need the same one: update the instance, then run this again.")
 
 
+def agreed(folder: Path) -> bool:
+    file = folder / "eula.txt"
+    return file.is_file() and bool(re.search(r"^eula\s*=\s*true\s*$", file.read_text(encoding="utf-8"), re.M | re.I))
+
+
 def agree(folder: Path, eula: bool) -> bool:
     """Whether the host has agreed to the licence, asking when eula.txt does not say so already."""
     file = folder / "eula.txt"
-    if file.is_file() and re.search(r"^eula\s*=\s*true\s*$", file.read_text(encoding="utf-8"), re.M | re.I):
+    if agreed(folder):
         return True
     if not eula:
         print(f"\nA server only starts once you have agreed to the Minecraft End User Licence Agreement:\n  {EULA_URL}")

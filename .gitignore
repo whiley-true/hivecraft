@@ -6,6 +6,7 @@ server/
 __pycache__/
 *.py[cod]
 .venv/
+venv/
 node_modules/
 .vscode/
 .idea/

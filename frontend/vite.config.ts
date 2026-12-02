@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 
-// dev only: Vite serves the frontend on 5200 and hands /api to the API on 8200 (see cli.py dev).
+// dev only: Vite serves the frontend on 5200 and hands /api to the API on 8200 (see dev.py run).
 // In the container there is no Vite: the API serves the built files itself.
 export default defineConfig({
   plugins: [vue()],
