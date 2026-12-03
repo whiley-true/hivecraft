@@ -21,6 +21,7 @@ def test_nothing_saved_gives_the_defaults(client):
 def test_the_form_names_every_setting_once(client):
     form = client.get("/api/game/setup/form").json()
     ids = [f["id"] for section in form["sections"] for f in section["fields"]]
+    ids += [f["id"] for f in form["size"]]
     assert len(ids) == len(set(ids)) == len(setup.FIELDS)
     assert set(form["defaults"]) == set(ids) | {"teams", "alliance_names"}
 
@@ -28,10 +29,12 @@ def test_the_form_names_every_setting_once(client):
 def test_a_saved_setup_comes_back_and_reaches_the_game(client):
     headers = key(client)
     assert client.get("/api/game/pairing/setup", headers=headers).json() == {"saved": False, "setup": None}
-    teams = [{"name": "Reds", "colour": "red", "leader": "Alice", "reserved_for": "Bob, Carol", "alliance": 1},
+    teams = [{"name": "Reds", "colour": "red", "leader": "Alice", "reserved_for": "Bob, Carol", "alliance": 1,
+              "flag": {"id": 7, "name": "reds.png", "size": 10}},
              {"name": "Blues", "colour": "blue", "hive": False}]
     saved = client.put("/api/game/setup", json={"world_name": "Arena", "seed": "", "pregeneration_radius": 0, "player_lives": 3,
-                                               "alliances": True, "conditions": ["regicide", "time_limit"], "backups": "daily",
+                                               "alliances": True, "alliance_names": ["Alpha", ""], "max_starting_spectators": 3,
+                                               "chunk_loading_turtles_per_team": 0, "conditions": ["regicide", "time_limit"], "backups": "daily",
                                                "backups_per_day": "2", "raid_difficulty": 2.5, "teams": teams})
     assert saved.status_code == 200 and saved.json()["saved"] is True
     # a draft reaches no game, and is not submitted until every page is approved
@@ -48,14 +51,17 @@ def test_a_saved_setup_comes_back_and_reaches_the_game(client):
     assert game["world"]["player_lives"] == 3 and game["world"]["team_lives"] == "none"
     assert game["system"]["pregeneration_radius"] == "off"
     assert game["system"]["backup_times"] == ["04:00", "16:00"] and "backup_hours" not in game["system"]
-    assert game["system"]["team_limits"]["chunk_loading_turtles_per_team"] == 4
+    # 0 is "not allowed": the game is told so in its own words
+    assert game["system"]["team_limits"]["chunk_loading_turtles"] is False and "chunk_loading_turtles_per_team" not in game["system"]["team_limits"]
+    assert game["teams"]["spectators"] is True and game["teams"]["max_starting_spectators"] == 3
     assert game["teams"]["teams"][0] == {"team": 1, "name": "Reds", "colour": "red", "leader": "Alice",
-                                         "reserved_for": ["Bob", "Carol"], "hive": True, "alliance": "Alpha"}
+                                         "reserved_for": ["Bob", "Carol"], "hive": True, "alliance": "Alpha",
+                                         "flag": {"id": 7, "name": "reds.png"}}
     assert game["teams"]["teams"][1]["leader"] == "random" and game["teams"]["teams"][1]["hive"] is False
-    assert game["teams"]["starting_alliances"] == [{"name": "Alpha", "teams": [1]}]
-    assert game["teams"]["server_slots"] == 8 and "whitelisted" not in game["teams"]
+    assert game["teams"]["starting_alliances"] == [{"name": "Alpha", "teams": [1]}, {"name": "Bravo", "teams": []}]
+    assert game["teams"]["server_slots"] == 11 and "whitelist" not in game["teams"]
     assert game["teams"]["defeated_team"] == {"name": "Defeated", "players": "spectate", "hive": False}
-    assert game["win_conditions"]["conditions"] == ["time_limit", "regicide"]
+    assert game["win_conditions"]["conditions"] == ["time_limit", "regicide"] and game["win_conditions"]["after_win"] == "continue"
     assert game["win_conditions"]["tiebreakers"] == ["score", "population"] and "joint_winners" not in game["win_conditions"]
     assert game["hivecraft"]["raid_difficulty"] == 2.5 and game["hivecraft"]["rare_drop_percent"] == 5
     assert game["network"]["port"] == 25565 and game["network"]["api"]["api_storage_mb_per_team"] == 1000
@@ -72,7 +78,7 @@ def test_what_is_wrong_is_named(client):
                                                 "world_name": " ", "teams": [{"name": "", "leader": "not a name"}]})
     assert answer.status_code == 422
     said = " ".join(answer.json()["detail"])
-    for part in ("Players in the game", "Difficulty", "bogus", "View distance", "World name", "Team 1"):
+    for part in ("Max Players in the Game", "Difficulty", "bogus", "View distance", "World name", "Team 1"):
         assert part in said
     assert client.get("/api/game/setup").json()["saved"] is False
 
@@ -96,16 +102,16 @@ def test_the_sliders_are_the_mods():
     for name, (low, high, step, start, divisor, off) in found.items():
         field = setup.FIELDS.get(name)
         assert field is not None, f"{name} is a setting in the mod and not in the app"
+        if name == "chunk_loading_turtles_per_team":
+            low = 0  # the app's 0 is the mod's "chunk_loading_turtles": false, which game_json writes for it
         assert (field.low, field.high, field.step, field.start) == pytest.approx((low / divisor, high / divisor, step / divisor, start / divisor)), name
         assert bool(field.off) == off, name
     # what can still be changed in a running world is the mod's numbers less the ones it locks
     constants = dict(re.findall(r'(\w+) = new Num\("(\w+)"', source.read_text(encoding="utf-8")))
     locked = re.search(r"LOCKED = Set\.of\(([^)]*)\)", source.read_text(encoding="utf-8")).group(1)
     assert setup.LIVE == set(found) - {constants[name.strip()] for name in locked.split(",")}
-    # what can still be changed in a running world is the mod's numbers less the ones it locks
-    constants = dict(re.findall(r'(\w+) = new Num\("(\w+)"', source.read_text(encoding="utf-8")))
-    locked = re.search(r"LOCKED = Set\.of\(([^)]*)\)", source.read_text(encoding="utf-8")).group(1)
-    assert setup.LIVE == set(found) - {constants[name.strip()] for name in locked.split(",")}
+    # and all of it is marked changeable on the page, with what else is meant to be
+    assert setup.LIVE <= setup.CHANGEABLE
 
 
 def test_a_draft_changed_after_submitting_is_not_what_the_game_gets(client):
@@ -121,6 +127,29 @@ def test_a_draft_changed_after_submitting_is_not_what_the_game_gets(client):
 
 def test_the_pages_are_in_the_order_they_are_filled_in_and_every_setting_is_described(client):
     form = client.get("/api/game/setup/form").json()
-    assert [section["id"] for section in form["sections"]] == setup.SECTION_IDS == ["performance", "teams", "world", "rules", "network"]
+    assert [section["id"] for section in form["sections"]] == setup.SECTION_IDS == ["performance", "teams", "world", "victory", "mod", "network"]
     assert all(len(f["help"]) > 10 for section in form["sections"] for f in section["fields"])
-    assert form["sections"][0]["fields"][0]["id"] == "max_players"
+    assert [f["id"] for f in form["size"]] == ["max_hives", "max_players", "max_starting_spectators"]
+    assert form["sections"][0]["fields"][0]["id"] == "view_distance"
+    by_id = {f["id"]: f for section in form["sections"] for f in section["fields"]}
+    assert by_id["view_distance"]["changeable"] and by_id["view_distance"]["live"] and not by_id["seed"]["changeable"]
+    assert by_id["difficulty"]["changeable"] and not by_id["difficulty"]["live"] and set(by_id["difficulty"]["options"]) == {"normal", "hard"}
+    assert by_id["starving_to_death"]["says"]["false"] and set(by_id["conditions"]["says"]) == set(by_id["conditions"]["options"])
+
+
+def test_a_setup_saved_before_the_settings_changed_still_opens():
+    old = setup.defaults() | {"whitelist": True, "whitelisted": ["Bob"], "after_win": "end", "difficulty": "easy", "spectators": True,
+                              "teams": [{"name": "Reds", "colour": "red", "leader": "", "reserved_for": [], "hive": True, "alliance": 0}]}
+    values = setup.known(old)
+    assert "whitelist" not in values and "after_win" not in values and values["difficulty"] == "normal"
+    assert values["teams"][0]["name"] == "Reds" and values["teams"][0]["flag"] is None
+    assert setup.checked(values)["world_name"] == "HiveCraft"
+
+
+def test_alliances_are_the_ones_named_and_a_team_can_only_join_one_there_is(client):
+    teams = [{"name": "Reds", "colour": "red", "alliance": 2}]
+    assert client.put("/api/game/setup", json={"alliances": True, "alliance_names": ["North"], "teams": teams}).status_code == 422
+    assert client.put("/api/game/setup", json={"alliance_names": ["a", "b", "c", "d"]}).status_code == 422
+    assert client.put("/api/game/setup", json={"alliance_names": ["North", "north"]}).status_code == 422
+    saved = client.put("/api/game/setup", json={"alliances": True, "alliance_names": ["North", "South"], "teams": teams})
+    assert saved.status_code == 200 and saved.json()["choices"]["alliance_names"] == ["North", "South"]

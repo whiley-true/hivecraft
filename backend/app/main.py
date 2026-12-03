@@ -15,6 +15,7 @@ from .performance import router as performance_router
 from .players import router as players_router
 from .presets import router as presets_router
 from .setup import router as setup_router
+from .teamfiles import router as teamfiles_router
 from .wiki import router as wiki_router
 
 app = FastAPI(title="HiveCraft v2")
@@ -22,6 +23,7 @@ app.include_router(auth_router)
 app.include_router(players_router)
 app.include_router(game_router)
 app.include_router(setup_router)
+app.include_router(teamfiles_router)
 app.include_router(performance_router)
 app.include_router(presets_router)
 app.include_router(wiki_router)

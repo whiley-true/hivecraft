@@ -110,17 +110,16 @@ onMounted(load);
               </form>
               <template v-else>
                 {{ player.username }}
-                <span v-if="player.is_host" class="badge warn">you, the host</span>
+                <span v-if="player.is_host" class="badge warn" title="For playing, on the Player tab. This is not your host login's password.">you, the host</span>
               </template>
             </td>
             <td>
               <template v-if="player.temporary_password">
-                <code class="temporary">{{ player.temporary_password }}</code>
+                <code class="temporary" :title="`Temporary: ${player.is_host ? 'you choose your own' : 'they choose their own'} at first login`">{{ player.temporary_password }}</code>
                 <button type="button" class="secondary small" @click="copy(player)">{{ copied === player.username ? "Copied" : "Copy" }}</button>
-                <p class="hint">Temporary: {{ player.is_host ? "you choose your own" : "they choose their own" }} at first login.</p>
+                <span class="hint">temporary</span>
               </template>
               <span v-else class="muted">{{ player.is_host ? "chosen by you" : "chosen by the player" }}</span>
-              <p v-if="player.is_host" class="hint">For playing, on the Player tab. This is not your host login's password.</p>
             </td>
             <td class="muted">{{ new Date(player.added_at).toLocaleDateString() }}</td>
             <td class="actions">
@@ -135,25 +134,22 @@ onMounted(load);
     <p v-else-if="!problem" class="muted">Loading…</p>
     <p class="hint">
       Only the players here can log in to this app, on its Player tab. Send each their temporary password; they choose their own
-      the first time they log in, and you cannot see it after that.
+      the first time they log in, and you cannot see it after that. Your own entry is for playing: its password is not your host
+      login's.
     </p>
   </section>
 </template>
 
 <style scoped>
-/* a row's first line is one line across it: the name, the password and its Copy, the date, the buttons.
-   What more there is to say about a password goes under that line */
+/* every player is one line: the name, the password and its Copy, the date, the buttons. What more there is
+   to say about a password is under the table, once, and in the tips of what it is about */
 table.list td {
-  vertical-align: top;
-  line-height: 26px;
+  white-space: nowrap;
+  padding-top: 6px;
+  padding-bottom: 6px;
 }
 td .hint {
-  line-height: 1.45;
-}
-td button,
-td .badge,
-td code {
-  line-height: 1.45;
+  margin-left: 8px;
 }
 .temporary {
   margin-right: 8px;
@@ -164,9 +160,6 @@ td code {
 .small {
   padding: 3px 9px;
   font-size: 12px;
-}
-td .hint {
-  margin-top: 4px;
 }
 .actions {
   text-align: right;

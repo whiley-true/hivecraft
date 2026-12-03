@@ -47,6 +47,7 @@ GB_PER_ENVIRONMENT_DETECTOR = 0.0013
 # pack), so more computers each run slower instead of costing more. What they add to the tick did not fit a
 # line (R2 0.5; 0.3 ms from 1 to 200) and is left out.
 COMPUTER_CORES = 1.1
+PREGENERATION_CHUNKS_PER_SECOND = 44.0  # Chunky making new world, the server doing nothing else
 
 LEVELS = ["Low", "Moderate", "High", "Ultra-High"]
 STEPS = 18  # from the leanest settings a recommendation weighs to the fullest
@@ -88,6 +89,7 @@ class Machine(BaseModel):
     game_gb: int = Field(description="The memory the game is given to run in. When it was not read, a guess: half the machine's, 16 at most, or 8.")
     game_gb_known: bool = Field(description="Whether game_gb was read from the machine (the server's memory setting, or the Prism Launcher instance's) and is not a guess.")
     read_by: str = Field(description='"menu": cli.py read the machine it runs on. "app": the app read what it could see itself, which in a container is not the host\'s machine.')
+    pregeneration_chunks_per_second: float = Field(description="How fast the world is made before play starts, in chunks a second: measured once, on one machine, and not on this one. For the page's estimate of how long spawn zone generation takes.")
 
 
 def machine_now() -> Machine:
@@ -95,7 +97,8 @@ def machine_now() -> Machine:
     guess = min(16, max(4, memory // 2)) if memory else 8
     return Machine(threads=settings.machine_threads or os.cpu_count() or 4, memory_gb=memory,
                    game_gb=settings.game_memory_gb or guess, game_gb_known=settings.game_memory_gb > 0,
-                   read_by="menu" if settings.machine_threads > 0 else "app")
+                   read_by="menu" if settings.machine_threads > 0 else "app",
+                   pregeneration_chunks_per_second=PREGENERATION_CHUNKS_PER_SECOND)
 
 
 def number(name: str, description: str):
@@ -118,8 +121,7 @@ class Weighed(Size):
     computer_ms_per_tick: int = number("computer_ms_per_tick", "Computer time per tick, in ms.")
     computers_per_team: int = number("computers_per_team", "Computers per team.")
     turtles_per_team: int = number("turtles_per_team", "Turtles per team.")
-    chunk_loading_turtles: bool = Field(default=FIELDS["chunk_loading_turtles"].start, description="Whether turtles may keep the chunk they are in running.")
-    chunk_loading_turtles_per_team: int = number("chunk_loading_turtles_per_team", "Chunk-loading turtles per team; counted only when chunk_loading_turtles is true.")
+    chunk_loading_turtles_per_team: int = number("chunk_loading_turtles_per_team", "Chunk-loading turtles per team; 0 is not allowed.")
     geo_scanners_per_team: int = number("geo_scanners_per_team", "Geo scanners per team; 0 is off.")
     geo_scans_per_minute_per_team: int = number("geo_scans_per_minute_per_team", "Geo scans a minute per team, all its scanners together.")
     block_scan_cooldown: float = number("block_scan_cooldown", "Block scanner cooldown, in seconds.")
@@ -150,7 +152,7 @@ def impact_of(slots: int, teams: int, values: dict, game_gb: int, threads: int, 
     v = values
     running, seen = (2 * v["simulation_distance"] + 1) ** 2, (2 * v["view_distance"] + 1) ** 2
     hives = v["max_hives"] * v["active_chunks_per_team"]
-    loaders = teams * v["chunk_loading_turtles_per_team"] if v["chunk_loading_turtles"] else 0
+    loaders = teams * v["chunk_loading_turtles_per_team"]
     kept = hives + loaders
     ticking = slots * running + kept
 
@@ -218,6 +220,7 @@ def impact(sent: Weighed, who: Login = Depends(host)) -> Impact:
 
 class Wanted(Size):
     teams: int = Field(ge=1, le=MAX_TEAMS, description="Teams in the game.")
+    max_hives: int = number("max_hives", "Hives at most: the recommendation is made for it, and does not change it.")
     load: int = Field(ge=0, le=3, description="The server load aimed for, 0 Low to 3 Ultra-High: an aim, not a limit. The settings recommended are the fullest that still rate it.")
 
 
@@ -230,10 +233,10 @@ class Recommended(BaseModel):
 @router.post("/recommend", response_model=Recommended, summary="The performance settings recommended for a game of this size", responses=HOSTS)
 def recommend(sent: Wanted, who: Login = Depends(host)) -> Recommended:
     """For the host's Set up game page: the performance settings recommended on this machine for so many
-    teams, players and spectators, at the server load asked for. First the world: view distance, simulation
+    hives, teams, players and spectators, at the server load asked for. First the world: view distance, simulation
     distance, active chunks per team, chunk-loading turtles and computer time are raised together, step by
     step, counting the computer time as all used, and the fullest step that still rates the load asked for
-    is taken (the leanest, if even that rates worse); hives are one a team. Then the computers' work: turtles,
+    is taken (the leanest, if even that rates worse). Then the computers' work: turtles,
     scanners, their scans a minute, cooldowns and the scanners' max radius are raised together, and the
     fullest step whose work fits in that computer time is taken, with the computers raised beside the
     turtles: they cost the machine the same however many there are. The rest (citizens, the scanners' free
@@ -246,7 +249,6 @@ def recommend(sent: Wanted, who: Login = Depends(host)) -> Recommended:
     def world(step: int) -> dict[str, float]:
         return {"view_distance": fitted("view_distance", 6 + step),
                 "simulation_distance": fitted("simulation_distance", 5 + (step * 2 + 1) // 3),  # always under the view distance
-                "max_hives": sent.teams,
                 "active_chunks_per_team": fitted("active_chunks_per_team", 25 * (step + 1)),
                 "chunk_loading_turtles_per_team": fitted("chunk_loading_turtles_per_team", 1 + step // 2),
                 "computer_ms_per_tick": fitted("computer_ms_per_tick", 4 + step)}
@@ -263,7 +265,7 @@ def recommend(sent: Wanted, who: Login = Depends(host)) -> Recommended:
                 "scan_max_radius": fitted("scan_max_radius", 16 + 2 * step)}
 
     def cost(values: dict[str, float], all_used: bool = False) -> Impact:
-        return impact_of(slots, sent.teams, values | {"chunk_loading_turtles": True}, game_gb, now.threads, all_used)
+        return impact_of(slots, sent.teams, values | {"max_hives": sent.max_hives}, game_gb, now.threads, all_used)
 
     step = STEPS
     while step > 0 and cost(world(step) | computers(0), all_used=True).level > sent.load:

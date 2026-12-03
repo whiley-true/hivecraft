@@ -1026,7 +1026,7 @@
           "game setup"
         ],
         "summary": "The settings a game's setup is made of",
-        "description": "For the app's Set up game page: every setting the host can choose, in pages, with its kind, range,\nwords and starting value, and when it applies. The page is built from this; nothing is read or changed.",
+        "description": "For the app's Set up game page: every setting the host can choose, with its kind, range, words and\nstarting value, when it applies, what each of its values means, and whether it can be changed once the\nworld is created. First the size of the game, then the pages in order. The page is built from this;\nnothing is read or changed.",
         "operationId": "form_api_game_setup_form_get",
         "responses": {
           "200": {
@@ -1231,7 +1231,7 @@
           "game setup"
         ],
         "summary": "The saved setup, as the game reads it",
-        "description": "For whoever holds the pairing key (\"Authorization: Bearer <key>\"): the setup the host submitted in the\napp (never the draft), in the JSON the game keeps in a world. A world is created from it and from nothing else: cli.py\nserver-setup asks for it to set a dedicated server up, and the game's Host Game screen to create a\nworld on the host's own PC. Nothing is changed by asking.",
+        "description": "For whoever holds the pairing key (\"Authorization: Bearer <key>\"): the setup the host submitted in the\napp (never the draft), in the JSON the game keeps in a world. A world is created from it and from nothing else: cli.py\nserver-setup asks for it to set a dedicated server up, and the game's Host Game screen to create a\nworld on the host's own PC. A team's flag, anthem and war cry are named in it by id and file name:\neach is fetched with GET /api/game/pairing/files/{id}. Nothing is changed by asking.",
         "operationId": "setup_for_game_api_game_pairing_setup_get",
         "parameters": [
           {
@@ -1264,6 +1264,217 @@
           },
           "401": {
             "description": "The key sent is not this app's pairing key."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/setup/files": {
+      "put": {
+        "tags": [
+          "game setup"
+        ],
+        "summary": "Upload a team's flag, anthem or war cry",
+        "description": "For the host: keeps a file for a team. Send the file itself as the request's body, nothing around it.\nThe answer's id and name go into the team in the setup, as its \"flag\", \"anthem\" or \"war_cry\" (PUT\n/api/game/setup); uploading alone changes no setup. Needs the host's login.",
+        "operationId": "upload_api_game_setup_files_put",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "\"flag\" (a PNG picture, 512 KB at most), \"anthem\" (OGG sound, 4 MB at most) or \"war_cry\" (OGG sound, 1 MB at most).",
+              "title": "Kind"
+            },
+            "description": "\"flag\" (a PNG picture, 512 KB at most), \"anthem\" (OGG sound, 4 MB at most) or \"war_cry\" (OGG sound, 1 MB at most)."
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "The file's name, to show beside the team.",
+              "title": "Name"
+            },
+            "description": "The file's name, to show beside the team."
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Uploaded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "413": {
+            "description": "The file is larger than its kind may be."
+          },
+          "422": {
+            "description": "The kind is not one there is, the name is empty, or the file is not a PNG picture (flag) or an OGG sound (anthem, war cry)."
+          }
+        }
+      }
+    },
+    "/api/game/setup/files/{file_id}": {
+      "get": {
+        "tags": [
+          "game setup"
+        ],
+        "summary": "A team's file, for the host",
+        "description": "For the host's Set up game page: an uploaded flag to show, or an anthem or war cry to play. Needs the\nhost's login.",
+        "operationId": "file_for_host_api_game_setup_files__file_id__get",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "File Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file itself: image/png or audio/ogg.",
+            "content": {
+              "image/png": {},
+              "audio/ogg": {}
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "404": {
+            "description": "There is no such file."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/pairing/files/{file_id}": {
+      "get": {
+        "tags": [
+          "game setup"
+        ],
+        "summary": "A team's file, for the game",
+        "description": "For whoever holds the pairing key (\"Authorization: Bearer <key>\"): a flag, anthem or war cry that a\nteam in the setup names by this id (GET /api/game/pairing/setup). Nothing is changed by asking.",
+        "operationId": "file_for_game_api_game_pairing_files__file_id__get",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "File Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file itself: image/png or audio/ogg.",
+            "content": {
+              "image/png": {},
+              "audio/ogg": {}
+            }
+          },
+          "401": {
+            "description": "The key sent is not this app's pairing key."
+          },
+          "404": {
+            "description": "There is no such file."
           },
           "503": {
             "description": "The database is not answering."
@@ -1409,7 +1620,7 @@
           "game setup"
         ],
         "summary": "The performance settings recommended for a game of this size",
-        "description": "For the host's Set up game page: the performance settings recommended on this machine for so many\nteams, players and spectators, at the server load asked for. First the world: view distance, simulation\ndistance, active chunks per team, chunk-loading turtles and computer time are raised together, step by\nstep, counting the computer time as all used, and the fullest step that still rates the load asked for\nis taken (the leanest, if even that rates worse); hives are one a team. Then the computers' work: turtles,\nscanners, their scans a minute, cooldowns and the scanners' max radius are raised together, and the\nfullest step whose work fits in that computer time is taken, with the computers raised beside the\nturtles: they cost the machine the same however many there are. The rest (citizens, the scanners' free\nradius) are first guesses by the load alone, listed in \"guessed\". Pregeneration is not among them:\nit is done before anyone plays and costs a running game nothing. Nothing is saved. Needs the host's\nlogin.",
+        "description": "For the host's Set up game page: the performance settings recommended on this machine for so many\nhives, teams, players and spectators, at the server load asked for. First the world: view distance, simulation\ndistance, active chunks per team, chunk-loading turtles and computer time are raised together, step by\nstep, counting the computer time as all used, and the fullest step that still rates the load asked for\nis taken (the leanest, if even that rates worse). Then the computers' work: turtles,\nscanners, their scans a minute, cooldowns and the scanners' max radius are raised together, and the\nfullest step whose work fits in that computer time is taken, with the computers raised beside the\nturtles: they cost the machine the same however many there are. The rest (citizens, the scanners' free\nradius) are first guesses by the load alone, listed in \"guessed\". Pregeneration is not among them:\nit is done before anyone plays and costs a running game nothing. Nothing is saved. Needs the host's\nlogin.",
         "operationId": "recommend_api_game_setup_recommend_post",
         "parameters": [
           {
@@ -2039,6 +2250,14 @@
       },
       "Form": {
         "properties": {
+          "size": {
+            "items": {
+              "$ref": "#/components/schemas/FormField"
+            },
+            "type": "array",
+            "title": "Size",
+            "description": "The size of the game: hives, players and spectators at most. Shown above the pages, with the number of teams, because every page is read against them."
+          },
           "sections": {
             "items": {
               "$ref": "#/components/schemas/FormSection"
@@ -2061,7 +2280,24 @@
           },
           "max_alliances": {
             "type": "integer",
-            "title": "Max Alliances"
+            "title": "Max Alliances",
+            "description": "The most starting alliances there can be."
+          },
+          "alliance_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alliance Names",
+            "description": "What a new starting alliance is called until the host renames it, in order."
+          },
+          "team_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Team Files",
+            "description": "The files a team can have: \"flag\", \"anthem\", \"war_cry\" (PUT /api/game/setup/files)."
           },
           "defaults": {
             "additionalProperties": true,
@@ -2072,10 +2308,13 @@
         },
         "type": "object",
         "required": [
+          "size",
           "sections",
           "colours",
           "max_teams",
           "max_alliances",
+          "alliance_names",
+          "team_files",
           "defaults"
         ],
         "title": "Form"
@@ -2090,7 +2329,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "\"number\", \"choice\" (one of options), \"many\" (a list from options), \"flag\" (true or false), \"text\" or \"names\" (a list of player names)."
+            "description": "\"number\", \"choice\" (one of options), \"many\" (a list from options), \"flag\" (true or false) or \"text\"."
           },
           "label": {
             "type": "string",
@@ -2100,6 +2339,14 @@
             "type": "string",
             "title": "Help",
             "description": "What the setting is, in a line or two: the page's Description column."
+          },
+          "says": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Says",
+            "description": "What a value of it means, by the value as text (\"true\", \"0\", a choice's own word): added to the description while the setting has that value. For a \"many\", what each option is. Empty where there is nothing to add."
           },
           "start": {
             "title": "Start",
@@ -2170,10 +2417,20 @@
             "title": "Before World",
             "description": "Whether it only has an effect before the world is made."
           },
-          "fixed": {
+          "changeable": {
             "type": "boolean",
-            "title": "Fixed",
-            "description": "Whether it cannot be changed once the world is created. False = the host can still change it while the world runs, from the game."
+            "title": "Changeable",
+            "description": "Whether the host is meant to be able to change it once the world is created: the page's Changeable column. False = fixed from then on."
+          },
+          "live": {
+            "type": "boolean",
+            "title": "Live",
+            "description": "Whether the game can already change it while the world runs, from HiveCraft Settings in the game. The rest of what is changeable is not applied to a running world yet."
+          },
+          "ruled": {
+            "type": "boolean",
+            "title": "Ruled",
+            "description": "Whether the page draws a faint line above it: what follows is another kind of setting."
           }
         },
         "type": "object",
@@ -2182,6 +2439,7 @@
           "kind",
           "label",
           "help",
+          "says",
           "start",
           "low",
           "high",
@@ -2189,7 +2447,9 @@
           "options",
           "when",
           "before_world",
-          "fixed"
+          "changeable",
+          "live",
+          "ruled"
         ],
         "title": "FormField"
       },
@@ -2456,6 +2716,11 @@
             "type": "string",
             "title": "Read By",
             "description": "\"menu\": cli.py read the machine it runs on. \"app\": the app read what it could see itself, which in a container is not the host's machine."
+          },
+          "pregeneration_chunks_per_second": {
+            "type": "number",
+            "title": "Pregeneration Chunks Per Second",
+            "description": "How fast the world is made before play starts, in chunks a second: measured once, on one machine, and not on this one. For the page's estimate of how long spawn zone generation takes."
           }
         },
         "type": "object",
@@ -2464,7 +2729,8 @@
           "memory_gb",
           "game_gb",
           "game_gb_known",
-          "read_by"
+          "read_by",
+          "pregeneration_chunks_per_second"
         ],
         "title": "Machine"
       },
@@ -2736,7 +3002,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Choices",
-            "description": "The draft: every setting by its id, with \"teams\" (a list of name, colour, leader, reserved_for, hive, alliance) and \"alliance_names\"."
+            "description": "The draft: every setting by its id, with \"teams\" (a list of name, colour, leader, reserved_for, hive, alliance, flag, anthem, war_cry) and \"alliance_names\" (the starting alliances; a team's alliance is the number of one, from 1, or 0)."
           },
           "approved": {
             "items": {
@@ -2840,6 +3106,38 @@
         ],
         "title": "Ticket"
       },
+      "Uploaded": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The file's id: a team names the file by it."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Its file name, as it was uploaded."
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "\"flag\", \"anthem\" or \"war_cry\"."
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "Its size in bytes."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "size"
+        ],
+        "title": "Uploaded"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -2917,6 +3215,14 @@
             "minimum": 1.0,
             "title": "Teams",
             "description": "Teams in the game."
+          },
+          "max_hives": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Max Hives",
+            "description": "Hives at most: the recommendation is made for it, and does not change it.",
+            "default": 1
           },
           "load": {
             "type": "integer",
@@ -3028,18 +3334,12 @@
             "description": "Turtles per team.",
             "default": 50
           },
-          "chunk_loading_turtles": {
-            "type": "boolean",
-            "title": "Chunk Loading Turtles",
-            "description": "Whether turtles may keep the chunk they are in running.",
-            "default": true
-          },
           "chunk_loading_turtles_per_team": {
             "type": "integer",
             "maximum": 50.0,
-            "minimum": 1.0,
+            "minimum": 0.0,
             "title": "Chunk Loading Turtles Per Team",
-            "description": "Chunk-loading turtles per team; counted only when chunk_loading_turtles is true.",
+            "description": "Chunk-loading turtles per team; 0 is not allowed.",
             "default": 4
           },
           "geo_scanners_per_team": {

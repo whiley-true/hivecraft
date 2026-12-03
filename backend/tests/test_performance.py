@@ -9,7 +9,8 @@ def test_the_machine_is_what_the_menu_read(client, monkeypatch):
     monkeypatch.setattr(settings, "machine_threads", 12)
     monkeypatch.setattr(settings, "machine_memory_gb", 32)
     monkeypatch.setattr(settings, "game_memory_gb", 0)
-    assert client.get("/api/game/setup/machine").json() == {"threads": 12, "memory_gb": 32, "game_gb": 16, "game_gb_known": False, "read_by": "menu"}
+    assert client.get("/api/game/setup/machine").json() == {"threads": 12, "memory_gb": 32, "game_gb": 16, "game_gb_known": False, "read_by": "menu",
+                                                           "pregeneration_chunks_per_second": 44.0}
     monkeypatch.setattr(settings, "game_memory_gb", 10)
     assert client.get("/api/game/setup/machine").json()["game_gb"] == 10
     monkeypatch.setattr(settings, "machine_threads", 0)
@@ -39,7 +40,7 @@ def test_the_impact_is_the_measured_sum(client):
     # the limits are per team, and work past the computer time waits instead of slowing the tick
     teams = client.post("/api/game/setup/impact", json=sent | {"teams": 5, "turtles_per_team": 200}).json()
     assert teams["computer_percent"] == round(5 * (work + 150 * 0.0068) / 10 * 100) and teams["tick_percent"] == round((2461 * 0.003 + 10) / 50 * 100)
-    off = client.post("/api/game/setup/impact", json=sent | {"geo_scanners_per_team": 0, "chunk_loading_turtles": False}).json()
+    off = client.post("/api/game/setup/impact", json=sent | {"geo_scanners_per_team": 0, "chunk_loading_turtles_per_team": 0}).json()
     assert off["ticking_chunks"] == 2437 and off["computer_percent"] == round((work - 1.65) / 10 * 100)
 
     heavy = client.post("/api/game/setup/impact", json=GAME | {"teams": 5, "players": 50, "view_distance": 24, "simulation_distance": 24,
@@ -67,9 +68,9 @@ def test_a_geo_scan_costs_about_the_volume_it_scans():
 
 def test_a_recommendation_fits_every_range_and_rates_the_load_asked_for(client):
     for load in range(4):
-        answer = client.post("/api/game/setup/recommend", json=GAME | {"teams": 3, "load": load}).json()
+        answer = client.post("/api/game/setup/recommend", json=GAME | {"teams": 3, "max_hives": 2, "load": load}).json()
         assert answer["impact"]["level"] <= load and answer["impact"]["computer_percent"] <= 100
-        assert answer["values"]["max_hives"] == 3 and set(answer["guessed"]) == set(performance.GUESSES)
+        assert "max_hives" not in answer["values"] and set(answer["guessed"]) == set(performance.GUESSES)
         assert answer["values"]["simulation_distance"] < answer["values"]["view_distance"]
         # every value is one the setup takes
         assert client.put("/api/game/setup", json=answer["values"]).status_code == 200, answer["values"]

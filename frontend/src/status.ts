@@ -8,8 +8,9 @@ import { auth } from "./auth";
 export type Health = { status: string; database: string };
 export type World = { id: string; name: string; paired_at: string; last_heard_at: string; online: boolean };
 export type Game = { has_key: boolean; world: World | null };
-// the setup a game is given: when it was submitted (null = none yet), and the world name in it
-export type SavedSetup = { submitted_at: string | null; world_name: string };
+// the setup a game is given: when it was submitted (null = none yet), and the world name in it; and the
+// draft, where one is saved that is not what was submitted
+export type SavedSetup = { submitted_at: string | null; world_name: string; draft: { world_name: string; saved_at: string } | null };
 
 export const status = reactive<{ health: Health | null; failed: boolean; game: Game | null; setup: SavedSetup | null }>({
   health: null,
@@ -31,12 +32,16 @@ export async function look() {
   const [health, game, setup] = await Promise.all([
     ask<Health>("/api/health"),
     auth.me ? ask<Game>("/api/game") : null,
-    auth.me?.role === "host" ? ask<{ submitted_at: string | null; submitted_world_name: string | null }>("/api/game/setup") : null,
+    auth.me?.role === "host" ? ask<{ submitted_at: string | null; submitted_world_name: string | null; saved: boolean; saved_at: string; submitted_is_draft: boolean; choices: { world_name: string } }>("/api/game/setup") : null,
   ]);
   status.health = health;
   status.failed = health === null;
   status.game = game;
-  status.setup = setup && { submitted_at: setup.submitted_at, world_name: setup.submitted_world_name ?? "" };
+  status.setup = setup && {
+    submitted_at: setup.submitted_at,
+    world_name: setup.submitted_world_name ?? "",
+    draft: setup.saved && !setup.submitted_is_draft ? { world_name: setup.choices.world_name, saved_at: setup.saved_at } : null,
+  };
 }
 
 /** Starts asking; the answer is a function that stops it. */

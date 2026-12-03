@@ -1,13 +1,19 @@
 <script setup lang="ts">
 // The home page: whether the app is well, and the worlds it knows, with the way to set a new one up.
-// The app is paired with one world at a time (backend/app/game.py), so the list is that world, and the
-// setup submitted since it was paired, which no world has been created from yet.
+// The app is paired with one world at a time (backend/app/game.py), so the list is that world, the setup
+// submitted since it was paired, which no world has been created from yet, and the draft the host has
+// saved and not submitted. The host opens a setup by choosing its row: it can be changed until its world
+// is created.
 import { computed } from "vue";
+import { useRouter } from "vue-router";
 import { auth } from "../auth";
 import Players from "../components/Players.vue";
 import { status } from "../status";
 
-type Row = { key: string; name: string; badge: string; state: string; paired: string | null; heard: string | null; note: string };
+type Row = { key: string; name: string; badge: string; state: string; paired: string | null; heard: string | null; note: string; edit: boolean };
+
+const router = useRouter();
+const isHost = computed(() => auth.me?.role === "host");
 
 function when(moment: string | null) {
   return moment ? new Date(moment).toLocaleString() : "";
@@ -26,6 +32,7 @@ const worlds = computed<Row[]>(() => {
       paired: world.paired_at,
       heard: world.last_heard_at,
       note: "",
+      edit: false,
     });
   if (setup?.submitted_at && (!world || new Date(setup.submitted_at) > new Date(world.paired_at)))
     rows.push({
@@ -35,7 +42,19 @@ const worlds = computed<Row[]>(() => {
       state: "set up, not created yet",
       paired: null,
       heard: null,
-      note: `Submitted ${when(setup.submitted_at)}. Create its world in the game with the pairing key.`,
+      note: `Submitted ${when(setup.submitted_at)}. Create its world in the game with the pairing key.` + (setup.draft ? " Changed since, in the draft below." : ""),
+      edit: isHost.value && !setup.draft, // what is opened is the draft: with one that differs, that is the row to open
+    });
+  if (setup?.draft)
+    rows.push({
+      key: "draft",
+      name: setup.draft.world_name,
+      badge: "",
+      state: "draft, not submitted",
+      paired: null,
+      heard: null,
+      note: `Saved ${when(setup.draft.saved_at)}. Open it to carry on, then Submit.`,
+      edit: isHost.value,
     });
   return rows;
 });
@@ -77,7 +96,7 @@ const game = computed(() => {
     <section class="card">
       <div class="card-head row-between">
         <h2>Worlds</h2>
-        <RouterLink v-if="auth.me?.role === 'host'" to="/setup" class="primary">Set up new</RouterLink>
+        <RouterLink v-if="isHost" :to="{ path: '/setup', query: { new: '1' } }" class="primary">Set up new</RouterLink>
       </div>
       <div v-if="worlds.length" class="table-wrap">
         <table class="list">
@@ -87,10 +106,11 @@ const game = computed(() => {
               <th>State</th>
               <th>Paired</th>
               <th>Last heard from</th>
+              <th v-if="isHost"></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in worlds" :key="row.key">
+            <tr v-for="row in worlds" :key="row.key" :class="{ pick: row.edit }" :title="row.edit ? 'Open this setup to change it' : undefined" @click="row.edit && router.push('/setup')">
               <td class="name">{{ row.name }}</td>
               <td>
                 <span class="badge" :class="row.badge">{{ row.state }}</span>
@@ -100,6 +120,10 @@ const game = computed(() => {
                 <td>{{ when(row.paired) }}</td>
                 <td>{{ when(row.heard) }}</td>
               </template>
+              <td v-if="isHost" class="actions">
+                <RouterLink v-if="row.edit" to="/setup" class="secondary small" @click.stop>Edit setup</RouterLink>
+                <span v-else-if="row.key !== 'setup'" class="hint" title="A world that has been created keeps the setup it was created with">created: setup fixed</span>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -110,3 +134,21 @@ const game = computed(() => {
     </section>
   </main>
 </template>
+
+<style scoped>
+/* a setup that can still be changed is chosen by its row */
+tr.pick {
+  cursor: pointer;
+}
+tr.pick:hover td {
+  background: var(--hover);
+}
+.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+.small {
+  padding: 3px 9px;
+  font-size: 12px;
+}
+</style>

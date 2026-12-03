@@ -1,19 +1,27 @@
 <script setup lang="ts">
-// The Set up game page: the only place a game is set up. Its pages come from GET /api/game/setup/form and
-// are filled in order: each opens once the one before it is approved, what costs the server first (with
-// the machine it is weighed against, and the settings recommended for it), and a review last.
+// The Set up game page: the only place a game is set up. Above everything is the size of the game (hives,
+// teams, players, spectators), which every page below is read against. The pages come from GET
+// /api/game/setup/form and are filled in order: Continue approves a page and opens the next, what costs
+// the server first (with the machine it is weighed against, and the settings recommended for it), and a
+// review last.
 //
 // Save keeps the draft; Save As Preset keeps the setup under a name, to load again from the top of the
-// page; Submit makes the draft the setup a game is given, and shows the pairing key the world is created
-// with (POST /api/game/key: the first submit makes it without being asked).
+// page; Submit makes the draft the setup a game is given, once every page is approved, and shows the
+// pairing key the world is created with (POST /api/game/key: the first submit makes it without being asked).
+// Opened as /setup?new=1 (Set up new, on the home page) it starts from the starting values with nothing
+// approved.
 import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import FieldInput from "../components/FieldInput.vue";
+import TeamsEditor from "../components/TeamsEditor.vue";
 import { look, status } from "../status";
 
 type Field = {
   id: string;
-  kind: "number" | "choice" | "many" | "flag" | "text" | "names";
+  kind: "number" | "choice" | "many" | "flag" | "text";
   label: string;
   help: string;
+  says: Record<string, string>; // what a value of it means, by the value as text
   start: unknown;
   low: number | null;
   high: number | null;
@@ -21,24 +29,27 @@ type Field = {
   options: Record<string, string>;
   when: Record<string, unknown[]> | null;
   before_world: boolean;
-  fixed: boolean; // cannot be changed once the world is created
+  changeable: boolean; // can still be changed once the world is created
+  live: boolean;
+  ruled: boolean; // a faint line is drawn above it
 };
 type Section = { id: string; label: string; fields: Field[] };
-type Form = { sections: Section[]; colours: string[]; max_teams: number; max_alliances: number; defaults: Choices };
-type Team = { name: string; colour: string; leader: string; reserved_for: string[] | string; hive: boolean; alliance: number };
+type Form = { size: Field[]; sections: Section[]; colours: string[]; max_teams: number; max_alliances: number; alliance_names: string[]; defaults: Choices };
+type TeamFile = { id: number; name: string } | null;
+type Team = { name: string; colour: string; leader: string; reserved_for: string[] | string; hive: boolean; alliance: number; flag: TeamFile; anthem: TeamFile; war_cry: TeamFile };
 type Choices = Record<string, any> & { teams: Team[]; alliance_names: string[] };
-type Saved = { saved_at: string | null; choices: Choices; approved: string[]; submitted_at: string | null; submitted_is_draft: boolean };
+type Saved = { saved: boolean; saved_at: string | null; choices: Choices; approved: string[]; submitted_at: string | null; submitted_is_draft: boolean };
 type Preset = { id: number; name: string; saved_at: string };
-type Machine = { threads: number; memory_gb: number | null; game_gb: number; game_gb_known: boolean; read_by: string };
+type Machine = { threads: number; memory_gb: number | null; game_gb: number; game_gb_known: boolean; read_by: string; pregeneration_chunks_per_second: number };
 type Impact = { ticking_chunks: number; tick_percent: number; ticks_per_second: number; memory_gb: number; game_gb: number; level: number; level_name: string; settings: Record<string, number> };
 type Recommended = { values: Record<string, number>; guessed: string[]; impact: Impact };
 
 const REVIEW = "review";
 const LEVELS = ["Low", "Moderate", "High", "Ultra-High"];
 const LEVEL_CLASS = ["ok", "", "warn", "err"];
-// the size of the game: what the performance settings are weighed against, so changing one un-approves that page
-const SIZE = ["max_players", "spectators", "max_starting_spectators"];
 
+const route = useRoute();
+const router = useRouter();
 const form = ref<Form | null>(null);
 const choices = ref<Choices | null>(null);
 const approved = ref<string[]>([]);
@@ -51,6 +62,7 @@ const failed = ref("");
 const busy = ref("");
 const said = ref(""); // what was just done, in a word, until something changes
 const changed = ref(false);
+const fresh = ref(""); // a new setup was started over a saved draft: the draft's world name, until Save
 const made = ref(""); // a key just made: shown until the page is left, and never again
 const copied = ref(false);
 const keyProblem = ref("");
@@ -71,18 +83,10 @@ const impact = ref<Impact | null>(null);
 const recommended = ref<Recommended | null>(null);
 
 const game = computed(() => status.game);
-const fields = computed(() => Object.fromEntries((form.value?.sections ?? []).flatMap((s) => s.fields).map((f) => [f.id, f])));
+const fields = computed(() => Object.fromEntries([...(form.value?.size ?? []), ...(form.value?.sections ?? []).flatMap((s) => s.fields)].map((f) => [f.id, f])));
 const steps = computed(() => [...(form.value?.sections ?? []).map((s) => ({ id: s.id, label: s.label })), { id: REVIEW, label: "Review and submit" }]);
 const allApproved = computed(() => !!form.value && form.value.sections.every((s) => approved.value.includes(s.id)));
-
-/** The Performance impact column of the first page, for a setting with no sum of its own: why there is
- *  no level to show. */
-function impactNote(id: string): string {
-  if (SIZE.includes(id) || id === "team-count") return "Multiplies the rest";
-  if (id === "pregeneration_radius") return "None once play starts";
-  if (id === "chunk_loading_turtles") return "";
-  return "Not measured yet";
-}
+const hiveTeams = computed(() => choices.value?.teams.filter((team) => team.hive).length ?? 0);
 
 /** A page opens once every page before it is approved; one approved already stays open. */
 function open(id: string): boolean {
@@ -100,6 +104,64 @@ function applies(field: Field): boolean {
   });
 }
 
+/** A setting that belongs to one way to win is set beside that way, in its row, and has no row of its own. */
+function beside(field: Field): boolean {
+  return !!field.when && Object.keys(field.when).some((other) => fields.value[other].kind === "many");
+}
+
+function besideOf(many: Field, option: string): Field[] {
+  return Object.values(fields.value).filter((f) => f.when?.[many.id]?.includes(option));
+}
+
+function count(n: number, one: string, many = one + "s") {
+  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+}
+
+function about(seconds: number): string {
+  if (seconds < 90) return `about ${Math.max(5, Math.round(seconds / 5) * 5)} seconds`;
+  if (seconds < 5400) return `about ${count(Math.round(seconds / 60), "minute")}`;
+  return `about ${(seconds / 3600).toFixed(1)} hours`;
+}
+
+/** What spawn zone generation comes to with the spawning, teams and players chosen: how much world is made
+ *  before play starts, and how long that takes at the speed measured. */
+const zoneWords = computed(() => {
+  const now = choices.value!;
+  const radius = Number(now.pregeneration_radius);
+  if (!radius) return "Now 0: nothing is made ahead. The world is made as players explore it, which slows the game while they do.";
+  const side = radius * 2;
+  const chunks = Math.round(side / 16) ** 2;
+  const rate = machine.value?.pregeneration_chunks_per_second ?? 44;
+  const each = `${side.toLocaleString()} × ${side.toLocaleString()} blocks (${count(chunks, "chunk")}, ${about(chunks / rate)})`;
+  const all = (zones: number) => `${count(zones * chunks, "chunk")}, ${about((zones * chunks) / rate)} in all`;
+  let words: string;
+  if (now.spawning === "teams") words = teamCount.value === 1 ? `Now: one team zone of ${each}.` : `Now: ${teamCount.value} team zones of ${each} each: ${all(teamCount.value)}.`;
+  else if (now.spawning === "shared") words = `Now: one zone for everyone, of ${each}.`;
+  else words = `Now: a zone of ${each} for each starting player: ${all(now.max_players)} if all ${now.max_players} start.`;
+  return words + " Times are estimates from one machine's measurement.";
+});
+
+/** What the setting's present value means: the words that change as the value does. */
+function says(field: Field): string {
+  if (field.id === "pregeneration_radius") return zoneWords.value;
+  return field.kind === "many" ? "" : (field.says[String(choices.value![field.id])] ?? "");
+}
+
+/** Under each number of the size of the game: what it comes to with the others. */
+function sizeNote(id: string): string {
+  const now = choices.value!;
+  const teams = teamCount.value;
+  if (id === "max_hives") return hiveTeams.value === teams ? `Every team may have a hive.` : `${hiveTeams.value} of ${count(teams, "team")} may have a hive: which, on the Teams page.`;
+  if (id === "teams") return "Who they are is on the Teams page.";
+  if (id === "max_players") {
+    const room = teams * now.max_players_per_team;
+    return room < now.max_players
+      ? `Only ${room} fit: ${count(teams, "team")} of ${now.max_players_per_team} at most. Raise Max Players on one team (Teams page).`
+      : `Across ${count(teams, "team")}, ${now.max_players_per_team} at most on one.`;
+  }
+  return now.max_starting_spectators ? `${count(now.max_starting_spectators, "spectator")} may watch, on top of the players.` : "0: spectators are not allowed.";
+}
+
 function colourName(colour: string) {
   return colour.replace("_", " ");
 }
@@ -107,25 +169,33 @@ function colourName(colour: string) {
 function newTeam(): Team {
   const colour = form.value!.colours.find((c) => !choices.value!.teams.some((t) => t.colour === c)) ?? form.value!.colours[choices.value!.teams.length];
   const name = "Team " + colourName(colour).replace(/\b\w/g, (letter) => letter.toUpperCase());
-  return { name, colour, leader: "", reserved_for: "", hive: true, alliance: 0 };
+  return { name, colour, leader: "", reserved_for: "", hive: hiveTeams.value < choices.value!.max_hives, alliance: 0, flag: null, anthem: null, war_cry: null };
 }
 
-/** The number of teams: the first page asks for it, the Teams page says who they are. */
+/** The number of teams: set above the pages; the Teams page says who they are. */
 const teamCount = computed({
   get: () => choices.value?.teams.length ?? 1,
   set: (wanted: number) => {
     if (!choices.value || !Number.isInteger(wanted) || wanted < 1 || wanted > form.value!.max_teams) return;
     while (choices.value.teams.length < wanted) choices.value.teams.push(newTeam());
     choices.value.teams.splice(wanted);
-    touched(true);
   },
 });
 
+/** The hives at most were changed above the pages: the teams below follow. Fewer than the teams that may
+ *  have one, and the last of those lose theirs; more, and the first teams without one are given theirs. */
+function fitHives() {
+  const now = choices.value!;
+  const most = Number(now.max_hives);
+  if (!Number.isInteger(most) || most < 1) return;
+  for (let index = now.teams.length - 1; index >= 0 && hiveTeams.value > most; index--) now.teams[index].hive = false;
+  for (const team of now.teams) if (hiveTeams.value < most && !team.hive) team.hive = true;
+}
+
 function forForm(from: Choices): Choices {
-  // lists of names are edited as text, separated by commas; the app takes either
+  // a team's kept places are edited as text, separated by commas; the app takes either
   const copy: Choices = JSON.parse(JSON.stringify(from));
   for (const team of copy.teams) team.reserved_for = (team.reserved_for as string[]).join(", ");
-  for (const field of Object.values(fields.value)) if (field.kind === "names") copy[field.id] = copy[field.id].join(", ");
   return copy;
 }
 
@@ -134,14 +204,18 @@ function forForm(from: Choices): Choices {
 function touched(size = false) {
   changed.value = true;
   said.value = "";
+  // a team ticked to have a hive beyond the most there may be raises the most: the two are never apart
+  if (choices.value && hiveTeams.value > choices.value.max_hives) choices.value.max_hives = hiveTeams.value;
   if (size) approved.value = approved.value.filter((id) => id !== form.value!.sections[0].id);
 }
 
 function onInput(event: Event) {
   // only the settings are the draft: the preset's name, the machine's memory and the load aimed for are not
   const target = event.target as HTMLElement;
-  if (!target.closest("[data-section]") || ["game-gb", "load"].includes(target.id)) return;
-  touched(SIZE.includes(target.id.replace(/^f-/, "")));
+  const section = target.closest<HTMLElement>("[data-section]")?.dataset.section;
+  if (!section || ["game-gb", "load"].includes(target.id)) return;
+  if (target.id === "f-max_hives") fitHives();
+  touched(section === "size");
 }
 
 async function send(path: string, method: string, body?: unknown): Promise<{ ok: boolean; status: number; answer: any }> {
@@ -168,12 +242,21 @@ async function loadPage() {
     const [formAnswer, savedAnswer, machineAnswer] = await Promise.all([fetch("/api/game/setup/form"), fetch("/api/game/setup"), fetch("/api/game/setup/machine")]);
     if (!formAnswer.ok || !savedAnswer.ok) throw new Error();
     form.value = await formAnswer.json();
-    took(await savedAnswer.json());
+    const saved: Saved = await savedAnswer.json();
+    took(saved);
     if (machineAnswer.ok) {
       machine.value = await machineAnswer.json();
       gameGb.value = machine.value!.game_gb;
     }
-    page.value = steps.value.find((step) => step.id !== REVIEW && !approved.value.includes(step.id))?.id ?? REVIEW;
+    if (route.query.new !== undefined) {
+      // Set up new: the starting values, nothing approved. The saved draft stays until this one is saved
+      choices.value = forForm(form.value!.defaults);
+      approved.value = [];
+      changed.value = true;
+      fresh.value = saved.saved ? saved.choices.world_name : "";
+      router.replace("/setup");
+    }
+    page.value = form.value!.sections[0].id; // always the first page: the review is where the pages lead, not where they start
     weigh();
     loadPresets();
   } catch {
@@ -185,7 +268,7 @@ async function loadPage() {
 
 const size = computed(() => ({
   players: choices.value?.max_players,
-  spectators: choices.value?.spectators ? choices.value.max_starting_spectators : 0,
+  spectators: choices.value?.max_starting_spectators,
   game_gb: gameGb.value,
 }));
 
@@ -198,7 +281,6 @@ const WEIGHED = [
   "computer_ms_per_tick",
   "computers_per_team",
   "turtles_per_team",
-  "chunk_loading_turtles",
   "chunk_loading_turtles_per_team",
   "geo_scanners_per_team",
   "geo_scans_per_minute_per_team",
@@ -231,11 +313,18 @@ watch(
   { deep: true },
 );
 
+/** The size of the game a recommendation was made for, in words. */
+const sizeWords = computed(
+  () =>
+    `${count(choices.value!.max_hives, "hive")}, ${count(teamCount.value, "team")}, ${count(choices.value!.max_players, "player")}` +
+    (choices.value!.max_starting_spectators ? `, ${count(choices.value!.max_starting_spectators, "spectator")}` : ""),
+);
+
 async function recommend() {
   problems.value = [];
-  const { ok, answer } = await send("/api/game/setup/recommend", "POST", { ...size.value, teams: teamCount.value, load: load.value }).catch(() => ({ ok: false, answer: null }));
+  const { ok, answer } = await send("/api/game/setup/recommend", "POST", { ...size.value, teams: teamCount.value, max_hives: choices.value!.max_hives, load: load.value }).catch(() => ({ ok: false, answer: null }));
   if (ok) recommended.value = answer;
-  else problems.value = reasons(answer, "No recommendation could be made: check the players and spectators above.");
+  else problems.value = reasons(answer, "No recommendation could be made: check the size of the game above.");
 }
 
 function useRecommended() {
@@ -248,15 +337,15 @@ function useRecommended() {
 // ---------------------------------------------------------------- saving, approving, submitting
 
 /** Whether a setting has a value it cannot have. The browser can only point at one that is on screen, so
- *  the page it is on is opened first. `within` keeps the check to one page. */
+ *  the page it is on is opened first. `within` keeps the check to one page (and the size of the game). */
 async function pointAtInvalid(within?: string): Promise<boolean> {
-  const wrong = formBox.value!.querySelector<HTMLInputElement>(within ? `[data-section="${within}"] :invalid` : ":invalid");
+  const wrong = formBox.value!.querySelector<HTMLInputElement>(within ? `[data-section="size"] :invalid, [data-section="${within}"] :invalid` : ":invalid");
   if (!wrong) return false;
   const section = wrong.closest<HTMLElement>("[data-section]")?.dataset.section;
-  if (section) page.value = section;
+  if (section && section !== "size") page.value = section;
   await nextTick();
   wrong.reportValidity();
-  const name = wrong.closest(".row")?.querySelector(".config")?.firstChild?.textContent?.trim() || wrong.closest("label")?.firstChild?.textContent?.trim();
+  const name = wrong.closest(".row, .size-cell")?.querySelector(".config")?.textContent?.trim() || wrong.closest("label")?.firstChild?.textContent?.trim();
   problems.value = [`${name ? name + ": " : ""}${wrong.validationMessage}`];
   return true;
 }
@@ -273,6 +362,7 @@ async function save(): Promise<boolean> {
     }
     took(answer);
     changed.value = false;
+    fresh.value = "";
     said.value = "Saved";
     return true;
   } catch {
@@ -283,6 +373,7 @@ async function save(): Promise<boolean> {
   }
 }
 
+/** Continue: approves the page, saves, and opens the next. */
 async function approve(id: string) {
   problems.value = [];
   if (await pointAtInvalid(id)) return;
@@ -299,7 +390,7 @@ async function approve(id: string) {
 
 async function submit() {
   if (!allApproved.value) {
-    problems.value = ["Approve every page first: " + form.value!.sections.filter((s) => !approved.value.includes(s.id)).map((s) => s.label).join(", ") + "."];
+    problems.value = ["Continue through every page first: " + form.value!.sections.filter((s) => !approved.value.includes(s.id)).map((s) => s.label).join(", ") + "."];
     return;
   }
   if (!(await save())) return;
@@ -372,8 +463,9 @@ async function usePreset(preset: Preset) {
   const seed = choices.value!.seed; // a preset has none: the one typed here stays
   choices.value = forForm({ ...answer.choices, seed });
   approved.value = form.value!.sections.map((s) => s.id); // a preset is a setup that was approved once
-  page.value = REVIEW;
+  page.value = form.value!.sections[0].id;
   changed.value = true;
+  fitHives();
   said.value = `"${preset.name}" loaded: look it over, then Save or Submit`;
 }
 
@@ -406,6 +498,18 @@ async function deletePreset(preset: Preset) {
 }
 
 // ---------------------------------------------------------------- the review, and the key
+
+/** A team in the review: who leads it, who it keeps a place for, and what it has. */
+function teamWords(team: Team): string {
+  const now = choices.value!;
+  const parts = [team.leader ? `led by ${team.leader}` : "leader chosen at random"];
+  if (String(team.reserved_for).trim()) parts.push(`places kept for ${team.reserved_for}`);
+  if (now.alliances && team.alliance) parts.push(`in ${now.alliance_names[team.alliance - 1]}`);
+  parts.push(team.hive ? "may have a hive" : "no hive");
+  const files = [team.flag && "flag", team.anthem && "anthem", team.war_cry && "war cry"].filter(Boolean);
+  if (files.length) parts.push(files.join(", "));
+  return parts.join(" · ");
+}
 
 function shown(field: Field): string {
   const value = choices.value![field.id];
@@ -458,10 +562,10 @@ onMounted(() => {
       <h1>Set up game</h1>
       <p v-if="failed" class="err">{{ failed }}</p>
       <p v-else-if="form && choices">
-        Fill the pages in order and approve each to open the next. <strong>Save</strong> keeps your work as a draft;
-        <strong>Submit</strong> makes it the setup the game is created from. A setting marked
-        <span class="lock" role="img" aria-label="Fixed once the world is created">🔒</span> cannot be changed once the world is created; the rest
-        can still be changed from the game while it runs.
+        Set the size of the game, then fill the pages in order: <strong>Continue</strong> approves a page and opens the next.
+        <strong>Save</strong> keeps your work as a draft; <strong>Submit</strong> makes it the setup the game is created from, once every page
+        is approved. A <span class="tick">✓</span> under Changeable marks a setting that can still be changed once the world is created; the rest
+        are fixed from then on.
       </p>
       <p v-else>Loading…</p>
     </header>
@@ -495,6 +599,29 @@ onMounted(() => {
       </section>
 
       <form ref="formBox" class="card" novalidate @submit.prevent="submit" @input="onInput" @change="onInput">
+        <p v-if="fresh" class="fresh" role="status">
+          A new setup, from the starting values. Your saved draft <strong>{{ fresh }}</strong> is replaced when you Save or Continue;
+          <a href="/setup">go back to it</a> instead.
+        </p>
+
+        <div class="size" data-section="size">
+          <div v-for="field in [form.size[0]]" :key="field.id" class="size-cell">
+            <label class="config" :for="'f-' + field.id">{{ field.label }}</label>
+            <input :id="'f-' + field.id" v-model.number="choices[field.id]" type="number" :min="field.low!" :max="field.high!" required />
+            <p class="hint">{{ sizeNote(field.id) }}</p>
+          </div>
+          <div class="size-cell">
+            <label class="config" for="team-count">Max Teams in the Game</label>
+            <input id="team-count" v-model.number="teamCount" type="number" min="1" :max="form.max_teams" required />
+            <p class="hint">{{ sizeNote("teams") }}</p>
+          </div>
+          <div v-for="field in form.size.slice(1)" :key="field.id" class="size-cell">
+            <label class="config" :for="'f-' + field.id">{{ field.label }}</label>
+            <input :id="'f-' + field.id" v-model.number="choices[field.id]" type="number" :min="field.low!" :max="field.high!" required />
+            <p class="hint">{{ sizeNote(field.id) }}</p>
+          </div>
+        </div>
+
         <nav class="steps" aria-label="Pages of settings">
           <button
             v-for="(step, index) in steps"
@@ -503,10 +630,10 @@ onMounted(() => {
             :class="{ active: page === step.id, done: approved.includes(step.id) }"
             :aria-current="page === step.id ? 'step' : undefined"
             :disabled="!open(step.id)"
-            :title="open(step.id) ? undefined : 'Approve the pages before it first'"
+            :title="open(step.id) ? undefined : 'Continue through the pages before it first'"
             @click="page = step.id"
           >
-            <span class="n">{{ approved.includes(step.id) ? "✓" : open(step.id) ? index + 1 : "🔒" }}</span>
+            <span class="n">{{ approved.includes(step.id) ? "✓" : index + 1 }}</span>
             {{ step.label }}
           </button>
         </nav>
@@ -563,14 +690,14 @@ onMounted(() => {
                     </select>
                     <button type="button" class="primary" @click="recommend">Determine recommended settings</button>
                   </div>
-                  <p class="hint">For the teams, players and spectators below, on this machine. An aim, not a limit.</p>
+                  <p class="hint">Based on the present settings above: <strong>{{ sizeWords }}</strong>, on this machine. Change those first. An aim, not a limit.</p>
                 </div>
               </div>
 
               <div v-if="recommended" class="recommended">
                 <div class="row-between">
                   <strong>
-                    Recommended for {{ teamCount }} {{ teamCount === 1 ? "team" : "teams" }}, {{ size.players }} players<template v-if="size.spectators">, {{ size.spectators }} spectators</template>:
+                    Recommended for {{ sizeWords }}:
                     <span class="badge" :class="LEVEL_CLASS[recommended.impact.level]">{{ recommended.impact.level_name }}</span>
                   </strong>
                   <span class="btns">
@@ -585,89 +712,50 @@ onMounted(() => {
                     <span v-if="recommended.guessed.includes(String(id))" class="hint">first guess</span>
                   </li>
                 </ul>
-                <p class="hint">Settings marked first guess go by the load alone: what they cost has not been measured yet.</p>
+                <p class="hint">Made for the size of the game set above the pages as it was when you asked. Settings marked first guess go by the load alone: what they cost has not been measured yet.</p>
               </div>
             </template>
 
             <template v-if="section.id === 'teams'">
-              <h3>Teams in the game</h3>
-              <div v-for="(team, index) in choices.teams" :key="index" class="panel team">
-                <strong>Team {{ index + 1 }}</strong>
-                <label>Name <input v-model="team.name" maxlength="40" required /></label>
-                <label
-                  >Colour
-                  <select v-model="team.colour">
-                    <option v-for="colour in form.colours" :key="colour" :value="colour">{{ colourName(colour) }}</option>
-                  </select>
-                </label>
-                <label>Leader <input v-model="team.leader" maxlength="16" placeholder="chosen at random" /></label>
-                <label class="wide">Places kept for <input v-model="team.reserved_for" placeholder="player names, separated by commas" /></label>
-                <label v-if="choices.alliances"
-                  >Starts in
-                  <select v-model.number="team.alliance">
-                    <option :value="0">no alliance</option>
-                    <option v-for="n in form.max_alliances" :key="n" :value="n">{{ choices.alliance_names[n - 1] || "Alliance " + n }}</option>
-                  </select>
-                </label>
-                <label class="tick"><input v-model="team.hive" type="checkbox" /> May have a hive</label>
-              </div>
-              <p class="hint">How many teams there are is on the first page, with the size of the game.</p>
-              <div v-if="choices.alliances" class="panel team alliances">
-                <strong>Alliance names</strong>
-                <label v-for="n in form.max_alliances" :key="n">Alliance {{ n }} <input v-model="choices.alliance_names[n - 1]" maxlength="40" /></label>
-              </div>
+              <TeamsEditor :choices="(choices as any)" :colours="form.colours" :max-alliances="form.max_alliances" :alliance-names="form.alliance_names" @touched="touched()" />
               <h3>Rules for teams</h3>
             </template>
 
-            <div class="table" :class="{ weighed: section.id === 'performance' }" role="table">
+            <div class="table" :class="{ weighed: section.id === 'performance', roomy: section.id === 'victory' }" role="table">
               <div class="row head" role="row">
-                <span class="fixed" role="columnheader" aria-label="Fixed once the world is created"></span>
                 <span role="columnheader">Config</span>
                 <span role="columnheader">Value</span>
                 <span v-if="section.id === 'performance'" role="columnheader" title="What the setting alone is predicted to cost this machine">Performance impact</span>
                 <span role="columnheader">Description</span>
-              </div>
-              <div v-if="section.id === 'performance'" class="row" role="row">
-                <span class="fixed" role="cell"><span class="lock" role="img" aria-label="Fixed once the world is created" title="Cannot be changed once the world is created">🔒</span></span>
-                <label class="config" for="team-count" role="cell">Teams in the game</label>
-                <div class="value" role="cell"><input id="team-count" v-model.number="teamCount" type="number" min="1" :max="form.max_teams" required /></div>
-                <div class="impact muted" role="cell">{{ impactNote("team-count") }}</div>
-                <p class="description" role="cell">How many teams play. Who they are is on the Teams page.</p>
+                <span class="changeable" role="columnheader" title="Whether the setting can still be changed once the world is created">Changeable</span>
               </div>
               <template v-for="field in section.fields" :key="field.id">
-                <div v-if="applies(field)" class="row" :class="{ under: field.when }" role="row">
-                  <span class="fixed" role="cell"><span v-if="field.fixed" class="lock" role="img" aria-label="Fixed once the world is created" title="Cannot be changed once the world is created">🔒</span></span>
-                  <component :is="field.kind === 'many' ? 'span' : 'label'" class="config" :for="field.kind === 'many' ? undefined : 'f-' + field.id" role="cell">
-                    {{ field.label }}
-                  </component>
+                <template v-if="field.kind === 'many'">
+                  <div class="row" :class="{ ruled: field.ruled }" role="row">
+                    <span class="config" role="cell">{{ field.label }}</span>
+                    <div class="value muted" role="cell">{{ choices[field.id].length ? choices[field.id].length + " chosen" : "None chosen" }}</div>
+                    <p class="description" role="cell">{{ field.help }}</p>
+                    <span class="changeable" role="cell"><span v-if="field.changeable" class="tick" title="Can still be changed once the world is created">✓</span></span>
+                  </div>
+                  <div v-for="(words, option) in field.options" :key="option" class="row under" role="row">
+                    <label class="config option" role="cell"><input v-model="choices[field.id]" type="checkbox" :value="option" /> {{ words }}</label>
+                    <div class="value beside" role="cell">
+                      <template v-if="choices[field.id].includes(option)">
+                        <label v-for="sub in besideOf(field, String(option))" :key="sub.id" class="sub">
+                          {{ sub.label }}
+                          <FieldInput v-model="choices[sub.id]" :field="sub" :title="`${sub.help} ${says(sub)}`" />
+                        </label>
+                      </template>
+                    </div>
+                    <p class="description" role="cell">{{ field.says[option] }}</p>
+                    <span class="changeable" role="cell"></span>
+                  </div>
+                </template>
+                <div v-else-if="field.id !== 'alliances' && applies(field) && !beside(field)" class="row" :class="{ under: field.when, ruled: field.ruled }" role="row">
+                  <label class="config" :for="'f-' + field.id" role="cell">{{ field.label }}</label>
                   <div class="value" role="cell">
-                    <input v-if="field.kind === 'flag'" :id="'f-' + field.id" v-model="choices[field.id]" type="checkbox" />
-                    <template v-else-if="field.kind === 'many'">
-                      <label v-for="(words, option) in field.options" :key="option" class="option">
-                        <input v-model="choices[field.id]" type="checkbox" :value="option" /> {{ words }}
-                      </label>
-                    </template>
-                    <input
-                      v-else-if="field.kind === 'number'"
-                      :id="'f-' + field.id"
-                      v-model.number="choices[field.id]"
-                      type="number"
-                      :min="field.low!"
-                      :max="field.high!"
-                      :step="field.step!"
-                      required
-                    />
-                    <select v-else-if="field.kind === 'choice'" :id="'f-' + field.id" v-model="choices[field.id]">
-                      <option v-for="(words, option) in field.options" :key="option" :value="option">{{ words }}</option>
-                    </select>
-                    <input
-                      v-else
-                      :id="'f-' + field.id"
-                      v-model="choices[field.id]"
-                      class="text"
-                      maxlength="100"
-                      :placeholder="field.kind === 'names' ? 'player names, separated by commas' : ''"
-                    />
+                    <FieldInput v-model="choices[field.id]" :field="field" />
+                    <button v-if="field.id === 'seed'" type="button" class="secondary" disabled title="Coming later: bias the seed, for example so teams start near lonely mountains">Use Bias</button>
                   </div>
                   <div v-if="section.id === 'performance'" class="impact" role="cell">
                     <span
@@ -677,39 +765,51 @@ onMounted(() => {
                       :title="`What this setting alone is predicted to cost: ${LEVELS[impact.settings[field.id]]}`"
                       >{{ LEVELS[impact.settings[field.id]] }}</span
                     >
-                    <span v-else class="muted">{{ impactNote(field.id) }}</span>
+                    <span v-else class="muted">Not measured yet</span>
                   </div>
-                  <p class="description" role="cell">{{ field.help }}</p>
+                  <p class="description" role="cell">
+                    {{ field.help }} <span v-if="says(field)" class="says">{{ says(field) }}</span>
+                  </p>
+                  <span class="changeable" role="cell"><span v-if="field.changeable" class="tick" role="img" aria-label="Changeable" title="Can still be changed once the world is created">✓</span></span>
                 </div>
               </template>
             </div>
 
             <div class="approve">
               <span v-if="approved.includes(section.id)" class="ok">✓ Approved</span>
-              <span v-else class="muted">Not approved yet</span>
-              <button type="button" class="primary" :disabled="!!busy" @click="approve(section.id)">
-                {{ approved.includes(section.id) ? "Continue" : "Approve and continue" }}
-              </button>
+              <span v-else class="muted">Continue approves this page and opens the next</span>
+              <button type="button" class="primary" :disabled="!!busy" @click="approve(section.id)">Continue</button>
             </div>
           </div>
         </template>
 
         <div v-show="page === REVIEW" class="review">
           <p>Everything the game will be created with. Go back to a page to change it, then <strong>Submit</strong>.</p>
+          <section>
+            <h3>Size of the game</h3>
+            <dl class="facts">
+              <div>
+                <dt>Max Teams in the Game</dt>
+                <dd>{{ teamCount }}</dd>
+              </div>
+              <div v-for="field in form.size" :key="field.id">
+                <dt>{{ field.label }}</dt>
+                <dd>{{ shown(field) }}</dd>
+              </div>
+            </dl>
+          </section>
           <section v-for="section in form.sections" :key="section.id">
             <h3>
               {{ section.label }}
               <button type="button" class="secondary small" @click="page = section.id">Change</button>
             </h3>
             <dl class="facts">
-              <div v-if="section.id === 'performance'">
-                <dt>Teams in the game</dt>
-                <dd>{{ teamCount }}</dd>
-              </div>
-              <div v-if="section.id === 'teams'">
-                <dt>Teams</dt>
-                <dd>{{ choices.teams.map((team) => team.name).join(", ") }}</dd>
-              </div>
+              <template v-if="section.id === 'teams'">
+                <div v-for="team in choices.teams" :key="team.name">
+                  <dt>{{ team.name }} ({{ colourName(team.colour) }})</dt>
+                  <dd>{{ teamWords(team) }}</dd>
+                </div>
+              </template>
               <template v-for="field in section.fields" :key="field.id">
                 <div v-if="applies(field)">
                   <dt>{{ field.label }}</dt>
@@ -731,12 +831,13 @@ onMounted(() => {
             <button type="button" class="secondary" @click="naming = false">Cancel</button>
           </div>
           <div class="btns">
-            <button type="submit" class="primary" :disabled="!!busy || !allApproved" :title="allApproved ? undefined : 'Approve every page first'">
+            <button type="submit" class="primary" :disabled="!!busy || !allApproved" :title="allApproved ? undefined : 'Continue through every page first'">
               {{ busy === "submit" ? "Submitting…" : "Submit" }}
             </button>
             <button type="button" class="secondary" :disabled="!!busy" @click="save">{{ busy === "save" ? "Saving…" : "Save" }}</button>
             <button type="button" class="secondary" :disabled="!!busy" @click="naming = true">Save As Preset</button>
             <button type="button" class="secondary" @click="reset">Starting values</button>
+            <span v-if="!allApproved" class="hint">Submit opens once every page has been continued through.</span>
             <span v-if="changed" class="warn">Not saved yet</span>
             <span v-else-if="said" class="ok">{{ said }}</span>
             <span v-else-if="savedAt" class="hint">Draft saved {{ new Date(savedAt).toLocaleString() }}</span>
@@ -962,11 +1063,53 @@ h3 {
   font-style: italic;
 }
 
-/* the settings: three columns, the same on every page, after a narrow one for the padlock of a setting
-   fixed once the world is created */
+
+.fresh {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+/* the size of the game: four numbers above the pages, whichever page is open */
+.size {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.size-cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.size-cell .config {
+  font-weight: 600;
+}
+.size-cell input {
+  width: 84px;
+  background: var(--panel);
+}
+.size-cell .hint {
+  grid-column: 1 / -1;
+}
+@media (max-width: 1100px) {
+  .size {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* the settings: the same columns on every page, the last a narrow one for the tick of a setting that can
+   still be changed once the world is created */
 .row {
   display: grid;
-  grid-template-columns: 16px minmax(0, 300px) minmax(0, 380px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 300px) minmax(0, 380px) minmax(0, 1fr) 96px;
   gap: 4px 20px;
   align-items: center;
   padding: 8px 10px;
@@ -992,24 +1135,29 @@ h3 {
 .row.under .config {
   padding-left: 14px;
 }
-/* the first page has a fourth column: what each setting alone is predicted to cost */
+/* what follows is another kind of setting: a little air, and a line of its own */
+.row.ruled {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+}
+/* the first page has one more column: what each setting alone is predicted to cost */
 .weighed .row {
-  grid-template-columns: 16px minmax(0, 300px) minmax(0, 260px) minmax(0, 170px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 300px) minmax(0, 200px) minmax(0, 170px) minmax(0, 1fr) 96px;
+}
+/* the Victory page's ways to win have their own settings beside them: the values get more room */
+.roomy .row {
+  grid-template-columns: minmax(0, 260px) minmax(0, 720px) minmax(0, 1fr) 96px;
 }
 .impact {
   font-size: 13px;
 }
-.fixed {
-  display: flex;
-  justify-content: center;
+.changeable {
+  text-align: center;
 }
-.lock {
-  font-size: 12px;
+.tick {
+  color: var(--ok);
+  font-weight: 700;
   cursor: help;
-}
-.page-head .lock {
-  margin: 0;
-  cursor: default;
 }
 .value {
   display: flex;
@@ -1018,33 +1166,53 @@ h3 {
   flex-wrap: wrap;
   min-width: 0;
 }
-.value input[type="number"] {
-  width: 110px;
+/* text takes the room there is, and leaves a button beside it (the seed's Use Bias) on its line */
+.value :deep(input.text) {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
 }
-.value input.text {
-  width: 100%;
+.value button {
+  flex: 0 0 auto;
 }
-.value select {
-  max-width: 100%;
+/* a way to win: its tick box and name in the first column, its own settings beside it */
+.config.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-.value .option {
-  flex: 0 0 100%;
+.value.beside {
+  gap: 8px 16px;
+}
+.sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sub :deep(input[type="number"]) {
+  width: 84px;
 }
 .description {
   margin: 0;
   color: var(--muted);
   font-size: 13px;
 }
+/* what the present value means: it changes as the value does, so it is set apart from what stays */
+.says {
+  color: var(--text);
+}
 @media (max-width: 900px) {
   .row,
   .weighed .row {
-    grid-template-columns: 16px minmax(0, 1fr);
-  }
-  .row > :not(.fixed) {
-    grid-column: 2;
+    grid-template-columns: minmax(0, 1fr);
   }
   .row.head {
     display: none;
+  }
+  .changeable {
+    text-align: left;
   }
 }
 .approve {
@@ -1053,42 +1221,6 @@ h3 {
   justify-content: flex-end;
   gap: 14px;
   padding: 14px 0 4px;
-}
-
-.team {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 14px;
-  align-items: end;
-  margin-bottom: 10px;
-}
-.team strong {
-  flex: 0 0 100%;
-}
-.team label {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-.team label.tick {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-bottom: 8px;
-  font-size: inherit;
-  color: var(--text);
-}
-.team .wide {
-  flex: 1 1 260px;
-  max-width: 420px;
-}
-.team .wide input {
-  width: 100%;
-}
-.team.alliances {
-  margin-top: 14px;
 }
 
 .review h3 {

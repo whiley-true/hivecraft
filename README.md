@@ -185,10 +185,21 @@ pairing key are the host's alone (`backend/app/auth.py`).
 
 ## Setting up a game
 
-The Set up game page is five pages filled in order, each opening once the one before it is approved, then a
-review: game size and performance, teams, world, win and HiveCraft, network and upkeep. Every setting is a
-row of three columns: config, value, description (`backend/app/setup.py`).
+The Set up game page starts with the size of the game, above everything and always in view: the most hives,
+teams, players and spectators (0 spectators means none may join). Under it are six pages filled in order,
+each opening once **Continue** has approved the one before it, then a review: performance, teams, world,
+victory, mod, network and upkeep. Every setting is a row: config, value, description, and a tick under
+**Changeable** where it can still be changed once the world is created (`backend/app/setup.py`). A
+description says what the setting's present value means, and changes as the value does.
 
+- **Changeable is the design, not yet all the game does.** What teams and players build, plan or program
+  against is fixed; what only tunes how the game runs or how hard it is can be changed. Today the mod applies
+  eleven of those to a running world (`LIVE` in `setup.py`); the rest reach no running world yet.
+- **Teams** lists the players added to the app, offers their names as you type a leader or a kept place, and
+  takes each team's flag (PNG), anthem and war cry (OGG), which the app keeps (`backend/app/teamfiles.py`).
+  **Alliances Enabled** turns alliances on; the starting alliances are added and removed there.
+- **Set up new** on the home page starts from the starting values with nothing approved. A draft or a
+  submitted setup that has no world yet is opened from its row under Worlds.
 - **Performance comes first.** `run_cli start` reads this machine (processor threads, memory, and the memory
   the game is given: `SERVER_MEMORY`, or the Prism instance's) and hands it to the app. The page shows the
   predicted load of the settings, and **Determine recommended settings** proposes values for a server load

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .auth import Login, host
 from .db import Base, aware, now, session
-from .setup import checked, defaults
+from .setup import checked, known
 
 router = APIRouter(prefix="/api/game/presets", tags=["game setup"])
 
@@ -86,7 +86,7 @@ def found(db: Session, preset_id: int) -> Preset:
 
 
 def whole(preset: Preset) -> Whole:
-    return Whole(id=preset.id, name=preset.name, saved_at=aware(preset.saved_at), choices=defaults() | json.loads(preset.choices))
+    return Whole(id=preset.id, name=preset.name, saved_at=aware(preset.saved_at), choices=known(json.loads(preset.choices)))
 
 
 @router.get("", response_model=list[Listed], summary="The presets saved", responses={**HOSTS, **DOWN})
