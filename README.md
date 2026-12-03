@@ -183,10 +183,25 @@ kept, in the app's database. The host's pages have colours of their own and a ba
 has the sidebar, and chooses light (the default) or dark on the Settings page. The game's setup and the
 pairing key are the host's alone (`backend/app/auth.py`).
 
+## Setting up a game
+
+The Set up game page is five pages filled in order, each opening once the one before it is approved, then a
+review: game size and performance, teams, world, win and HiveCraft, network and upkeep. Every setting is a
+row of three columns: config, value, description (`backend/app/setup.py`).
+
+- **Performance comes first.** `run_cli start` reads this machine (processor threads, memory, and the memory
+  the game is given: `SERVER_MEMORY`, or the Prism instance's) and hands it to the app. The page shows the
+  predicted load of the settings, and **Determine recommended settings** proposes values for a server load
+  you aim for. These are the rough sums the game's own setup pages used, not measurements; settings with no
+  sum yet are marked first guess (`backend/app/performance.py`).
+- **Save** keeps a draft. **Submit** makes the draft the setup a game is given: a game never sees a draft.
+- **Save As Preset** keeps the setup under a name. Presets are listed at the top of the page, to load,
+  update, rename or delete; a preset holds everything but the seed (`backend/app/presets.py`).
+
 ## The game and the app
 
 A game runs only while the app is running and paired with its world; otherwise it is frozen and nobody can
-move or mine. The Set up game page (**Set up new** on the home page) makes a pairing key the first time a setup is saved, and shows it once (the app keeps only its hash). Type
+move or mine. The Set up game page (**Set up new** on the home page) makes a pairing key the first time a setup is submitted, and shows it once (the app keeps only its hash). Type
 it on the Host Game screen when hosting from your game, or when Start the server asks for it, or run `/hivecraft pair <key>` in a world that exists (on a
 dedicated server, in its console). The first world to present the key is the app's world; **Make a new
 key** replaces the key and lets go of that world, which freezes it until it is given the new one. A server that cannot reach `127.0.0.1:8200` (one in a

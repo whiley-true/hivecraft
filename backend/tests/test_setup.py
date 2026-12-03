@@ -34,6 +34,13 @@ def test_a_saved_setup_comes_back_and_reaches_the_game(client):
                                                "alliances": True, "conditions": ["regicide", "time_limit"], "backups": "daily",
                                                "backups_per_day": "2", "raid_difficulty": 2.5, "teams": teams})
     assert saved.status_code == 200 and saved.json()["saved"] is True
+    # a draft reaches no game, and is not submitted until every page is approved
+    assert client.get("/api/game/pairing/setup", headers=headers).json() == {"saved": False, "setup": None}
+    assert client.post("/api/game/setup/submit").status_code == 409
+    approved = client.put("/api/game/setup", json=saved.json()["choices"] | {"approved": setup.SECTION_IDS}).json()
+    assert approved["approved"] == setup.SECTION_IDS and approved["submitted_at"] is None
+    submitted = client.post("/api/game/setup/submit").json()
+    assert submitted["submitted_world_name"] == "Arena" and submitted["submitted_is_draft"] is True
     assert client.get("/api/game/setup").json()["choices"]["teams"][0]["reserved_for"] == ["Bob", "Carol"]
 
     game = client.get("/api/game/pairing/setup", headers=headers).json()["setup"]
@@ -91,3 +98,29 @@ def test_the_sliders_are_the_mods():
         assert field is not None, f"{name} is a setting in the mod and not in the app"
         assert (field.low, field.high, field.step, field.start) == pytest.approx((low / divisor, high / divisor, step / divisor, start / divisor)), name
         assert bool(field.off) == off, name
+    # what can still be changed in a running world is the mod's numbers less the ones it locks
+    constants = dict(re.findall(r'(\w+) = new Num\("(\w+)"', source.read_text(encoding="utf-8")))
+    locked = re.search(r"LOCKED = Set\.of\(([^)]*)\)", source.read_text(encoding="utf-8")).group(1)
+    assert setup.LIVE == set(found) - {constants[name.strip()] for name in locked.split(",")}
+    # what can still be changed in a running world is the mod's numbers less the ones it locks
+    constants = dict(re.findall(r'(\w+) = new Num\("(\w+)"', source.read_text(encoding="utf-8")))
+    locked = re.search(r"LOCKED = Set\.of\(([^)]*)\)", source.read_text(encoding="utf-8")).group(1)
+    assert setup.LIVE == set(found) - {constants[name.strip()] for name in locked.split(",")}
+
+
+def test_a_draft_changed_after_submitting_is_not_what_the_game_gets(client):
+    headers = key(client)
+    client.put("/api/game/setup", json={"world_name": "First", "approved": setup.SECTION_IDS})
+    client.post("/api/game/setup/submit")
+    changed = client.put("/api/game/setup", json={"world_name": "Second"}).json()
+    assert changed["approved"] == setup.SECTION_IDS  # approvals stay when none are sent
+    assert changed["submitted_world_name"] == "First" and changed["submitted_is_draft"] is False
+    assert client.get("/api/game/pairing/setup", headers=headers).json()["setup"]["world"]["world_name"] == "First"
+    assert client.put("/api/game/setup", json={"approved": ["nonsense"]}).status_code == 422
+
+
+def test_the_pages_are_in_the_order_they_are_filled_in_and_every_setting_is_described(client):
+    form = client.get("/api/game/setup/form").json()
+    assert [section["id"] for section in form["sections"]] == setup.SECTION_IDS == ["performance", "teams", "world", "rules", "network"]
+    assert all(len(f["help"]) > 10 for section in form["sections"] for f in section["fields"])
+    assert form["sections"][0]["fields"][0]["id"] == "max_players"

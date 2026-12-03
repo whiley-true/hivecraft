@@ -98,6 +98,8 @@ def start(open_browser: bool = True) -> bool:
     tell_game_where_app_is()
     # the app is in a container and cannot look in Prism Launcher: the names found there go in with it
     os.environ.setdefault("HOST_NAMES", ",".join(prism_names()))
+    for name, value in machine().items():  # and what the game's settings are weighed against (backend/app/performance.py)
+        os.environ.setdefault(name, str(value))
     if run("docker", "compose", "up", "-d", "--build", "--wait") != 0:
         raise Problem('HiveCraft did not start. The lines above say why; "docker compose logs" has more.')
     click.secho(f"\nHiveCraft is running at {app_url()}", fg="green")
@@ -299,6 +301,36 @@ def prism_names() -> list[str]:
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             continue
     return [name for name in dict.fromkeys(names) if re.fullmatch(r"[A-Za-z0-9_]{1,16}", name)]
+
+
+def game_memory_gb() -> int:
+    """The memory the game is given, in GB; 0 when it cannot be told. A server's is SERVER_MEMORY. A game
+    hosted from Prism Launcher has what its instance is given (instance.cfg beside the game folder, when it
+    sets its own), else what Prism gives every instance."""
+    def megabytes(file: Path, needs_override: bool) -> int:
+        try:
+            text = file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return 0
+        if needs_override and not re.search(r"(?m)^OverrideMemory=true\s*$", text):
+            return 0
+        found = re.search(r"(?m)^MaxMemAlloc=(\d+)\s*$", text)
+        return int(found.group(1)) if found else 0
+
+    if host_mode() == "server":
+        found = re.fullmatch(r"(\d+)\s*([GgMm])[Bb]?", env_value("SERVER_MEMORY", "16G").strip())
+        return 0 if not found else int(found.group(1)) if found.group(2) in "Gg" else round(int(found.group(1)) / 1024)
+    folder = Path(env_value("GAME_DIR")) if env_value("GAME_DIR") else None
+    megs = megabytes(folder.parent / "instance.cfg", True) if folder else 0
+    megs = megs or next((found for root in PRISM if (found := megabytes(root / "prismlauncher.cfg", False))), 0)
+    return round(megs / 1024)
+
+
+def machine() -> dict[str, int]:
+    """This machine, for the app's Set up game page to weigh a game's settings against: the processor's
+    threads, the memory, and the memory the game is given. The app is in a container and cannot read them."""
+    return {"MACHINE_THREADS": os.cpu_count() or 0, "MACHINE_MEMORY_GB": round((total_memory() or 0) / 1024**3),
+            "GAME_MEMORY_GB": game_memory_gb()}
 
 
 def hidden_window():

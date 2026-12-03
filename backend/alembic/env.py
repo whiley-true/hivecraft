@@ -2,7 +2,7 @@ from logging.config import fileConfig
 
 from alembic import context
 
-from app import game  # noqa: F401  (every module with a table, so the migrations can see it)
+from app import game, presets, setup  # noqa: F401  (every module with a table, so the migrations can see it)
 from app.db import Base, engine
 
 if context.config.config_file_name:

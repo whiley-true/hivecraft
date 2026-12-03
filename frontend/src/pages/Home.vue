@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The home page: whether the app is well, and the worlds it knows, with the way to set a new one up.
 // The app is paired with one world at a time (backend/app/game.py), so the list is that world, and the
-// setup saved since it was paired, which no world has been created from yet.
+// setup submitted since it was paired, which no world has been created from yet.
 import { computed } from "vue";
 import { auth } from "../auth";
 import Players from "../components/Players.vue";
@@ -27,7 +27,7 @@ const worlds = computed<Row[]>(() => {
       heard: world.last_heard_at,
       note: "",
     });
-  if (setup?.saved && (!world || new Date(setup.saved_at!) > new Date(world.paired_at)))
+  if (setup?.submitted_at && (!world || new Date(setup.submitted_at) > new Date(world.paired_at)))
     rows.push({
       key: "setup",
       name: setup.world_name,
@@ -35,7 +35,7 @@ const worlds = computed<Row[]>(() => {
       state: "set up, not created yet",
       paired: null,
       heard: null,
-      note: `Saved ${when(setup.saved_at)}. Create its world in the game with the pairing key.`,
+      note: `Submitted ${when(setup.submitted_at)}. Create its world in the game with the pairing key.`,
     });
   return rows;
 });

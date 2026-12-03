@@ -1,10 +1,17 @@
 """A game's setup. It is made here and nowhere else: the game has no setup screens of its own. SECTIONS is
-every setting there is, as a form the frontend builds its Set up game page from.
+every setting there is, as a form the frontend builds its Set up game page from: the pages in the order
+they are filled in, what costs the server first. GROUPS holds the same settings by where they go in the
+game's JSON.
 
-The host fills it in on the Set up game page; it is kept as one row. Whoever holds the pairing key can then
-read it as the game's own setup JSON (game_json, which the game keeps in the world): cli.py server-setup
-hands it to a dedicated server before its first start, and on a PC the game's Host Game screen fetches it
-and creates the world from it.
+The host fills it in on the Set up game page. It is kept as one row holding two copies: the draft, which
+Save writes and nobody but the host sees, with the pages the host has approved; and the submitted setup,
+which Submit makes from the draft. Whoever holds the pairing key reads the submitted one as the game's own
+setup JSON (game_json, which the game keeps in the world): cli.py server-setup hands it to a dedicated
+server before its first start, and on a PC the game's Host Game screen fetches it and creates the world
+from it. A draft never reaches a game.
+
+Beside this: presets.py (setups saved under a name, to use again) and performance.py (the host's machine,
+what the settings are predicted to cost it, and the settings recommended for it).
 
 The settings a host may also change while the world runs are numbers in the mod's Java too
 (world/SystemSettings.java): tests/test_setup.py reads that source and fails when the two disagree. Not in
@@ -50,8 +57,11 @@ class GameSetup(Base):
     __tablename__ = "game_setup"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    choices: Mapped[str] = mapped_column(Text)
+    choices: Mapped[str] = mapped_column(Text)  # the draft
     saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    approved: Mapped[str | None] = mapped_column(Text)  # the ids of the pages the host has approved, as JSON
+    submitted: Mapped[str | None] = mapped_column(Text)  # the setup a game is given; null = none yet
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 # ---------------------------------------------------------------- the form
@@ -97,7 +107,7 @@ def when(field_id: str, *values) -> tuple[str, tuple]:
     return (field_id, values)
 
 
-SECTIONS: list[tuple[str, str, list[Field]]] = [
+GROUPS: list[tuple[str, str, list[Field]]] = [
     ("world", "World", [
         Field("world.world_name", "text", "World name", "HiveCraft"),
         Field("world.seed", "text", "Seed", "", help="Empty for a random one.", before_world=True),
@@ -168,7 +178,7 @@ SECTIONS: list[tuple[str, str, list[Field]]] = [
         number("system.view_distance", "View distance (chunks)", 4, 24, 1, 10),
         number("system.simulation_distance", "Simulation distance (chunks)", 5, 24, 1, 8),
         number("system.max_hives", "Hives at most", 1, MAX_TEAMS, 1, 1, help="Never fewer than the teams that may have one."),
-        number("system.active_chunks_per_team", "Active chunks per team", 25, 500, 25, 125, help="Claimed chunks a team may keep running with nobody near."),
+        number("system.active_chunks_per_team", "Active chunks per team", 25, 500, 25, 125),
         number("system.max_active_citizens", "Active citizens per colony at most", 25, 500, 25, 250),
         number("system.computer_ms_per_tick", "Computer time per tick (ms)", 1, 50, 1, 10),
         number("system.block_scan_cooldown", "Block scanner cooldown (s)", 1, 10, 0.5, 1),
@@ -205,7 +215,149 @@ SECTIONS: list[tuple[str, str, list[Field]]] = [
     ]),
 ]
 
-FIELDS: dict[str, Field] = {f.id: f for _, _, fields in SECTIONS for f in fields}
+FIELDS: dict[str, Field] = {f.id: f for _, _, fields in GROUPS for f in fields}
+
+# The pages of the Set up game page, in the order they are filled in: each opens once the one before it has
+# been approved. What costs the server comes first, with the size of the game it is weighed against.
+LAYOUT: list[tuple[str, str, list[str]]] = [
+    ("performance", "Game size and performance", [
+        "max_players", "spectators", "max_starting_spectators",
+        "view_distance", "simulation_distance", "max_hives", "active_chunks_per_team", "max_active_citizens", "computer_ms_per_tick",
+        "block_scan_cooldown", "entity_scan_cooldown", "scan_free_radius", "scan_max_radius",
+        "computers_per_team", "turtles_per_team", "geo_scanners_per_team", "environment_detectors_per_team",
+        "geo_scans_per_minute_per_team", "environment_scans_per_minute_per_team", "chunk_loading_turtles", "chunk_loading_turtles_per_team",
+        "pregeneration_radius"]),
+    ("teams", "Teams", [
+        "max_players_per_team", "new_players", "team_switching", "alliances", "friendly_fire", "whitelist", "whitelisted",
+        "defeated_players", "defeated_players_join", "name", "players", "claimed_chunks_per_team"]),
+    ("world", "World", [
+        "world_name", "seed", "difficulty", "player_start_type", "spawning", "team_spawn_distance", "player_starting_resources",
+        "commands", "command_vote_percent", "starving_to_death", "insomnia_days", "sleeping_percentage", "player_lives",
+        "team_lives", "lives_drain", "buying_lives", "forfeit_days"]),
+    ("rules", "Win and HiveCraft", [
+        "conditions", "length_days", "tiebreak", "stalemate", "allied_victory", "joint_winners", "sudden_death_grace_minutes", "after_win",
+        "turtle_fuel_limit", "advanced_turtle_fuel_limit", "computer_disk_kb", "advanced_computer_disk_kb", "capturable_turtles",
+        "colonies_for_difficulty", "mob_difficulty_cap", "difficulty_per_day", "raid_difficulty"]),
+    ("network", "Network and upkeep", [
+        "port", "api_requests_per_minute_per_team", "api_requests_per_minute_per_computer", "api_storage_mb_per_team",
+        "websocket_connections_per_team", "websockets_per_computer", "websocket_messages_per_second", "websocket_message_kb",
+        "backups", "backup_hours", "backups_per_day", "backup_at", "map_pull", "map_pull_hours",
+        "scheduled_downtime", "downtime_at", "downtime_hours"]),
+]
+SECTIONS: list[tuple[str, str, list[Field]]] = [(section, label, [FIELDS[name] for name in names]) for section, label, names in LAYOUT]
+SECTION_IDS = [section for section, _, _ in LAYOUT]
+assert sorted(name for _, _, names in LAYOUT for name in names) == sorted(FIELDS), "every setting is on one page, once"
+
+# What each setting is, in a line: the Description column of the Set up game page. A Field's own `help`
+# is added after it.
+DESCRIPTIONS: dict[str, str] = {
+    "max_players": "How many players the game has room for, across all teams.",
+    "spectators": "Whether people may join only to watch. They take no part in the game.",
+    "max_starting_spectators": "How many spectators the game has room for, on top of its players.",
+    "view_distance": "How far each player is sent the world, in chunks. Costs memory for every player online.",
+    "simulation_distance": "How far around each player the world keeps running: crops, mobs, machines. Costs tick time for every player online.",
+    "max_hives": "How many hives the game may have at once.",
+    "active_chunks_per_team": "Claimed chunks a team may keep running while none of its players is near.",
+    "max_active_citizens": "How many of a colony's citizens work at once; the rest wait their turn.",
+    "computer_ms_per_tick": "The share of each 50 ms tick that all computers and turtles together may use.",
+    "block_scan_cooldown": "How long a geo scanner waits between scans.",
+    "entity_scan_cooldown": "How long an environment detector waits between scans.",
+    "scan_free_radius": "How far a scanner reaches at no cost in fuel.",
+    "scan_max_radius": "The farthest a scanner can reach at all.",
+    "computers_per_team": "How many computers one team may have placed.",
+    "turtles_per_team": "How many turtles one team may have.",
+    "geo_scanners_per_team": "How many geo scanners (they scan for blocks) one team may have.",
+    "environment_detectors_per_team": "How many environment detectors (they scan for entities) one team may have.",
+    "geo_scans_per_minute_per_team": "How many block scans a team's geo scanners may make a minute, all together.",
+    "environment_scans_per_minute_per_team": "How many entity scans a team's environment detectors may make a minute, all together.",
+    "chunk_loading_turtles": "Whether turtles may keep the chunk they are in running. Counted on top of a team's active chunks.",
+    "chunk_loading_turtles_per_team": "How many of a team's turtles may load chunks at once.",
+    "pregeneration_radius": "How much of the world is made around spawn before play starts, so exploring does not slow the game.",
+    "max_players_per_team": "The most players one team may have.",
+    "new_players": "Which team someone joining for the first time is put in, unless a place is kept for them.",
+    "team_switching": "Whether players may move to another team during the game.",
+    "alliances": "Whether teams may be allied. Allied teams are named and chosen in the list above.",
+    "friendly_fire": "Whether players can hurt others of their own team.",
+    "whitelist": "Whether only named players may join the game.",
+    "whitelisted": "The Minecraft names of the players who may join.",
+    "defeated_players": "What becomes of a team's players once the team is out of the game.",
+    "defeated_players_join": "Which team a defeated player is moved to.",
+    "name": "What the team of defeated players is called.",
+    "players": "Whether defeated players only watch, or go on playing with nothing to win.",
+    "claimed_chunks_per_team": "How many chunks one team may claim as its own. Claiming costs the server nothing.",
+    "world_name": "The world's name, as the game and this app show it.",
+    "seed": "The seed the world is made from.",
+    "difficulty": "Minecraft's own difficulty.",
+    "player_start_type": "When players are let go at the start of the game.",
+    "spawning": "Where players first appear.",
+    "team_spawn_distance": "How far apart the teams' own zones are.",
+    "player_starting_resources": "What each player starts the game holding.",
+    "commands": "Whether commands may be run in the game, and who must agree to one.",
+    "command_vote_percent": "The share of votes a command needs to be run.",
+    "starving_to_death": "Whether hunger can take a player's last health.",
+    "insomnia_days": "How long a player can go without sleeping before phantoms come for them.",
+    "sleeping_percentage": "The share of players who must be in bed for the night to pass.",
+    "player_lives": "How many times each player may die before they are out.",
+    "team_lives": "Lives a team shares among its players.",
+    "lives_drain": "Whether a death takes one of the team's lives or one of the player's own first.",
+    "buying_lives": "Whether more lives can be bought during the game.",
+    "forfeit_days": "How long a team has to found its hive.",
+    "conditions": "What wins the game.",
+    "length_days": "How many days the game lasts under a time limit.",
+    "tiebreak": "What decides between teams level when time runs out.",
+    "stalemate": "What happens when the tiebreakers leave teams level too.",
+    "allied_victory": "Whether allied teams win together.",
+    "joint_winners": "How one winner is found among allied teams that would win together.",
+    "sudden_death_grace_minutes": "How long teams have to get ready before sudden death begins.",
+    "after_win": "Whether the world stays open to play once the game is won.",
+    "turtle_fuel_limit": "The most fuel a turtle can hold.",
+    "advanced_turtle_fuel_limit": "The most fuel an advanced turtle can hold.",
+    "computer_disk_kb": "How much a computer can store.",
+    "advanced_computer_disk_kb": "How much an advanced computer can store.",
+    "capturable_turtles": "Whether a team can take another team's turtles for its own.",
+    "colonies_for_difficulty": "Mob difficulty starts to rise once this many teams have founded a colony.",
+    "mob_difficulty_cap": "The highest mob difficulty can rise to.",
+    "difficulty_per_day": "How much mob difficulty rises each day.",
+    "raid_difficulty": "How hard raids on colonies are, as a multiple of the usual.",
+    "port": "The port the game listens on.",
+    "api_requests_per_minute_per_team": "How many requests a minute all of a team's computers together may make to this app.",
+    "api_requests_per_minute_per_computer": "How many requests a minute one computer may make to this app.",
+    "api_storage_mb_per_team": "How much a team may store in this app.",
+    "websocket_connections_per_team": "How many live connections to this app a team may hold open at once.",
+    "websockets_per_computer": "How many live connections one computer may hold open at once.",
+    "websocket_messages_per_second": "How many messages a second a live connection may carry.",
+    "websocket_message_kb": "The largest single message a live connection may carry.",
+    "backups": "Whether the world is backed up by itself, and when.",
+    "backup_hours": "How many hours of play pass between backups.",
+    "backups_per_day": "How many backups are taken each day, evenly apart.",
+    "backup_at": "The time of the day's first backup.",
+    "map_pull": "Whether this app fetches the game's map, and when.",
+    "map_pull_hours": "How many hours pass between fetches of the map.",
+    "scheduled_downtime": "Whether the game stops at a set time every day.",
+    "downtime_at": "When the daily downtime begins.",
+    "downtime_hours": "How long the daily downtime lasts.",
+}
+assert set(DESCRIPTIONS) == set(FIELDS), "every setting has a description"
+
+
+def described(f: Field) -> str:
+    return f"{DESCRIPTIONS[f.id]} {f.help}".strip()
+# The settings a host can still change while the world runs, from HiveCraft Settings in the game or the
+# console: the mod's numbers (world/SystemSettings.java) less the ones it locks once the game has started.
+# Every other setting is fixed once the world is created: nothing changes a game under way from the app.
+# tests/test_setup.py reads the mod's source and fails when this disagrees with it.
+LIVE = {"view_distance", "simulation_distance", "active_chunks_per_team", "max_active_citizens", "computer_ms_per_tick",
+        "computers_per_team", "turtles_per_team", "geo_scanners_per_team", "environment_detectors_per_team",
+        "geo_scans_per_minute_per_team", "environment_scans_per_minute_per_team"}
+assert LIVE <= set(FIELDS)
+# The settings a host can still change while the world runs, from HiveCraft Settings in the game or the
+# console: the mod's numbers (world/SystemSettings.java) less the ones it locks once the game has started.
+# Every other setting is fixed once the world is created: nothing changes a game under way from the app.
+# tests/test_setup.py reads the mod's source and fails when this disagrees with it.
+LIVE = {"view_distance", "simulation_distance", "active_chunks_per_team", "max_active_citizens", "computer_ms_per_tick",
+        "computers_per_team", "turtles_per_team", "geo_scanners_per_team", "environment_detectors_per_team",
+        "geo_scans_per_minute_per_team", "environment_scans_per_minute_per_team"}
+assert LIVE <= set(FIELDS)
 # written by game_json itself, from other fields, and not straight from their own value
 DERIVED = {"tiebreak", "backup_at", "backups_per_day"}
 
@@ -389,7 +541,7 @@ class FormField(BaseModel):
     id: str = Described(description="The setting's name, as it is sent and saved.")
     kind: str = Described(description='"number", "choice" (one of options), "many" (a list from options), "flag" (true or false), "text" or "names" (a list of player names).')
     label: str
-    help: str = Described(description="A line more about it, or empty.")
+    help: str = Described(description="What the setting is, in a line or two: the page's Description column.")
     start: Any = Described(description="Its value until the host changes it.")
     low: float | None = Described(description="For a number: the least it can be.")
     high: float | None = Described(description="For a number: the most it can be.")
@@ -397,6 +549,8 @@ class FormField(BaseModel):
     options: dict[str, str] = Described(description="For a choice or many: each value, and its words.")
     when: dict[str, list] | None = Described(description="The setting applies only while this other setting has one of these values; null = always.")
     before_world: bool = Described(description="Whether it only has an effect before the world is made.")
+    fixed: bool = Described(description="Whether it cannot be changed once the world is created. False = the host can still change it while the world runs, from the game.")
+    fixed: bool = Described(description="Whether it cannot be changed once the world is created. False = the host can still change it while the world runs, from the game.")
 
 
 class FormSection(BaseModel):
@@ -406,7 +560,7 @@ class FormSection(BaseModel):
 
 
 class Form(BaseModel):
-    sections: list[FormSection] = Described(description="The pages of settings, in order.")
+    sections: list[FormSection] = Described(description="The pages of settings, in the order they are filled in: each opens once the one before it is approved.")
     colours: list[str] = Described(description="The colours a team can have.")
     max_teams: int
     max_alliances: int
@@ -414,9 +568,13 @@ class Form(BaseModel):
 
 
 class Saved(BaseModel):
-    saved: bool = Described(description="Whether the host has saved a setup. False = these are the defaults.")
-    saved_at: datetime | None = Described(description="When it was last saved, or null.")
-    choices: dict = Described(description='Every setting by its id, with "teams" (a list of name, colour, leader, reserved_for, hive, alliance) and "alliance_names".')
+    saved: bool = Described(description="Whether the host has saved a draft. False = these are the defaults.")
+    saved_at: datetime | None = Described(description="When the draft was last saved, or null.")
+    choices: dict = Described(description='The draft: every setting by its id, with "teams" (a list of name, colour, leader, reserved_for, hive, alliance) and "alliance_names".')
+    approved: list[str] = Described(description="The ids of the pages the host has approved, in the pages' order.")
+    submitted_at: datetime | None = Described(description="When a setup was last submitted, or null: none has been, and a game is given none.")
+    submitted_world_name: str | None = Described(description="The world name in the submitted setup, or null.")
+    submitted_is_draft: bool = Described(description="Whether the submitted setup is the draft as it stands. False = the draft was changed since, or nothing is submitted.")
 
 
 def row_of(db: Session) -> GameSetup | None:
@@ -428,8 +586,13 @@ def row_of(db: Session) -> GameSetup | None:
 
 def saved_of(row: GameSetup | None) -> Saved:
     if row is None:
-        return Saved(saved=False, saved_at=None, choices=defaults())
-    return Saved(saved=True, saved_at=aware(row.saved_at), choices=defaults() | json.loads(row.choices))
+        return Saved(saved=False, saved_at=None, choices=defaults(), approved=[], submitted_at=None,
+                     submitted_world_name=None, submitted_is_draft=False)
+    approved = json.loads(row.approved or "[]")
+    submitted = json.loads(row.submitted) if row.submitted else None
+    return Saved(saved=True, saved_at=aware(row.saved_at), choices=defaults() | json.loads(row.choices),
+                 approved=[section for section in SECTION_IDS if section in approved], submitted_at=aware(row.submitted_at),
+                 submitted_world_name=submitted and submitted.get("world_name"), submitted_is_draft=row.submitted == row.choices)
 
 
 @router.get("/setup/form", response_model=Form, summary="The settings a game's setup is made of")
@@ -438,33 +601,37 @@ def form() -> Form:
     words and starting value, and when it applies. The page is built from this; nothing is read or changed."""
     sections = [
         FormSection(id=section, label=label, fields=[
-            FormField(id=f.id, kind=f.kind, label=f.label, help=f.help, start=f.start,
+            FormField(id=f.id, kind=f.kind, label=f.label, help=described(f), start=f.start,
                       low=f.low if f.kind == "number" else None, high=f.high if f.kind == "number" else None,
                       step=f.step if f.kind == "number" else None, options=f.options,
-                      when={f.when[0]: list(f.when[1])} if f.when else None, before_world=f.before_world)
+                      when={f.when[0]: list(f.when[1])} if f.when else None, before_world=f.before_world, fixed=f.id not in LIVE)
             for f in fields])
         for section, label, fields in SECTIONS
     ]
     return Form(sections=sections, colours=COLOURS, max_teams=MAX_TEAMS, max_alliances=MAX_ALLIANCES, defaults=defaults())
 
 
-@router.get("/setup", response_model=Saved, summary="The game setup the host has saved",
+@router.get("/setup", response_model=Saved, summary="The draft of the game's setup, and whether one is submitted",
             responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 503: {"description": "The database is not answering."}})
 def read_setup(db: Session = Depends(session), who: Login = Depends(host)) -> Saved:
-    """For the host: the setup as the form's values, or the defaults while none has been saved. Needs the
+    """For the host: the draft as the form's values, or the defaults while none has been saved, with the
+    pages approved so far and when a setup was last submitted (POST /api/game/setup/submit). Needs the
     host's login."""
     return saved_of(row_of(db))
 
 
-@router.put("/setup", response_model=Saved, summary="Save the game setup",
+@router.put("/setup", response_model=Saved, summary="Save the draft of the game's setup",
             responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 422: {"description": "Something sent is not a setting, or not a value it can have; detail lists each."},
                        503: {"description": "The database is not answering."}})
 def save_setup(choices: dict, db: Session = Depends(session), who: Login = Depends(host)) -> Saved:
-    """For the host: saves the setup, replacing the one before. Send the form's values by id; any left out
-    take their starting value. This is the only way a game is set up. Nothing reaches a game from here:
-    the game asks for the setup when a world is created (GET /api/game/pairing/setup), and a world that
-    already exists keeps the setup it has.
+    """For the host: saves the draft, replacing the one before. Send the form's values by id; any left out
+    take their starting value. "approved" may be sent beside them: the ids of the pages the host has
+    approved (left out, the approvals stay as they were). A draft reaches no game: POST
+    /api/game/setup/submit makes it the setup a game is given.
     Needs the host's login."""
+    approved = choices.pop("approved", None)
+    if approved is not None and (not isinstance(approved, list) or any(section not in SECTION_IDS for section in approved)):
+        raise HTTPException(status_code=422, detail=[f"approved: a list from {', '.join(SECTION_IDS)} is needed."])
     values = checked(choices)
     row = row_of(db)
     if row is None:
@@ -472,6 +639,33 @@ def save_setup(choices: dict, db: Session = Depends(session), who: Login = Depen
         db.add(row)
     row.choices = json.dumps(values)
     row.saved_at = now()
+    if approved is not None:
+        row.approved = json.dumps(approved)
+    try:
+        db.commit()
+    except SQLAlchemyError as problem:
+        raise HTTPException(status_code=503, detail="The database is not answering.") from problem
+    return saved_of(row)
+
+
+@router.post("/setup/submit", response_model=Saved, summary="Submit the draft: it becomes the setup a game is given",
+             responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."},
+                        409: {"description": "No draft has been saved, or a page of it has not been approved."},
+                        503: {"description": "The database is not answering."}})
+def submit_setup(db: Session = Depends(session), who: Login = Depends(host)) -> Saved:
+    """For the host: makes the saved draft the setup a game is given, replacing the one submitted before.
+    This is the only way a game is set up. Every page has to be approved first (PUT /api/game/setup). Nothing
+    is sent to a game: the game asks for the submitted setup when a world is created (GET
+    /api/game/pairing/setup), and a world that already exists keeps the setup it has.
+    Needs the host's login."""
+    row = row_of(db)
+    if row is None:
+        raise HTTPException(status_code=409, detail="Save the setup first: there is no draft to submit.")
+    waiting = [label for section, label, _ in LAYOUT if section not in json.loads(row.approved or "[]")]
+    if waiting:
+        raise HTTPException(status_code=409, detail=f"Not approved yet: {', '.join(waiting)}.")
+    row.submitted = row.choices
+    row.submitted_at = now()
     try:
         db.commit()
     except SQLAlchemyError as problem:
@@ -480,7 +674,7 @@ def save_setup(choices: dict, db: Session = Depends(session), who: Login = Depen
 
 
 class ForGame(BaseModel):
-    saved: bool = Described(description="Whether the host has saved a setup in the app. False = setup is null.")
+    saved: bool = Described(description="Whether the host has submitted a setup in the app. False = setup is null.")
     setup: dict | None = Described(description="The setup as the game keeps it in a world: system, teams, network, world, win_conditions, hivecraft.")
 
 
@@ -488,11 +682,11 @@ class ForGame(BaseModel):
             responses={401: {"description": "The key sent is not this app's pairing key."},
                        503: {"description": "The database is not answering."}})
 def setup_for_game(link: GameLink = Depends(keyed), db: Session = Depends(session)) -> ForGame:
-    """For whoever holds the pairing key ("Authorization: Bearer <key>"): the setup the host saved in the
-    app, in the JSON the game keeps in a world. A world is created from it and from nothing else: cli.py
+    """For whoever holds the pairing key ("Authorization: Bearer <key>"): the setup the host submitted in the
+    app (never the draft), in the JSON the game keeps in a world. A world is created from it and from nothing else: cli.py
     server-setup asks for it to set a dedicated server up, and the game's Host Game screen to create a
     world on the host's own PC. Nothing is changed by asking."""
     row = row_of(db)
-    if row is None:
+    if row is None or not row.submitted:
         return ForGame(saved=False, setup=None)
-    return ForGame(saved=True, setup=game_json(defaults() | json.loads(row.choices)))
+    return ForGame(saved=True, setup=game_json(defaults() | json.loads(row.submitted)))
