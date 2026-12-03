@@ -23,7 +23,7 @@ def test_the_form_names_every_setting_once(client):
     ids = [f["id"] for section in form["sections"] for f in section["fields"]]
     ids += [f["id"] for f in form["size"]]
     assert len(ids) == len(set(ids)) == len(setup.FIELDS)
-    assert set(form["defaults"]) == set(ids) | {"teams", "alliance_names"}
+    assert set(form["defaults"]) == set(ids) | {"teams", "alliance_names", "defeated_team", "starting_players"}
 
 
 def test_a_saved_setup_comes_back_and_reaches_the_game(client):
@@ -60,7 +60,7 @@ def test_a_saved_setup_comes_back_and_reaches_the_game(client):
     assert game["teams"]["teams"][1]["leader"] == "random" and game["teams"]["teams"][1]["hive"] is False
     assert game["teams"]["starting_alliances"] == [{"name": "Alpha", "teams": [1]}, {"name": "Bravo", "teams": []}]
     assert game["teams"]["server_slots"] == 11 and "whitelist" not in game["teams"]
-    assert game["teams"]["defeated_team"] == {"name": "Defeated", "players": "spectate", "hive": False}
+    assert game["teams"]["defeated_team"] == {"name": "Defeated", "players": "spectate", "hive": False, "colour": "black", "leader": "first_to_join"}
     assert game["win_conditions"]["conditions"] == ["time_limit", "regicide"] and game["win_conditions"]["after_win"] == "continue"
     assert game["win_conditions"]["tiebreakers"] == ["score", "population"] and "joint_winners" not in game["win_conditions"]
     assert game["hivecraft"]["raid_difficulty"] == 2.5 and game["hivecraft"]["rare_drop_percent"] == 5
@@ -149,7 +149,77 @@ def test_a_setup_saved_before_the_settings_changed_still_opens():
 def test_alliances_are_the_ones_named_and_a_team_can_only_join_one_there_is(client):
     teams = [{"name": "Reds", "colour": "red", "alliance": 2}]
     assert client.put("/api/game/setup", json={"alliances": True, "alliance_names": ["North"], "teams": teams}).status_code == 422
-    assert client.put("/api/game/setup", json={"alliance_names": ["a", "b", "c", "d"]}).status_code == 422
+    assert client.put("/api/game/setup", json={"alliance_names": ["a", "b", "c", "d", "e", "f"]}).status_code == 422
     assert client.put("/api/game/setup", json={"alliance_names": ["North", "north"]}).status_code == 422
     saved = client.put("/api/game/setup", json={"alliances": True, "alliance_names": ["North", "South"], "teams": teams})
     assert saved.status_code == 200 and saved.json()["choices"]["alliance_names"] == ["North", "South"]
+
+
+def test_a_way_to_win_brings_its_own_settings_and_no_others(client):
+    headers = key(client)
+    sent = {"conditions": ["regicide", "capture_the_flag"], "regicide_rule": "headcount", "regent_headcount": 2,
+            "flags_for_victory": 5, "players_carry_flags": False, "mob_difficulty_cap": 0, "approved": setup.SECTION_IDS}
+    assert client.put("/api/game/setup", json=sent).status_code == 200
+    client.post("/api/game/setup/submit")
+    game = client.get("/api/game/pairing/setup", headers=headers).json()["setup"]
+    win = game["win_conditions"]
+    assert win["conditions"] == ["capture_the_flag", "regicide"]  # in the page's order
+    assert (win["regicide_rule"], win["regent_headcount"], win["flags_for_victory"], win["players_carry_flags"]) == ("headcount", 2, 5, False)
+    assert not {"score_goal", "complete_kill", "length_days", "wonder_random_build", "stalemate"} & set(win)
+    assert game["hivecraft"]["mob_difficulty_cap"] == "unlimited"
+    assert client.put("/api/game/setup", json={"conditions": ["exodus"]}).status_code == 422
+    assert client.put("/api/game/setup", json={"raid_nights_minimum": 20, "raid_nights_average": 14}).status_code == 422
+    # raids off: none of their settings reach the game; alliances off: nor whether they can change
+    off = setup.game_json(setup.defaults() | {"raids": False, "conditions": ["technology"]})
+    assert off["hivecraft"]["raids"] == {"raids": False} and "raid_difficulty" not in off["hivecraft"] and "alliance_changing" not in off["teams"]
+    assert off["win_conditions"]["complete_tech_tree"] is True and off["win_conditions"]["tradeable_technologies"] is False
+    on = setup.game_json(setup.defaults() | {"alliances": True, "alliance_changing": False})
+    assert on["teams"]["alliance_changing"] is False and on["hivecraft"]["raids"]["max_raiders"] == 80
+    # a setup from before: ways to win that are gone are dropped, a number out of its new range starts again
+    old = setup.known(setup.defaults() | {"conditions": ["exodus", "score"], "mob_difficulty_cap": 250, "stalemate": "draw"})
+    assert old["conditions"] == ["score"] and old["mob_difficulty_cap"] == 0 and "stalemate" not in old
+
+
+def test_a_draft_and_a_submitted_setup_can_be_deleted(client):
+    headers = key(client)
+    assert client.delete("/api/game/setup/draft").json()["saved"] is False  # nothing to delete is not an error
+    client.put("/api/game/setup", json={"world_name": "First", "approved": setup.SECTION_IDS})
+    client.post("/api/game/setup/submit")
+    client.put("/api/game/setup", json={"world_name": "Second", "approved": []})
+    # the draft goes back to what was submitted
+    back = client.delete("/api/game/setup/draft").json()
+    assert back["choices"]["world_name"] == "First" and back["submitted_is_draft"] is True and back["approved"] == setup.SECTION_IDS
+    # the submitted setup goes, and a draft that differs stays
+    client.put("/api/game/setup", json={"world_name": "Second"})
+    left = client.delete("/api/game/setup/submitted").json()
+    assert left["submitted_at"] is None and left["saved"] is True and left["choices"]["world_name"] == "Second"
+    assert client.get("/api/game/pairing/setup", headers=headers).json() == {"saved": False, "setup": None}
+    # a draft that is the submitted setup goes with it
+    client.put("/api/game/setup", json={"world_name": "Third", "approved": setup.SECTION_IDS})
+    client.post("/api/game/setup/submit")
+    assert client.delete("/api/game/setup/submitted").json()["saved"] is False
+
+
+def test_raid_lists_and_colony_protection_reach_the_game(client):
+    pack = Path(__file__).resolve().parents[2] / "pack" / "config" / "mccustomraids-raids.json"
+    if pack.is_file():  # the raid types offered are the pack's
+        import json
+        assert {raid["id"]: raid["displayName"] for raid in json.loads(pack.read_text(encoding="utf-8"))["raidTypes"]} == setup.RAID_TYPES
+    sent = {"raid_protected_mods": "Mekanism, computercraft,mekanism", "raid_protected_blocks": ["minecraft:iron_door"], "raid_types": ["horde", "shamble"],
+            "no_colony_explosions": False, "mob_explosions": False, "enemy_colony_entry": "off", "potion_of_trespass": True,
+            "defeated_team": {"flag": {"id": 3, "name": "skull.png"}, "war_cry": None}}
+    saved = client.put("/api/game/setup", json=sent)
+    assert saved.status_code == 200 and saved.json()["choices"]["raid_protected_mods"] == ["mekanism", "computercraft"]
+    game = setup.game_json(saved.json()["choices"])
+    assert game["hivecraft"]["raids"]["raid_types"] == ["shamble", "horde"] and game["hivecraft"]["raids"]["raid_protected_blocks"] == ["minecraft:iron_door"]
+    colony = game["hivecraft"]["colony"]
+    assert colony == {"no_colony_explosions": False, "mob_explosions": False, "players_harm_colonists": True, "enemy_colony_entry": "off",
+                      "potion_of_trespass": True, "trespass_potions_per_team": 4}
+    assert game["teams"]["defeated_team"]["flag"] == {"id": 3, "name": "skull.png"} and "war_cry" not in game["teams"]["defeated_team"]
+    assert "mob_explosions" not in setup.game_json(setup.defaults())["hivecraft"]["colony"]
+    started = client.put("/api/game/setup", json={"starting_players": ["Alice", "bob", "ALICE"]}).json()["choices"]
+    assert started["starting_players"] == ["ALICE", "bob"] and setup.game_json(started)["teams"]["starting_players"] == ["ALICE", "bob"]
+    assert client.put("/api/game/setup", json={"starting_players": ["not a name"]}).status_code == 422
+    for wrong in ({"raid_protected_mods": "not a mod!"}, {"raid_protected_blocks": "iron_door"}, {"raid_types": ["pirates"]}, {"defeated_team": {"flag": "x"}}):
+        assert client.put("/api/game/setup", json=wrong).status_code == 422, wrong
+    assert "hivecraft" in setup.defaults()["raid_protected_mods"]

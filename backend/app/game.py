@@ -150,6 +150,19 @@ def make_key(db: Session = Depends(session), who: Login = Depends(host)) -> NewK
     return NewKey(pairing_key=key)
 
 
+@router.delete("/world", response_model=Game, summary="Delete the paired world from the app, with its key",
+               responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 503: {"description": "The database is not answering."}})
+def delete_world(db: Session = Depends(session), who: Login = Depends(host)) -> Game:
+    """For the host: the app forgets the world it is paired with, and the pairing key with it, so the world
+    cannot pair itself again: its game freezes from its next heartbeat. The world's own files, on the
+    machine it is played on, are not touched: the app cannot reach them. A new key (POST /api/game/key)
+    typed into that world pairs it again. Needs the host's login."""
+    link = link_of(db)
+    link.key_hash = link.world_id = link.world_name = link.paired_at = link.last_heard_at = None
+    db.commit()
+    return game_of(link)
+
+
 @router.get("/pairing", response_model=Pairing, summary="Check a pairing key without pairing",
             responses={401: {"description": "The key sent is not this app's pairing key."},
                        503: {"description": "The database is not answering."}})

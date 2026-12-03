@@ -200,6 +200,12 @@ description says what the setting's present value means, and changes as the valu
   **Alliances Enabled** turns alliances on; the starting alliances are added and removed there.
 - **Set up new** on the home page starts from the starting values with nothing approved. A draft or a
   submitted setup that has no world yet is opened from its row under Worlds.
+- **Delete** on a row under Worlds throws away a draft, takes back a submitted setup, or has the app forget
+  a paired world and its key. The world's own files are never touched: the app cannot reach them.
+- **Victory** has each way to win in a row with its own settings beside it. Every page's settings are in
+  named boxes. **Mod** holds colony protection (explosions, harming colonists, entering an enemy colony) and
+  raids (which types come, and the mods and blocks raiders never break). Where defeated players go to a team
+  of their own, **Teams** shows that team: always black, with a flag and a war cry and nothing else to set. A greyed cross under Changeable marks a setting that is fixed.
 - **Performance comes first.** `run_cli start` reads this machine (processor threads, memory, and the memory
   the game is given: `SERVER_MEMORY`, or the Prism instance's) and hands it to the app. The page shows the
   predicted load of the settings, and **Determine recommended settings** proposes values for a server load

@@ -4,14 +4,24 @@
 // themselves: name, colour, leader, the players a place is kept for, alliance, flag, anthem and war cry.
 // It changes the page's own draft in place and says so ("touched"); how many teams there are is the
 // page's, above its pages.
-import { computed, onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import NameInput from "./NameInput.vue";
 
 type TeamFile = { id: number; name: string } | null;
 type Team = { name: string; colour: string; leader: string; reserved_for: string; hive: boolean; alliance: number; flag: TeamFile; anthem: TeamFile; war_cry: TeamFile };
-type Draft = { teams: Team[]; alliances: boolean; alliance_names: string[]; max_hives: number };
+type Draft = {
+  teams: Team[];
+  alliances: boolean;
+  alliance_changing: boolean;
+  alliance_names: string[];
+  max_hives: number;
+  defeated_players: string; // "defeated_team": the players of a defeated team go to one team of their own
+  name: string; // that team's name
+  defeated_team: { flag: TeamFile; war_cry: TeamFile };
+  starting_players: string[]; // the players the game waits for at its start
+};
 
-const props = defineProps<{ choices: Draft; colours: string[]; maxAlliances: number; allianceNames: string[] }>();
+const props = defineProps<{ choices: Draft; players: string[]; colours: string[]; maxAlliances: number; allianceNames: string[] }>();
 const emit = defineEmits<{ touched: [] }>();
 
 // Minecraft's own team colours, as the game shows them
@@ -22,7 +32,6 @@ const FILES = [
   { kind: "war_cry", label: "War cry", accept: "audio/ogg,.ogg", choose: "Choose OGG…" },
 ] as const;
 
-const players = ref<string[]>([]);
 const problem = ref("");
 const playing = ref<HTMLAudioElement | null>(null);
 
@@ -37,6 +46,16 @@ const placed = computed(() => {
     for (const name of [team.leader, ...team.reserved_for.split(",")]) if (name.trim()) where[name.trim().toLowerCase()] = team;
   return where;
 });
+
+function starting(name: string): boolean {
+  return props.choices.starting_players.some((each) => each.toLowerCase() === name.toLowerCase());
+}
+
+function setStarting(name: string, on: boolean) {
+  const rest = props.choices.starting_players.filter((each) => each.toLowerCase() !== name.toLowerCase());
+  props.choices.starting_players = on ? [...rest, name] : rest;
+  emit("touched");
+}
 
 function addAlliance() {
   const names = props.choices.alliance_names;
@@ -59,7 +78,8 @@ function toggleAlliances() {
   emit("touched");
 }
 
-async function upload(team: Team, kind: "flag" | "anthem" | "war_cry", event: Event) {
+/** Uploads a file and gives it to its owner: a team, or the Defeated team's own two. */
+async function upload(team: { name: string } & Record<string, any>, kind: "flag" | "anthem" | "war_cry", event: Event) {
   problem.value = "";
   const box = event.target as HTMLInputElement;
   const file = box.files?.[0];
@@ -79,20 +99,19 @@ async function upload(team: Team, kind: "flag" | "anthem" | "war_cry", event: Ev
   }
 }
 
+function uploadDefeated(kind: "flag" | "anthem" | "war_cry", event: Event) {
+  // the Defeated team's files are kept beside its name, not in a team of the list
+  const owner = { name: props.choices.name, ...props.choices.defeated_team } as { name: string } & Record<string, any>;
+  return upload(owner, kind, event).then(() => {
+    if (owner[kind]) props.choices.defeated_team[kind as "flag" | "war_cry"] = owner[kind];
+  });
+}
+
 function play(file: { id: number }) {
   playing.value?.pause();
   playing.value = new Audio(`/api/game/setup/files/${file.id}`);
   playing.value.play().catch(() => (problem.value = "The sound could not be played here."));
 }
-
-onMounted(async () => {
-  try {
-    const response = await fetch("/api/players");
-    if (response.ok) players.value = (await response.json()).map((player: { username: string }) => player.username);
-  } catch {
-    /* the page works without the list */
-  }
-});
 </script>
 
 <template>
@@ -103,11 +122,15 @@ onMounted(async () => {
         <span class="dot" :style="{ background: placed[name.toLowerCase()] ? HEX[placed[name.toLowerCase()].colour] : 'transparent' }" />
         <span class="player">{{ name }}</span>
         <span class="hint">{{ placed[name.toLowerCase()]?.name ?? "not placed" }}</span>
+        <label class="starting" :title="`${name} is a starting player: an Equal start waits for them`">
+          <input type="checkbox" :checked="starting(name)" @change="setStarting(name, ($event.target as HTMLInputElement).checked)" /> starting
+        </label>
       </li>
     </ul>
     <p v-else class="muted">No players have been added yet.</p>
     <p class="hint">
-      These names are offered as you type a leader or a kept place below. Players are added on the <RouterLink to="/">home page</RouterLink>; any
+      Tick <strong>starting</strong> for the players who begin the game: where Players may move is Equal (World page), nobody moves until every
+      starting player has been online. These names are offered as you type a leader or a kept place below. Players are added on the <RouterLink to="/">home page</RouterLink>; any
       other Minecraft name can still be typed.
     </p>
   </div>
@@ -126,9 +149,21 @@ onMounted(async () => {
       <input v-model="choices.alliance_names[index]" maxlength="40" required :aria-label="`Name of alliance ${index + 1}`" />
       <button type="button" class="secondary small danger" :title="`Remove this alliance: its teams start in none`" @click="removeAlliance(index)">Remove</button>
     </span>
-    <button v-if="choices.alliance_names.length < maxAlliances" type="button" class="secondary small" @click="addAlliance">Add alliance</button>
+    <button
+      type="button"
+      class="secondary small"
+      :disabled="choices.alliance_names.length >= maxAlliances"
+      :title="choices.alliance_names.length >= maxAlliances ? `${maxAlliances} is the most there can be` : undefined"
+      @click="addAlliance"
+    >
+      Add alliance
+    </button>
+    <label class="changing" title="Off: the starting alliances stand all game, and no new ones can be made">
+      <input v-model="choices.alliance_changing" type="checkbox" /> Alliances can change during the game
+    </label>
     <p class="hint">
-      {{ choices.alliance_names.length ? "Put a team in one with its Alliance list below." : "None yet: teams start unallied, and may ally during the game." }}
+      {{ choices.alliance_names.length ? "Put a team in one with its Alliance list below." : "None yet: every team starts unallied." }}
+      {{ choices.alliance_changing ? "Teams can ally, and break alliances, as the game goes." : "These stand all game: no alliance can be made or broken once it starts." }}
     </p>
   </div>
 
@@ -171,6 +206,51 @@ onMounted(async () => {
         </div>
       </div>
     </div>
+    <div v-if="choices.defeated_players === 'defeated_team'" class="panel team defeated">
+      <strong>The Defeated team <span class="hint">where the players of a defeated team go: see Defeated teams, below</span></strong>
+      <label>Name <input v-model="choices.name" maxlength="100" required /></label>
+      <label
+        >Colour
+        <span class="colour">
+          <span class="swatch black" />
+          <select disabled title="Always black: no other team can have it">
+            <option>black</option>
+          </select>
+        </span>
+      </label>
+      <label class="wide">Leader <input disabled value="the first to join it" /></label>
+      <label class="wide places">Places kept for <input disabled value="nobody: its players come from defeated teams" /></label>
+      <label
+        >Alliance
+        <select disabled>
+          <option>no alliance</option>
+        </select>
+      </label>
+      <label class="tick"><input type="checkbox" disabled /> May have a hive</label>
+      <div class="files">
+        <div v-for="file in FILES.filter((each) => each.kind !== 'anthem')" :key="file.kind" class="file">
+          <span class="what">{{ file.label }}</span>
+          <template v-if="choices.defeated_team[file.kind as 'flag' | 'war_cry']">
+            <img v-if="file.kind === 'flag'" :src="`/api/game/setup/files/${choices.defeated_team.flag!.id}`" alt="" />
+            <button v-else type="button" class="secondary small" title="Play it" @click="play(choices.defeated_team.war_cry!)">▶</button>
+            <span class="file-name">{{ choices.defeated_team[file.kind as "flag" | "war_cry"]!.name }}</span>
+            <button
+              type="button"
+              class="secondary small danger"
+              :aria-label="`Remove the ${file.label.toLowerCase()} of the Defeated team`"
+              @click="choices.defeated_team[file.kind as 'flag' | 'war_cry'] = null; emit('touched')"
+            >
+              Remove
+            </button>
+          </template>
+          <label v-else class="secondary small choose">
+            {{ file.choose }}
+            <input type="file" :accept="file.accept" :aria-label="`${file.label} of the Defeated team`" @change="uploadDefeated(file.kind, $event)" />
+          </label>
+        </div>
+        <span class="hint">No anthem: the defeated have none.</span>
+      </div>
+    </div>
   </div>
   <p class="hint">How many teams there are is set above the pages, with the size of the game. A flag is a PNG picture; an anthem and a war cry are OGG sounds.</p>
 </template>
@@ -204,8 +284,8 @@ h3 {
   margin: 0 0 10px;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 4px 20px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 6px 28px;
 }
 .names li {
   display: flex;
@@ -215,6 +295,21 @@ h3 {
 }
 .names .player {
   font-weight: 600;
+}
+.names .hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.starting {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 .dot {
   flex: 0 0 auto;
@@ -266,6 +361,12 @@ h3 {
 .alliances .hint {
   flex: 0 0 100%;
 }
+.changing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
 
 .teams {
   display: grid;
@@ -314,6 +415,19 @@ h3 {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.swatch.black {
+  background: #000;
+}
+.team.defeated {
+  border-left-color: #000;
+}
+.team.defeated strong .hint {
+  margin-left: 8px;
+  font-weight: 400;
+}
+.files > .hint {
+  align-self: center;
 }
 .swatch {
   flex: 0 0 auto;

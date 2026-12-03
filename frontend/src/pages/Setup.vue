@@ -18,7 +18,7 @@ import { look, status } from "../status";
 
 type Field = {
   id: string;
-  kind: "number" | "choice" | "many" | "flag" | "text";
+  kind: "number" | "choice" | "many" | "picks" | "flag" | "text" | "list";
   label: string;
   help: string;
   says: Record<string, string>; // what a value of it means, by the value as text
@@ -31,13 +31,13 @@ type Field = {
   before_world: boolean;
   changeable: boolean; // can still be changed once the world is created
   live: boolean;
-  ruled: boolean; // a faint line is drawn above it
+  heading: string | null; // starts a group of settings: its box's name, or "" for only a line above it
 };
-type Section = { id: string; label: string; fields: Field[] };
+type Section = { id: string; label: string; intro: string; fields: Field[] };
 type Form = { size: Field[]; sections: Section[]; colours: string[]; max_teams: number; max_alliances: number; alliance_names: string[]; defaults: Choices };
 type TeamFile = { id: number; name: string } | null;
 type Team = { name: string; colour: string; leader: string; reserved_for: string[] | string; hive: boolean; alliance: number; flag: TeamFile; anthem: TeamFile; war_cry: TeamFile };
-type Choices = Record<string, any> & { teams: Team[]; alliance_names: string[] };
+type Choices = Record<string, any> & { teams: Team[]; alliance_names: string[]; starting_players: string[]; defeated_team: { flag: TeamFile; war_cry: TeamFile } };
 type Saved = { saved: boolean; saved_at: string | null; choices: Choices; approved: string[]; submitted_at: string | null; submitted_is_draft: boolean };
 type Preset = { id: number; name: string; saved_at: string };
 type Machine = { threads: number; memory_gb: number | null; game_gb: number; game_gb_known: boolean; read_by: string; pregeneration_chunks_per_second: number };
@@ -69,6 +69,7 @@ const keyProblem = ref("");
 const formBox = ref<HTMLFormElement | null>(null);
 const keyBox = ref<HTMLElement | null>(null);
 
+const players = ref<string[]>([]); // the players added to the app: the ones allowed to log in to it
 const presets = ref<Preset[]>([]);
 const presetProblem = ref("");
 const naming = ref(false); // Save As Preset is asking for the name
@@ -104,13 +105,31 @@ function applies(field: Field): boolean {
   });
 }
 
-/** A setting that belongs to one way to win is set beside that way, in its row, and has no row of its own. */
+/** A setting that belongs to one way to win is set beside that way, in its row, and has no row of its own;
+ *  so is a setting that hangs on one of those. */
 function beside(field: Field): boolean {
-  return !!field.when && Object.keys(field.when).some((other) => fields.value[other].kind === "many");
+  return !!field.when && Object.keys(field.when).some((other) => fields.value[other].kind === "many" || beside(fields.value[other]));
+}
+
+/** Whether a setting belongs to this way to win: straight, or through a setting that does. */
+function belongs(field: Field, many: Field, option: string): boolean {
+  if (!field.when) return false;
+  if (field.when[many.id]) return field.when[many.id].includes(option);
+  return Object.keys(field.when).some((other) => belongs(fields.value[other], many, option));
 }
 
 function besideOf(many: Field, option: string): Field[] {
-  return Object.values(fields.value).filter((f) => f.when?.[many.id]?.includes(option));
+  return Object.values(fields.value).filter((f) => belongs(f, many, option) && applies(f));
+}
+
+/** A page's settings in their groups: a setting with a heading starts one. A named group is drawn as a box. */
+function groups(section: Section): { heading: string | null; fields: Field[] }[] {
+  const found: { heading: string | null; fields: Field[] }[] = [];
+  for (const field of section.fields) {
+    if (field.heading !== null || !found.length) found.push({ heading: field.heading, fields: [] });
+    found[found.length - 1].fields.push(field);
+  }
+  return found;
 }
 
 function count(n: number, one: string, many = one + "s") {
@@ -196,6 +215,7 @@ function forForm(from: Choices): Choices {
   // a team's kept places are edited as text, separated by commas; the app takes either
   const copy: Choices = JSON.parse(JSON.stringify(from));
   for (const team of copy.teams) team.reserved_for = (team.reserved_for as string[]).join(", ");
+  for (const field of Object.values(fields.value)) if (field.kind === "list") copy[field.id] = copy[field.id].join(", ");
   return copy;
 }
 
@@ -259,6 +279,11 @@ async function loadPage() {
     page.value = form.value!.sections[0].id; // always the first page: the review is where the pages lead, not where they start
     weigh();
     loadPresets();
+    fetch("/api/players")
+      .then(async (response) => {
+        if (response.ok) players.value = (await response.json()).map((player: { username: string }) => player.username);
+      })
+      .catch(() => null); // the page works without the list
   } catch {
     failed.value = "The app is not answering.";
   }
@@ -515,7 +540,7 @@ function shown(field: Field): string {
   const value = choices.value![field.id];
   if (field.kind === "flag") return value ? "Yes" : "No";
   if (field.kind === "choice") return field.options[value] ?? String(value);
-  if (field.kind === "many") return value.length ? value.map((v: string) => field.options[v]).join(", ") : "None";
+  if (field.kind === "many" || field.kind === "picks") return value.length ? value.map((v: string) => field.options[v]).join(", ") : "None";
   if (field.id === "seed") return value || "Random";
   return value === "" ? "None" : String(value);
 }
@@ -564,8 +589,8 @@ onMounted(() => {
       <p v-else-if="form && choices">
         Set the size of the game, then fill the pages in order: <strong>Continue</strong> approves a page and opens the next.
         <strong>Save</strong> keeps your work as a draft; <strong>Submit</strong> makes it the setup the game is created from, once every page
-        is approved. A <span class="tick">✓</span> under Changeable marks a setting that can still be changed once the world is created; the rest
-        are fixed from then on.
+        is approved. Under Changeable, a <span class="tick">✓</span> marks a setting that can still be changed once the world is created and a
+        <span class="cross">✕</span> one that is fixed from then on.
       </p>
       <p v-else>Loading…</p>
     </header>
@@ -717,10 +742,11 @@ onMounted(() => {
             </template>
 
             <template v-if="section.id === 'teams'">
-              <TeamsEditor :choices="(choices as any)" :colours="form.colours" :max-alliances="form.max_alliances" :alliance-names="form.alliance_names" @touched="touched()" />
+              <TeamsEditor :choices="(choices as any)" :players="players" :colours="form.colours" :max-alliances="form.max_alliances" :alliance-names="form.alliance_names" @touched="touched()" />
               <h3>Rules for teams</h3>
             </template>
 
+            <p v-if="section.intro" class="intro">{{ section.intro }}</p>
             <div class="table" :class="{ weighed: section.id === 'performance', roomy: section.id === 'victory' }" role="table">
               <div class="row head" role="row">
                 <span role="columnheader">Config</span>
@@ -729,13 +755,18 @@ onMounted(() => {
                 <span role="columnheader">Description</span>
                 <span class="changeable" role="columnheader" title="Whether the setting can still be changed once the world is created">Changeable</span>
               </div>
-              <template v-for="field in section.fields" :key="field.id">
+              <div v-for="group in groups(section)" :key="group.fields[0].id" class="group" :class="{ boxed: group.heading, ruled: group.heading === '' }">
+              <h4 v-if="group.heading">{{ group.heading }}</h4>
+              <template v-for="field in group.fields" :key="field.id">
                 <template v-if="field.kind === 'many'">
-                  <div class="row" :class="{ ruled: field.ruled }" role="row">
+                  <div class="row" role="row">
                     <span class="config" role="cell">{{ field.label }}</span>
                     <div class="value muted" role="cell">{{ choices[field.id].length ? choices[field.id].length + " chosen" : "None chosen" }}</div>
                     <p class="description" role="cell">{{ field.help }}</p>
-                    <span class="changeable" role="cell"><span v-if="field.changeable" class="tick" title="Can still be changed once the world is created">✓</span></span>
+                    <span class="changeable" role="cell">
+                      <span v-if="field.changeable" class="tick" role="img" aria-label="Changeable" title="Can still be changed once the world is created">✓</span>
+                      <span v-else class="cross" role="img" aria-label="Fixed" title="Fixed once the world is created">✕</span>
+                    </span>
                   </div>
                   <div v-for="(words, option) in field.options" :key="option" class="row under" role="row">
                     <label class="config option" role="cell"><input v-model="choices[field.id]" type="checkbox" :value="option" /> {{ words }}</label>
@@ -751,7 +782,7 @@ onMounted(() => {
                     <span class="changeable" role="cell"></span>
                   </div>
                 </template>
-                <div v-else-if="field.id !== 'alliances' && applies(field) && !beside(field)" class="row" :class="{ under: field.when, ruled: field.ruled }" role="row">
+                <div v-else-if="!['alliances', 'alliance_changing', 'name'].includes(field.id) && applies(field) && !beside(field)" class="row" :class="{ under: field.when }" role="row">
                   <label class="config" :for="'f-' + field.id" role="cell">{{ field.label }}</label>
                   <div class="value" role="cell">
                     <FieldInput v-model="choices[field.id]" :field="field" />
@@ -770,9 +801,13 @@ onMounted(() => {
                   <p class="description" role="cell">
                     {{ field.help }} <span v-if="says(field)" class="says">{{ says(field) }}</span>
                   </p>
-                  <span class="changeable" role="cell"><span v-if="field.changeable" class="tick" role="img" aria-label="Changeable" title="Can still be changed once the world is created">✓</span></span>
+                  <span class="changeable" role="cell">
+                    <span v-if="field.changeable" class="tick" role="img" aria-label="Changeable" title="Can still be changed once the world is created">✓</span>
+                    <span v-else class="cross" role="img" aria-label="Fixed" title="Fixed once the world is created">✕</span>
+                  </span>
                 </div>
               </template>
+              </div>
             </div>
 
             <div class="approve">
@@ -785,6 +820,23 @@ onMounted(() => {
 
         <div v-show="page === REVIEW" class="review">
           <p>Everything the game will be created with. Go back to a page to change it, then <strong>Submit</strong>.</p>
+          <section>
+            <h3>
+              Players
+              <button type="button" class="secondary small" @click="page = 'teams'">Change</button>
+            </h3>
+            <dl class="facts people">
+              <div>
+                <dt>Starting players ({{ choices.starting_players.length }})</dt>
+                <dd>{{ choices.starting_players.length ? choices.starting_players.join(", ") : "None ticked: the game waits for nobody at its start." }}</dd>
+              </div>
+              <div>
+                <dt>Allowed players ({{ players.length }})</dt>
+                <dd>{{ players.length ? players.join(", ") : "None added to the app yet." }}</dd>
+              </div>
+            </dl>
+            <p class="hint">Allowed players are the ones added to this app on the home page. Starting players are ticked on the Teams page.</p>
+          </section>
           <section>
             <h3>Size of the game</h3>
             <dl class="facts">
@@ -808,6 +860,12 @@ onMounted(() => {
                 <div v-for="team in choices.teams" :key="team.name">
                   <dt>{{ team.name }} ({{ colourName(team.colour) }})</dt>
                   <dd>{{ teamWords(team) }}</dd>
+                </div>
+                <div v-if="choices.defeated_players === 'defeated_team'">
+                  <dt>{{ choices.name }} (black)</dt>
+                  <dd>
+                    the team of the defeated · led by the first to join · no hive{{ choices.defeated_team.flag ? " · flag" : "" }}{{ choices.defeated_team.war_cry ? " · war cry" : "" }}
+                  </dd>
                 </div>
               </template>
               <template v-for="field in section.fields" :key="field.id">
@@ -1064,6 +1122,10 @@ h3 {
 }
 
 
+.intro {
+  margin: 0 0 12px;
+  max-width: 1100px;
+}
 .fresh {
   margin: 0 0 14px;
   padding: 8px 12px;
@@ -1135,10 +1197,34 @@ h3 {
 .row.under .config {
   padding-left: 14px;
 }
-/* what follows is another kind of setting: a little air, and a line of its own */
-.row.ruled {
+/* a group of settings that is another kind of thing: a little air and a line above it, or, where it has a
+   name, a box of its own with the name over it */
+.group.ruled {
   margin-top: 14px;
   border-top: 1px solid var(--border);
+}
+.group.boxed {
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.group.boxed .row {
+  padding-left: 9px; /* the box's own line is one of the ten: the columns stay under the heads */
+  padding-right: 9px;
+}
+.group.boxed .row:last-child {
+  border-bottom: 0;
+}
+.group h4 {
+  margin: 0;
+  padding: 7px 9px;
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
 }
 /* the first page has one more column: what each setting alone is predicted to cost */
 .weighed .row {
@@ -1157,6 +1243,11 @@ h3 {
 .tick {
   color: var(--ok);
   font-weight: 700;
+  cursor: help;
+}
+.cross {
+  color: var(--muted);
+  opacity: 0.45;
   cursor: help;
 }
 .value {
@@ -1232,6 +1323,10 @@ h3 {
 }
 .review section {
   margin-bottom: 8px;
+}
+.review dl.facts.people {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 6px;
 }
 .review dl.facts {
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));

@@ -1,8 +1,15 @@
 <script setup lang="ts">
 // The control one setting of the Set up game page is changed with, by its kind: a tick box, a number, a
-// list to choose from, or text. A "many" (ways to win) is laid out by the page itself.
-defineProps<{ field: { id: string; kind: string; low: number | null; high: number | null; step: number | null; options: Record<string, string> }; modelValue: unknown; title?: string }>();
+// list to choose from, a row of tick boxes (picks), or text (a list of ids is typed as text, separated by
+// commas). A "many" (ways to win) is laid out by the page itself.
+const props = defineProps<{ field: { id: string; kind: string; low: number | null; high: number | null; step: number | null; options: Record<string, string> }; modelValue: unknown; title?: string }>();
 const emit = defineEmits<{ "update:modelValue": [value: unknown] }>();
+
+/** Ticks or unticks one of a setting's picks: the list stays in the options' own order. */
+function pick(option: string, on: boolean) {
+  const had = props.modelValue as string[];
+  emit("update:modelValue", Object.keys(props.field.options).filter((each) => (each === option ? on : had.includes(each))));
+}
 
 function number(event: Event) {
   const box = event.target as HTMLInputElement;
@@ -27,7 +34,22 @@ function number(event: Event) {
   <select v-else-if="field.kind === 'choice'" :id="'f-' + field.id" :value="modelValue" :title="title" @change="emit('update:modelValue', ($event.target as HTMLSelectElement).value)">
     <option v-for="(words, option) in field.options" :key="option" :value="option">{{ words }}</option>
   </select>
-  <input v-else :id="'f-' + field.id" class="text" :value="modelValue" maxlength="100" :title="title" @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)" />
+  <span v-else-if="field.kind === 'picks'" class="picks">
+    <label v-for="(words, option) in field.options" :key="option">
+      <input type="checkbox" :checked="(modelValue as string[]).includes(String(option))" @change="pick(String(option), ($event.target as HTMLInputElement).checked)" />
+      {{ words }}
+    </label>
+  </span>
+  <input
+    v-else
+    :id="'f-' + field.id"
+    class="text"
+    :value="modelValue"
+    :maxlength="field.kind === 'list' ? 4000 : 100"
+    :placeholder="field.kind === 'list' ? 'none' : undefined"
+    :title="title"
+    @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
+  />
 </template>
 
 <style scoped>
@@ -39,5 +61,16 @@ input.text {
 }
 select {
   max-width: 100%;
+}
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.picks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 </style>

@@ -95,3 +95,14 @@ def test_a_world_not_heard_from_is_offline(client, monkeypatch):
     later = game.now() + timedelta(seconds=16)
     monkeypatch.setattr(game, "now", lambda: later)
     assert client.get("/api/game").json()["world"]["online"] is False
+
+
+def test_deleting_the_world_forgets_it_and_its_key(client):
+    headers = key(client)
+    assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).status_code == 200
+    assert client.get("/api/game").json()["world"]["name"] == "First"
+    assert client.delete("/api/game/world").json() == {"has_key": False, "world": None}
+    # the world cannot pair itself again with the key it has
+    assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).status_code == 401
+    client.post("/api/auth/logout")
+    assert client.delete("/api/game/world").status_code == 401

@@ -43,13 +43,21 @@ router = APIRouter(prefix="/api/game", tags=["game setup"])
 
 MAX_TEAMS = 5
 MOST_PEOPLE = 50
-MAX_ALLIANCES = 3
+MAX_ALLIANCES = MAX_TEAMS
 RARE_DROP_PERCENT = 5  # fixed in the mod: not a setting
 COLOURS = ["red", "blue", "green", "yellow", "light_purple", "aqua", "gold", "white"]
-ALLIANCES = ["Alpha", "Bravo", "Charlie"]
+ALLIANCES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"]
 BACKUPS_PER_DAY = [1, 2, 3, 4, 6, 8, 12, 24]
 CLOCK = [f"{half // 2:02d}:{half % 2 * 30:02d}" for half in range(48)]
 PLAYER_NAME = re.compile(r"^[A-Za-z0-9_]{1,16}$")
+MOD_ID = r"^[a-z0-9_.-]{1,64}$"
+BLOCK_ID = r"^[a-z0-9_.-]{1,64}:[a-z0-9_./-]{1,100}$"
+MOST_LISTED = 100
+# the raids the pack's custom raids mod can send (pack/config/mccustomraids-raids.json: tests/test_setup.py
+# fails when the two disagree)
+RAID_TYPES = {"shamble": "Shamble", "crawl": "Crawl", "volley": "Volley", "patrol": "Patrol", "sappers": "Sappers", "horde": "Horde"}
+# the mods whose blocks a base cannot work without: raiders leave them standing until the host says otherwise
+PROTECTED_MODS = ["hivecraft", "computercraft", "advancedperipherals", "cc_battery", "mekanism", "mekanismgenerators", "create", "refinedstorage", "mffs"]
 
 
 class GameSetup(Base):
@@ -75,7 +83,7 @@ class Field:
     game writes when a number is 0."""
 
     path: str
-    kind: str  # number, choice, flag, text, many
+    kind: str  # number, choice, flag, text, many, picks (a list from options, shown as tick boxes in one row), list (ids, typed)
     label: str
     start: Any
     low: float = 0
@@ -86,6 +94,7 @@ class Field:
     when: tuple[str, tuple] | None = None
     help: str = ""
     before_world: bool = False  # only has an effect before the world is made
+    pattern: str = ""  # for a list: what each entry has to look like
 
     @property
     def id(self) -> str:
@@ -128,10 +137,10 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         choice("world.commands", "Voting on commands", {"off": "Off", "online_vote": "By vote of the players online", "player_vote": "By vote of all players"}, "online_vote"),
         number("world.command_vote_percent", "Votes needed for a command (%)", 1, 100, 1, 51, when=when("commands", "online_vote", "player_vote")),
         number("world.player_lives", "Player lives (0 = unlimited)", 0, 20, 1, 0, off="unlimited"),
-        number("world.team_lives", "Team lives (0 = none)", 0, 100, 1, 0, off="none"),
+        number("world.team_lives", "Team lives stockpile (0 = none)", 0, 100, 1, 0, off="none"),
         choice("world.lives_drain", "Lives are taken", {"team_first": "From the team first", "team_last": "From the team last"}, "team_last"),
-        flag("world.buying_lives", "Lives can be bought", False),
-        number("world.forfeit_days", "Found a hive within (days, 0 = no limit)", 0, 30, 1, 5, off="off"),
+        flag("world.buying_lives", "Lives can be traded", False),
+        number("world.forfeit_days", "Found a colony within (days, 0 = no limit)", 0, 30, 1, 5, off="off"),
     ]),
     ("teams", "Teams", [
         number("teams.max_players", "Max Players in the Game", 1, MOST_PEOPLE, 1, 8),
@@ -140,6 +149,7 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         choice("teams.new_players", "When a new player joins", JOINS, "smallest"),
         choice("teams.team_switching", "Switching teams", {"off": "Off", "limited": "Limited", "on": "On"}, "off"),
         flag("teams.alliances", "Alliances", False),
+        flag("teams.alliance_changing", "Alliances can change", True, when=when("alliances", True)),
         flag("teams.friendly_fire", "Friendly fire", False),
         choice("teams.defeated_players", "Players of a defeated team", {"defeated_team": "Go to the Defeated team", "reassign": "Join a team still playing"}, "defeated_team"),
         choice("teams.defeated_players_join", "They join", {"victor": "The team that beat them"} | JOINS, "victor", when=when("defeated_players", "reassign")),
@@ -149,11 +159,21 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
     ]),
     ("win", "Win", [
         Field("win_conditions.conditions", "many", "Ways to win", [], options={
-            "time_limit": "Time limit", "regicide": "Regicide", "deathmatch": "Deathmatch", "exodus": "Exodus",
-            "score": "Score", "wonder": "Wonder", "capture_the_flag": "Capture the flag"}),
+            "time_limit": "Time limit", "score": "Score", "deathmatch": "Deathmatch", "wonder": "Wonder",
+            "capture_the_flag": "Capture the flag", "regicide": "Regicide", "technology": "Technology"}),
         number("win_conditions.length_days", "Game length (days)", 5, 200, 5, 100, when=when("conditions", "time_limit")),
         choice("win_conditions.tiebreak", "Tiebreakers", {"score_population": "Score, then population", "population_score": "Population, then score"}, "score_population", when=when("conditions", "time_limit")),
-        choice("win_conditions.stalemate", "A stalemate is", {"sudden_death": "Sudden death", "draw": "A draw"}, "sudden_death", when=when("conditions", "time_limit")),
+        number("win_conditions.score_goal", "Score to reach", 1000, 1000000, 1000, 10000, when=when("conditions", "score")),
+        flag("win_conditions.complete_kill", "Complete kill required", True, when=when("conditions", "deathmatch")),
+        flag("win_conditions.wonder_random_build", "Random build", False, when=when("conditions", "wonder")),
+        number("win_conditions.wonder_hold_days", "Wonder must stand (days)", 0, 30, 1, 3, when=when("conditions", "wonder")),
+        number("win_conditions.flags_for_victory", "Flags for victory", 1, 20, 1, 3, when=when("conditions", "capture_the_flag")),
+        number("win_conditions.flag_return_seconds", "Flag return time (s)", 0, 600, 5, 30, when=when("conditions", "capture_the_flag")),
+        flag("win_conditions.players_carry_flags", "Players can carry flags", True, when=when("conditions", "capture_the_flag")),
+        choice("win_conditions.regicide_rule", "A team is defeated by", {"bloodline": "Bloodline", "headcount": "Headcount"}, "bloodline", when=when("conditions", "regicide")),
+        number("win_conditions.regent_headcount", "Regents to kill", 1, 20, 1, 3, when=when("regicide_rule", "headcount")),
+        flag("win_conditions.tradeable_technologies", "Tradeable technologies", False, when=when("conditions", "technology")),
+        flag("win_conditions.complete_tech_tree", "Complete tech tree required", True, when=when("conditions", "technology")),
         flag("win_conditions.allied_victory", "Allied victory", True),
         choice("win_conditions.joint_winners", "Joint winners are settled by", {"score": "Point scoring", "sudden_death": "Sudden death"}, "score", when=when("allied_victory", False)),
         number("win_conditions.sudden_death_grace_minutes", "Sudden death grace period (minutes)", 0, 60, 5, 10, when=when("joint_winners", "sudden_death")),
@@ -165,9 +185,25 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         number("hivecraft.advanced_computer_disk_kb", "Advanced computer disk space (KB)", 100, 4000, 100, 1000),
         flag("hivecraft.capturable_turtles", "Turtles can be captured", True),
         number("hivecraft.colonies_for_difficulty", "Difficulty rises once this many teams have a colony", 1, MAX_TEAMS, 1, 1),
-        number("hivecraft.mob_difficulty_cap", "Mob difficulty cap", 0, 250, 10, 80),
+        number("hivecraft.mob_difficulty_cap", "Mob difficulty cap (0 = unlimited)", 0, 80, 5, 0, off="unlimited"),
         number("hivecraft.difficulty_per_day", "Difficulty gained per day", 0, 2, 0.1, 0.5),
-        number("hivecraft.raid_difficulty", "Raid difficulty (x)", 0.5, 3, 0.1, 1.5),
+        flag("hivecraft.raids.raids", "Raids", True),
+        number("hivecraft.raid_difficulty", "Raid difficulty (x)", 0.5, 3, 0.1, 1.5, when=when("raids", True)),
+        number("hivecraft.raids.raid_nights_average", "Nights between raids, on average", 1, 50, 1, 14, when=when("raids", True)),
+        number("hivecraft.raids.raid_nights_minimum", "Nights between raids, at least", 1, 30, 1, 10, when=when("raids", True)),
+        number("hivecraft.raids.max_raiders", "Most raiders in a raid", 6, 400, 1, 80, when=when("raids", True)),
+        flag("hivecraft.raids.raiders_break_blocks", "Raiders break blocks", True, when=when("raids", True)),
+        flag("hivecraft.raids.raiders_break_doors", "Raiders break doors", True, when=when("raids", True)),
+        Field("hivecraft.raids.raid_protected_mods", "list", "Mods raiders cannot break", PROTECTED_MODS, when=when("raids", True), pattern=MOD_ID),
+        Field("hivecraft.raids.raid_protected_blocks", "list", "Blocks and doors raiders cannot break", [], when=when("raids", True), pattern=BLOCK_ID),
+        Field("hivecraft.raids.raid_types", "picks", "Raid types", list(RAID_TYPES), options=RAID_TYPES, when=when("raids", True)),
+        flag("hivecraft.colony.no_colony_explosions", "No explosions in colonies", True),
+        flag("hivecraft.colony.mob_explosions", "Mob explosions in colonies", True, when=when("no_colony_explosions", False)),
+        flag("hivecraft.colony.players_harm_colonists", "Players may harm colonists", True),
+        choice("hivecraft.colony.enemy_colony_entry", "Entering a non-allied team's colony", {"on": "Allowed", "drain": "Allowed, with a drain", "off": "Not allowed"}, "on"),
+        number("hivecraft.colony.colony_drain", "Drain (1 to 10)", 1, 10, 1, 3, when=when("enemy_colony_entry", "drain")),
+        flag("hivecraft.colony.potion_of_trespass", "Potion of Trespass", False, when=when("enemy_colony_entry", "drain", "off")),
+        number("hivecraft.colony.trespass_potions_per_team", "Potions of Trespass a team may hold", 1, 64, 1, 4, when=when("potion_of_trespass", True)),
     ]),
     ("config", "Config", [
         number("system.view_distance", "View distance (chunks)", 4, 24, 1, 10),
@@ -199,13 +235,13 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         number("system.downtime_hours", "Downtime lasts (hours)", 1, 12, 1, 1, when=when("scheduled_downtime", True)),
     ]),
     ("network", "Network", [
-        number("network.port", "Game port (other players join on it)", 1024, 65535, 1, 25565),
-        number("network.api.api_requests_per_minute_per_team", "API requests per minute per team", 60, 6000, 60, 600),
-        number("network.api.api_requests_per_minute_per_computer", "API requests per minute per computer", 10, 600, 10, 60),
+        number("network.port", "Game port", 1024, 65535, 1, 25565),
+        number("network.api.api_requests_per_minute_per_team", "Requests a minute, per team", 60, 6000, 60, 600),
+        number("network.api.api_requests_per_minute_per_computer", "Requests a minute, per computer", 10, 600, 10, 60),
         number("network.api.api_storage_mb_per_team", "Stored data per team (MB)", 100, 10000, 100, 1000),
         number("network.websockets.websocket_connections_per_team", "Live connections per team", 1, 64, 1, 8),
         number("network.websockets.websockets_per_computer", "Live connections per computer", 1, 16, 1, 4),
-        number("network.websockets.websocket_messages_per_second", "Messages per second", 1, 60, 1, 10),
+        number("network.websockets.websocket_messages_per_second", "Messages a second, per connection", 1, 60, 1, 10),
         number("network.websockets.websocket_message_kb", "Largest message (KB)", 16, 1024, 16, 128),
     ]),
 ]
@@ -226,17 +262,24 @@ LAYOUT: list[tuple[str, str, list[str]]] = [
         "environment_detectors_per_team", "environment_scans_per_minute_per_team", "entity_scan_cooldown",
         "scan_free_radius", "scan_max_radius"]),
     ("teams", "Teams", [
-        "alliances", "max_players_per_team", "new_players", "team_switching", "friendly_fire",
+        "alliances", "alliance_changing", "max_players_per_team", "new_players", "team_switching", "friendly_fire",
         "defeated_players", "defeated_players_join", "name", "players", "claimed_chunks_per_team"]),
     ("world", "World", [
         "world_name", "seed", "difficulty", "starving_to_death", "player_starting_resources", "spawning", "team_spawn_distance",
         "pregeneration_radius", "player_start_type", "insomnia_days", "sleeping_percentage", "commands", "command_vote_percent"]),
     ("victory", "Victory", [
-        "conditions", "length_days", "tiebreak", "stalemate", "allied_victory", "joint_winners", "sudden_death_grace_minutes",
-        "player_lives", "team_lives", "lives_drain", "buying_lives", "forfeit_days"]),
+        "conditions", "length_days", "tiebreak", "score_goal", "complete_kill", "wonder_random_build", "wonder_hold_days",
+        "flags_for_victory", "flag_return_seconds", "players_carry_flags", "regicide_rule", "regent_headcount",
+        "tradeable_technologies", "complete_tech_tree",
+        "allied_victory", "joint_winners", "sudden_death_grace_minutes", "forfeit_days",
+        "player_lives", "team_lives", "lives_drain", "buying_lives"]),
     ("mod", "Mod", [
         "turtle_fuel_limit", "advanced_turtle_fuel_limit", "computer_disk_kb", "advanced_computer_disk_kb", "capturable_turtles",
-        "colonies_for_difficulty", "mob_difficulty_cap", "difficulty_per_day", "raid_difficulty"]),
+        "colonies_for_difficulty", "mob_difficulty_cap", "difficulty_per_day",
+        "no_colony_explosions", "mob_explosions", "players_harm_colonists", "enemy_colony_entry", "colony_drain",
+        "potion_of_trespass", "trespass_potions_per_team",
+        "raids", "raid_types", "raid_difficulty", "raid_nights_average", "raid_nights_minimum", "max_raiders",
+        "raiders_break_blocks", "raiders_break_doors", "raid_protected_mods", "raid_protected_blocks"]),
     ("network", "Network and upkeep", [
         "port", "api_requests_per_minute_per_team", "api_requests_per_minute_per_computer", "api_storage_mb_per_team",
         "websocket_connections_per_team", "websockets_per_computer", "websocket_messages_per_second", "websocket_message_kb",
@@ -246,8 +289,21 @@ LAYOUT: list[tuple[str, str, list[str]]] = [
 SECTIONS: list[tuple[str, str, list[Field]]] = [(section, label, [FIELDS[name] for name in names]) for section, label, names in LAYOUT]
 SECTION_IDS = [section for section, _, _ in LAYOUT]
 assert sorted(SIZE + [name for _, _, names in LAYOUT for name in names]) == sorted(FIELDS), "every setting is on one page, once"
-# a faint line is drawn above these on their page: what follows is another kind of thing
-RULED = {"computer_ms_per_tick", "player_lives"}
+# A page's settings are in groups: each of these starts one, a box with this name over it.
+HEADINGS = {"view_distance": "World and chunks", "computer_ms_per_tick": "Computers and turtles", "geo_scanners_per_team": "Scanners",
+            "alliances": "Team rules", "defeated_players": "Defeated teams", "claimed_chunks_per_team": "Land",
+            "world_name": "The world", "spawning": "Spawning", "insomnia_days": "Sleep", "commands": "Commands",
+            "conditions": "Ways to win", "allied_victory": "Allied victory", "forfeit_days": "Forfeit", "player_lives": "Lives",
+            "turtle_fuel_limit": "Computers and Turtles", "colonies_for_difficulty": "Colony difficulty",
+            "no_colony_explosions": "Colony protection", "raids": "Raids",
+            "port": "Joining the game", "api_requests_per_minute_per_team": "Computers asking this app",
+            "websocket_connections_per_team": "Computers staying connected to this app",
+            "backups": "Backups", "map_pull": "The map", "scheduled_downtime": "Daily downtime"}
+# What a page is for, in a line or two over its settings; a page not here needs no introduction.
+INTROS = {
+    "network": "How players reach the game, how much the computers players build in it may use this app, and the upkeep the game does "
+               "by itself. The starting values suit most games: if you are not sure, leave this page as it is and Continue.",
+}
 
 # What each setting is, in a line: the Description column of the Set up game page. A Field's own `help`
 # is added after it, and then the page adds what its present value means (SAYS).
@@ -276,6 +332,7 @@ DESCRIPTIONS: dict[str, str] = {
     "new_players": "Which team someone joining for the first time is put in, unless a place is kept for them.",
     "team_switching": "Whether players may move to another team during the game.",
     "alliances": "Whether teams may be allied.",
+    "alliance_changing": "Whether alliances can be made and broken during the game.",
     "friendly_fire": "Whether players can hurt others of their own team.",
     "defeated_players": "What becomes of a team's players once the team is out of the game.",
     "defeated_players_join": "Which team a defeated player is moved to.",
@@ -295,14 +352,24 @@ DESCRIPTIONS: dict[str, str] = {
     "insomnia_days": "How long a player can go without sleeping before phantoms come for them.",
     "sleeping_percentage": "The share of players who must be in bed for the night to pass.",
     "player_lives": "How many times each player may die before they are out.",
-    "team_lives": "Lives a team shares among its players.",
+    "team_lives": "Lives a team keeps in a stockpile, shared among its players.",
     "lives_drain": "Which lives a death takes first.",
-    "buying_lives": "Whether more lives can be bought during the game.",
-    "forfeit_days": "How long a team has to found its hive. A team that has not by then forfeits.",
+    "buying_lives": "Whether lives can be traded during the game.",
+    "forfeit_days": "How long a team has to found its colony. A team must found its hive first: a colony can only be placed once the team has a hive. A team with no colony by then forfeits.",
     "conditions": "What wins the game: more than one can be on, and none is a game with no winner. Once it is won the world stays open, so players can keep a copy.",
     "length_days": "How many days the game lasts under a time limit.",
     "tiebreak": "What decides between teams level when time runs out.",
-    "stalemate": "What happens when the tiebreakers leave teams level too.",
+    "score_goal": "The score a team must reach to win.",
+    "complete_kill": "What it takes to put a team out of a deathmatch.",
+    "wonder_random_build": "Whether each team is given a build order for its wonder at random.",
+    "wonder_hold_days": "How long a finished wonder must stand before it wins.",
+    "flags_for_victory": "How many flags a team must capture to win.",
+    "flag_return_seconds": "How long a player must stand at, or carry, their own team's flag for it to go back to its place.",
+    "players_carry_flags": "Who may carry a flag.",
+    "regicide_rule": "What it takes to defeat a team. Each team starts with a regent, a special citizen of its colony, who must be assassinated.",
+    "regent_headcount": "How many of a team's regents must be killed before the team is defeated.",
+    "tradeable_technologies": "Whether teams can trade the technologies they have researched.",
+    "complete_tech_tree": "How much of the technology tree a team must research to win.",
     "allied_victory": "Whether allied teams win together.",
     "joint_winners": "How one winner is found among allied teams that would win together.",
     "sudden_death_grace_minutes": "How long teams have to get ready before sudden death begins.",
@@ -312,26 +379,42 @@ DESCRIPTIONS: dict[str, str] = {
     "advanced_computer_disk_kb": "How much an advanced computer can store.",
     "capturable_turtles": "Whether a team can take another team's turtles for its own.",
     "colonies_for_difficulty": "Mob difficulty starts to rise once this many teams have founded a colony.",
-    "mob_difficulty_cap": "The highest mob difficulty can rise to.",
+    "mob_difficulty_cap": "The highest mob difficulty can rise to. It follows the town hall of the most advanced colony: level 1 runs from 0 to 15, level 2 to 30, level 3 to 45, level 4 to 60 and level 5 to 80, the top of the scale. A cap holds it below that.",
     "difficulty_per_day": "How much mob difficulty rises each day.",
+    "raids": "Whether colonies are raided at all.",
     "raid_difficulty": "How hard raids on colonies are, as a multiple of the usual.",
-    "port": "The port the game listens on.",
-    "api_requests_per_minute_per_team": "How many requests a minute all of a team's computers together may make to this app.",
-    "api_requests_per_minute_per_computer": "How many requests a minute one computer may make to this app.",
-    "api_storage_mb_per_team": "How much a team may store in this app.",
-    "websocket_connections_per_team": "How many live connections to this app a team may hold open at once.",
-    "websockets_per_computer": "How many live connections one computer may hold open at once.",
-    "websocket_messages_per_second": "How many messages a second a live connection may carry.",
-    "websocket_message_kb": "The largest single message a live connection may carry.",
-    "backups": "Whether the world is backed up by itself, and when.",
-    "backup_hours": "How many hours of play pass between backups.",
-    "backups_per_day": "How many backups are taken each day, evenly apart.",
-    "backup_at": "The time of the day's first backup.",
-    "map_pull": "Whether this app fetches the game's map, and when.",
-    "map_pull_hours": "How many hours pass between fetches of the map.",
-    "scheduled_downtime": "Whether the game stops at a set time every day.",
-    "downtime_at": "When the daily downtime begins.",
-    "downtime_hours": "How long the daily downtime lasts.",
+    "raid_nights_average": "How many nights pass between one raid on a colony and the next, on average.",
+    "raid_nights_minimum": "The fewest nights a colony is left alone after a raid. No more than the average.",
+    "max_raiders": "The most raiders one raid can bring. Raids grow with the colony, up to this.",
+    "raiders_break_blocks": "Whether raiders can break through walls and other blocks to get in.",
+    "raiders_break_doors": "Whether raiders can break down doors.",
+    "raid_protected_mods": "Raiders never break a block or door from one of these mods, whatever the two settings above say: the machines and computers a base cannot work without. Mod ids, separated by commas.",
+    "raid_protected_blocks": "Single blocks and doors raiders never break, beside the mods above. Block ids, separated by commas, as in minecraft:iron_door.",
+    "raid_types": "Which kinds of raid can come. Untick one and it is never sent; with none ticked there are no raids.",
+    "no_colony_explosions": "Whether explosions are stopped inside a colony's borders.",
+    "mob_explosions": "Whether mobs that explode, such as creepers, can still do so inside a colony.",
+    "players_harm_colonists": "Whether players can hurt and kill colonists.",
+    "enemy_colony_entry": "What happens to a player who walks into the colony of a team theirs is not allied with.",
+    "colony_drain": "How fast health and experience drain from a player inside an enemy colony: 1 is slow, 10 is quick.",
+    "potion_of_trespass": "Whether the Potion of Trespass is in the game. A player who drinks one can enter an enemy colony for a while, without being drained or sent out.",
+    "trespass_potions_per_team": "The most Potions of Trespass a team may hold in its inventories at once, all its players together.",
+    "port": "The number at the end of the address players join on, as in my.server.address:25565. At 25565, Minecraft's own, they need not type it. Change it only if something else on this machine already uses that number; your router has to let it through for players outside your home.",
+    "api_requests_per_minute_per_team": "A computer in the game can ask this app to keep or fetch data; each time it asks is one request. This is how many a minute all of one team's computers may make together. Past it, their requests are refused until the minute is up, so one team cannot slow the app for the rest.",
+    "api_requests_per_minute_per_computer": "How many requests a minute a single computer may make, so one runaway program cannot use up its whole team's share.",
+    "api_storage_mb_per_team": "How much data a team's computers may keep in this app. A full team has to delete something before it can keep more.",
+    "websocket_connections_per_team": "A live connection stays open between a computer and this app, so each can send the other a message at once, without the computer asking again and again. This is how many one team may have open together.",
+    "websockets_per_computer": "How many live connections a single computer may have open at once.",
+    "websocket_messages_per_second": "How many messages a second one live connection may carry. More than that are dropped.",
+    "websocket_message_kb": "The biggest single message a live connection may carry. 128 KB is a few pages of text.",
+    "backups": "Whether the game saves a copy of the world by itself, to go back to if something goes wrong, and when.",
+    "backup_hours": "How many hours of play pass between one backup and the next. Time with nobody playing does not count.",
+    "backups_per_day": "How many backups are taken each day, spread evenly through it.",
+    "backup_at": "The time of the day's first backup, by the clock of the machine the game runs on.",
+    "map_pull": "Whether this app fetches the world's map from the game, to show it to players in the app, and how often.",
+    "map_pull_hours": "How many hours pass between one fetch of the map and the next. Fetching more often keeps the map fresher and costs the game a little each time.",
+    "scheduled_downtime": "Whether the game closes for a while at the same time every day, so nobody can play then: a nightly break, for example.",
+    "downtime_at": "When the daily downtime begins, by the clock of the machine the game runs on.",
+    "downtime_hours": "How long the game stays closed each day.",
 }
 assert set(DESCRIPTIONS) == set(FIELDS), "every setting has a description"
 
@@ -350,7 +433,7 @@ SAYS: dict[str, dict[str, str]] = {
     "spawning": {"teams": "Each team starts in a zone of its own, the zones set apart.", "shared": "Everyone starts together, in one zone.",
                  "random": "Every player starts somewhere of their own, at random."},
     "player_start_type": {
-        "equal": "Equal: nobody can move until the spawn zones are generated and every named player has been online, so all start together.",
+        "equal": "Equal: nobody can move until the spawn zones are generated and every starting player has been online, so all start together. Starting players are ticked on the Teams page.",
         "any": "Any: players can move as soon as the spawn zones are generated. Whoever joins later starts behind."},
     "insomnia_days": {"0": "Now 0: phantoms never come."},
     "commands": {"off": "Off: no commands can be run in the game.",
@@ -360,6 +443,8 @@ SAYS: dict[str, dict[str, str]] = {
                     "host": "They wait until the host picks a team for them.", "random": "They are put in a team at random."},
     "team_switching": {"off": "Off: a player stays in their team all game.", "limited": "Limited: a player may switch, but not freely.",
                        "on": "On: a player may switch whenever they like."},
+    "alliance_changing": {"true": "On: teams can ally, and break alliances, as the game goes.",
+                          "false": "Off: the starting alliances stand all game, and no new ones can be made."},
     "friendly_fire": {"true": "On: teammates can hurt each other.", "false": "Off: teammates cannot hurt each other."},
     "defeated_players": {"defeated_team": "They are moved to one team of all the defeated.", "reassign": "They are moved to a team still in the game."},
     "defeated_players_join": {"victor": "They join the team that beat theirs.", "smallest": "They join the team with the fewest players.",
@@ -367,22 +452,45 @@ SAYS: dict[str, dict[str, str]] = {
                               "random": "They join a team at random."},
     "players": {"spectate": "Watch: they can only look on.", "play": "Play on: they keep playing, with no team to win for."},
     "player_lives": {"0": "Now 0: players have unlimited lives."},
-    "team_lives": {"0": "Now 0: teams have no shared lives."},
-    "lives_drain": {"team_first": "A death takes one of the team's lives while it has any, then the player's own.",
-                    "team_last": "A death takes one of the player's own lives while they have any, then the team's."},
-    "buying_lives": {"true": "On: lives can be bought.", "false": "Off: the lives a game starts with are all there are."},
+    "team_lives": {"0": "Now 0: teams have no stockpile."},
+    "lives_drain": {"team_first": "A death takes one from the team's stockpile while it has any, then the player's own.",
+                    "team_last": "A death takes one of the player's own lives while they have any, then one from the team's stockpile."},
+    "buying_lives": {"true": "On: lives can be traded.", "false": "Off: lives stay with whoever started the game with them."},
     "forfeit_days": {"0": "Now 0: there is no limit."},
+    "mob_difficulty_cap": {"0": "Now 0: no cap, so it can rise to 80."},
     "conditions": {
         "time_limit": "The game ends after a set number of days; the tiebreakers decide who has won.",
-        "regicide": "A team is out when its leader dies; the last team with its leader wins.",
-        "deathmatch": "The last team with a player alive wins.",
-        "exodus": "The first team to leave the world wins.",
-        "score": "The team with the highest score wins.",
-        "wonder": "The first team to build its wonder, and hold it, wins.",
-        "capture_the_flag": "A team wins by taking the other teams' flags."},
+        "score": "The first team to reach the score set wins.",
+        "deathmatch": "The last team standing wins.",
+        "wonder": "The first team to build its wonder, and keep it standing, wins.",
+        "capture_the_flag": "A team wins by capturing other teams' flags.",
+        "regicide": "Each team starts with a regent, a special citizen of its colony. A team whose regents are assassinated is defeated; the last team with one wins.",
+        "technology": "The first team to finish its research wins."},
+    "tradeable_technologies": {"true": "On: a team can trade a technology it has researched to another team.",
+                               "false": "Off: every team must research its technologies itself."},
+    "complete_tech_tree": {"true": "On: a team must research every technology in the tree.",
+                           "false": "Off: reaching the last technology is enough, by any path."},
+    "raids": {"true": "On: colonies are raided.", "false": "Off: no colony is ever raided."},
+    "raiders_break_blocks": {"true": "On: raiders can break their way in.", "false": "Off: walls keep raiders out."},
+    "raiders_break_doors": {"true": "On: raiders can break doors down.", "false": "Off: a closed door stops raiders."},
+    "no_colony_explosions": {"true": "On: nothing explodes inside a colony.", "false": "Off: TNT and the like explode inside a colony as anywhere else."},
+    "mob_explosions": {"true": "On: creepers and other mobs explode inside a colony.", "false": "Off: mobs cannot explode inside a colony; TNT and the like still can."},
+    "players_harm_colonists": {"true": "On: colonists can be hurt and killed by players.", "false": "Off: players cannot hurt colonists."},
+    "enemy_colony_entry": {"on": "Allowed: players can walk into any colony.",
+                           "drain": "Allowed, with a drain: a player inside an enemy colony loses health and experience while there.",
+                           "off": "Not allowed: a player who enters an enemy colony is teleported out."},
+    "potion_of_trespass": {"true": "On: the potion can be made and used.", "false": "Off: there is no way round the rule above."},
+    "complete_kill": {"true": "On: a team is out only once its hive is destroyed and every one of its colonists is dead.",
+                      "false": "Off: a team is out as soon as its hive is destroyed."},
+    "wonder_random_build": {"true": "On: each team gets a random build order for its wonder; some need a certain biome or the like.",
+                            "false": "Off: every team builds the same wonder."},
+    "wonder_hold_days": {"0": "Now 0: a wonder wins the moment it is finished."},
+    "flag_return_seconds": {"0": "Now 0: a flag goes back the moment its own team touches it."},
+    "players_carry_flags": {"true": "On: players and colonists can carry flags.", "false": "Off: only colonists can carry flags."},
+    "regicide_rule": {"bloodline": "Bloodline: the regent and every one of their descendants must be killed.",
+                      "headcount": "Headcount: a set number of the team's regents must be killed."},
     "tiebreak": {"score_population": "The higher score wins; if level, the bigger population.",
                  "population_score": "The bigger population wins; if level, the higher score."},
-    "stalemate": {"sudden_death": "Sudden death: the teams still level fight it out.", "draw": "A draw: the teams still level share the win."},
     "allied_victory": {"true": "On: allied teams share a win.", "false": "Off: one team wins alone, even among allies."},
     "joint_winners": {"score": "The allied team with the most points wins.", "sudden_death": "The allied teams fight it out."},
     "capturable_turtles": {"true": "On: a turtle can be captured by another team.", "false": "Off: a turtle always stays its team's."},
@@ -395,6 +503,7 @@ SAYS: dict[str, dict[str, str]] = {
 assert set(SAYS) <= set(FIELDS)
 assert all(set(SAYS[f.id]) == {"true", "false"} for f in FIELDS.values() if f.kind == "flag" and f.id != "alliances"), "every switch says what on and off mean"
 assert all(set(SAYS[f.id]) == set(f.options) for f in FIELDS.values() if f.id in SAYS and f.kind in ("choice", "many"))
+assert all(f.id in SAYS for f in FIELDS.values() if f.kind == "choice" and f.id not in ("backups_per_day", "backup_at", "downtime_at")), "every choice says what each of its values means"
 
 
 def described(f: Field) -> str:
@@ -416,6 +525,7 @@ CHANGEABLE = LIVE | {
     "max_players", "max_starting_spectators", "new_players",
     "difficulty", "starving_to_death", "insomnia_days", "sleeping_percentage",
     "mob_difficulty_cap", "difficulty_per_day", "raid_difficulty",
+    "raids", "raid_types", "raid_nights_average", "raid_nights_minimum", "max_raiders", "raiders_break_blocks", "raiders_break_doors",
     "port", "api_requests_per_minute_per_team", "api_requests_per_minute_per_computer", "api_storage_mb_per_team",
     "websocket_connections_per_team", "websockets_per_computer", "websocket_messages_per_second", "websocket_message_kb",
     "backups", "backup_hours", "backups_per_day", "backup_at", "map_pull", "map_pull_hours",
@@ -435,9 +545,11 @@ def default_team(index: int) -> dict:
 
 
 def defaults() -> dict:
-    values = {f.id: f.start for f in FIELDS.values()}
+    values = {f.id: list(f.start) if isinstance(f.start, list) else f.start for f in FIELDS.values()}
     values["teams"] = [default_team(0)]
     values["alliance_names"] = []
+    values["defeated_team"] = {"flag": None, "war_cry": None}  # the Defeated team's own files; its name and the rest are settings
+    values["starting_players"] = []  # the players the game waits for at its start, where players may move is Equal
     return values
 
 
@@ -446,11 +558,23 @@ def known(choices: dict) -> dict:
     start: a draft or a preset from before the settings changed still opens."""
     start = defaults()
     values = start | {key: value for key, value in choices.items() if key in start}
-    for f in FIELDS.values():  # a choice that is no longer offered goes back to its start
-        if f.kind == "choice" and values[f.id] not in f.options:
+    for f in FIELDS.values():  # a value the setting can no longer have goes back to its start
+        value = values[f.id]
+        if f.kind == "choice" and value not in f.options:
+            values[f.id] = f.start
+        elif f.kind in ("many", "picks"):
+            values[f.id] = [option for option in f.options if isinstance(value, list) and option in value]
+        elif f.kind == "list" and not isinstance(value, list):
+            values[f.id] = list(f.start)
+        elif f.kind == "number" and not (isinstance(value, (int, float)) and not isinstance(value, bool) and f.low <= value <= f.high
+                                         and abs(round((value - f.low) / f.step) * f.step + f.low - value) < 1e-6):
             values[f.id] = f.start
     values["teams"] = [default_team(index) | {k: v for k, v in team.items() if k in default_team(index)}
                        for index, team in enumerate(values["teams"][:MAX_TEAMS])]
+    if not isinstance(values["defeated_team"], dict):
+        values["defeated_team"] = start["defeated_team"]
+    if not isinstance(values["starting_players"], list):
+        values["starting_players"] = []
     return values
 
 
@@ -480,12 +604,23 @@ def names_of(value: Any, what: str, problems: list[str]) -> list[str]:
     return value
 
 
+def file_of(file: Any, what: str, problems: list[str]) -> dict | None:
+    """A team's file as it is kept: the id teamfiles.py gave it and its name, or nothing."""
+    if file is None:
+        return None
+    if not (isinstance(file, dict) and isinstance(file.get("id"), int) and not isinstance(file.get("id"), bool)
+            and isinstance(file.get("name"), str) and len(file["name"]) <= 100):
+        problems.append(f"{what} is a file uploaded to the app (its id and name), or nothing.")
+        return None
+    return {"id": file["id"], "name": file["name"]}
+
+
 def checked(sent: dict) -> dict:
     """The values sent, laid over the defaults and put right in type. Raises 422 naming everything wrong."""
     problems: list[str] = []
     values = defaults()
     for key, value in sent.items():
-        if key in ("teams", "alliance_names"):
+        if key in ("teams", "alliance_names", "defeated_team", "starting_players"):
             continue
         f = FIELDS.get(key)
         if f is None:
@@ -502,11 +637,24 @@ def checked(sent: dict) -> dict:
                 problems.append(f"{f.label}: one of {', '.join(f.options)} is needed.")
             else:
                 values[key] = value
-        elif f.kind == "many":
+        elif f.kind in ("many", "picks"):
             if not isinstance(value, list) or any(v not in f.options for v in value):
                 problems.append(f"{f.label}: a list from {', '.join(f.options)} is needed.")
             else:
                 values[key] = [option for option in f.options if option in value]
+        elif f.kind == "list":
+            if isinstance(value, str):
+                value = [part.strip() for part in value.split(",") if part.strip()]
+            if not isinstance(value, list) or not all(isinstance(entry, str) for entry in value) or len(value) > MOST_LISTED:
+                problems.append(f"{f.label}: a list of {MOST_LISTED} entries at most is needed.")
+            else:
+                entries = list(dict.fromkeys(entry.strip().lower() for entry in value))
+                wrong = [entry for entry in entries if not re.match(f.pattern, entry)]
+                if wrong:
+                    shape = "a mod's id, as in mekanism" if f.pattern == MOD_ID else "a block's id, as in minecraft:iron_door"
+                    problems.append(f'{f.label}: "{wrong[0]}" is not {shape}.')
+                else:
+                    values[key] = entries
         elif f.kind == "flag":
             if not isinstance(value, bool):
                 problems.append(f"{f.label}: true or false is needed.")
@@ -519,6 +667,8 @@ def checked(sent: dict) -> dict:
 
     if not values["world_name"]:
         problems.append("World name: the world needs a name.")
+    if values["raid_nights_minimum"] > values["raid_nights_average"]:
+        problems.append("Nights between raids: the least cannot be more than the average.")
 
     alliances = sent.get("alliance_names", values["alliance_names"])
     if not isinstance(alliances, list) or len(alliances) > MAX_ALLIANCES or not all(isinstance(a, str) and len(a) <= 40 for a in alliances):
@@ -553,15 +703,19 @@ def checked(sent: dict) -> dict:
             if isinstance(entry["alliance"], bool) or entry["alliance"] not in range(len(alliances) + 1):
                 problems.append(f"{what}: its alliance is 0 (none) or the number of one of the starting alliances.")
             for kind in TEAM_FILES:
-                file = entry[kind]
-                if file is not None and not (isinstance(file, dict) and isinstance(file.get("id"), int) and not isinstance(file.get("id"), bool)
-                                             and isinstance(file.get("name"), str) and len(file["name"]) <= 100):
-                    problems.append(f"{what}: its {kind.replace('_', ' ')} is a file uploaded to the app (its id and name), or nothing.")
-                elif file is not None:
-                    entry[kind] = {"id": file["id"], "name": file["name"]}
+                entry[kind] = file_of(entry[kind], f"{what}: its {kind.replace('_', ' ')}", problems)
             values["teams"].append(entry)
         hive_teams = sum(1 for team in values["teams"] if team["hive"] is True)
         values["max_hives"] = max(values["max_hives"], hive_teams, 1)
+
+    starting = names_of(sent.get("starting_players", []), "Starting players", problems)
+    values["starting_players"] = list({name.lower(): name for name in starting}.values())  # each once, whatever its capitals
+
+    defeated = sent.get("defeated_team", values["defeated_team"])
+    if not isinstance(defeated, dict):
+        problems.append("The Defeated team: its flag and war cry are needed, or nothing for each.")
+    else:
+        values["defeated_team"] = {kind: file_of(defeated.get(kind), f"The Defeated team: its {kind.replace('_', ' ')}", problems) for kind in ("flag", "war_cry")}
 
     if problems:
         raise HTTPException(status_code=422, detail=problems)
@@ -622,8 +776,10 @@ def game_json(values: dict) -> dict:
             for alliance, name in enumerate(values["alliance_names"], start=1)
         ]
     teams["server_slots"] = values["max_players"] + values["max_starting_spectators"]
-    if "defeated_team" in teams:
-        teams["defeated_team"]["hive"] = False
+    teams["starting_players"] = values["starting_players"]  # who an Equal start waits for
+    if "defeated_team" in teams:  # a team like no other: black, led by whoever joins it first, no hive, no alliance, no anthem
+        teams["defeated_team"] |= {"hive": False, "colour": "black", "leader": "first_to_join"}
+        teams["defeated_team"] |= {kind: file for kind, file in values["defeated_team"].items() if file}
 
     world["seed"] = world["seed"] or "random"
     world |= {"game_mode": "survival", "seed_biases": {}, "world_type": "default", "generate_structures": True,
@@ -637,7 +793,7 @@ def game_json(values: dict) -> dict:
 
 class FormField(BaseModel):
     id: str = Described(description="The setting's name, as it is sent and saved.")
-    kind: str = Described(description='"number", "choice" (one of options), "many" (a list from options), "flag" (true or false) or "text".')
+    kind: str = Described(description='"number", "choice" (one of options), "many" or "picks" (a list from options; picks are shown as tick boxes in one row), "flag" (true or false), "text", or "list" (a list of ids, which may be sent as text separated by commas).')
     label: str
     help: str = Described(description="What the setting is, in a line or two: the page's Description column.")
     says: dict[str, str] = Described(description='What a value of it means, by the value as text ("true", "0", a choice\'s own word): added to the description while the setting has that value. For a "many", what each option is. Empty where there is nothing to add.')
@@ -650,12 +806,13 @@ class FormField(BaseModel):
     before_world: bool = Described(description="Whether it only has an effect before the world is made.")
     changeable: bool = Described(description="Whether the host is meant to be able to change it once the world is created: the page's Changeable column. False = fixed from then on.")
     live: bool = Described(description="Whether the game can already change it while the world runs, from HiveCraft Settings in the game. The rest of what is changeable is not applied to a running world yet.")
-    ruled: bool = Described(description="Whether the page draws a faint line above it: what follows is another kind of setting.")
+    heading: str | None = Described(description="Where it starts a group of settings on its page: the name of the box the group is in, or empty for a group with only a faint line above it. Null = it carries on the group before it.")
 
 
 class FormSection(BaseModel):
     id: str
     label: str
+    intro: str = Described(description="What the page is for, in a line or two over its settings; empty where it needs none.")
     fields: list[FormField]
 
 
@@ -673,7 +830,7 @@ class Form(BaseModel):
 class Saved(BaseModel):
     saved: bool = Described(description="Whether the host has saved a draft. False = these are the defaults.")
     saved_at: datetime | None = Described(description="When the draft was last saved, or null.")
-    choices: dict = Described(description='The draft: every setting by its id, with "teams" (a list of name, colour, leader, reserved_for, hive, alliance, flag, anthem, war_cry) and "alliance_names" (the starting alliances; a team\'s alliance is the number of one, from 1, or 0).')
+    choices: dict = Described(description='The draft: every setting by its id, with "teams" (a list of name, colour, leader, reserved_for, hive, alliance, flag, anthem, war_cry), "alliance_names" (the starting alliances; a team\'s alliance is the number of one, from 1, or 0) "defeated_team" (the flag and war cry of the team of the defeated) and "starting_players" (the Minecraft names of the players the game waits for at its start).')
     approved: list[str] = Described(description="The ids of the pages the host has approved, in the pages' order.")
     submitted_at: datetime | None = Described(description="When a setup was last submitted, or null: none has been, and a game is given none.")
     submitted_world_name: str | None = Described(description="The world name in the submitted setup, or null.")
@@ -703,7 +860,7 @@ def form_field(f: Field) -> FormField:
                      low=f.low if f.kind == "number" else None, high=f.high if f.kind == "number" else None,
                      step=f.step if f.kind == "number" else None, options=f.options,
                      when={f.when[0]: list(f.when[1])} if f.when else None, before_world=f.before_world,
-                     changeable=f.id in CHANGEABLE, live=f.id in LIVE, ruled=f.id in RULED)
+                     changeable=f.id in CHANGEABLE, live=f.id in LIVE, heading=HEADINGS.get(f.id))
 
 
 @router.get("/setup/form", response_model=Form, summary="The settings a game's setup is made of")
@@ -712,7 +869,7 @@ def form() -> Form:
     starting value, when it applies, what each of its values means, and whether it can be changed once the
     world is created. First the size of the game, then the pages in order. The page is built from this;
     nothing is read or changed."""
-    sections = [FormSection(id=section, label=label, fields=[form_field(f) for f in fields]) for section, label, fields in SECTIONS]
+    sections = [FormSection(id=section, label=label, intro=INTROS.get(section, ""), fields=[form_field(f) for f in fields]) for section, label, fields in SECTIONS]
     return Form(size=[form_field(FIELDS[name]) for name in SIZE], sections=sections, colours=COLOURS, max_teams=MAX_TEAMS,
                 max_alliances=MAX_ALLIANCES, alliance_names=ALLIANCES, team_files=TEAM_FILES, defaults=defaults())
 
@@ -776,6 +933,47 @@ def submit_setup(db: Session = Depends(session), who: Login = Depends(host)) -> 
         db.commit()
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem
+    return saved_of(row)
+
+
+@router.delete("/setup/draft", response_model=Saved, summary="Delete the draft of the game's setup",
+               responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 503: {"description": "The database is not answering."}})
+def delete_draft(db: Session = Depends(session), who: Login = Depends(host)) -> Saved:
+    """For the host: throws the draft away. Where a setup has been submitted, the draft goes back to being
+    that setup, every page approved; where none has, nothing is left and the page starts from the starting
+    values again. What a game is given is not touched. Needs the host's login."""
+    row = row_of(db)
+    if row is not None:
+        if row.submitted:
+            row.choices, row.saved_at, row.approved = row.submitted, row.submitted_at, json.dumps(SECTION_IDS)
+        else:
+            db.delete(row)
+            row = None
+        try:
+            db.commit()
+        except SQLAlchemyError as problem:
+            raise HTTPException(status_code=503, detail="The database is not answering.") from problem
+    return saved_of(row)
+
+
+@router.delete("/setup/submitted", response_model=Saved, summary="Delete the submitted setup: a game is given none",
+               responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 503: {"description": "The database is not answering."}})
+def delete_submitted(db: Session = Depends(session), who: Login = Depends(host)) -> Saved:
+    """For the host: takes back the setup that was submitted, so a game asking for one is given none (GET
+    /api/game/pairing/setup) until another is submitted. A draft that was changed since stays, as a draft;
+    a draft that is the submitted setup itself goes with it. A world that was already created keeps the
+    setup it has. Needs the host's login."""
+    row = row_of(db)
+    if row is not None and row.submitted:
+        if row.submitted == row.choices:
+            db.delete(row)
+            row = None
+        else:
+            row.submitted = row.submitted_at = None
+        try:
+            db.commit()
+        except SQLAlchemyError as problem:
+            raise HTTPException(status_code=503, detail="The database is not answering.") from problem
     return saved_of(row)
 
 

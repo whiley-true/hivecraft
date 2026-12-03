@@ -895,6 +895,65 @@
         }
       }
     },
+    "/api/game/world": {
+      "delete": {
+        "tags": [
+          "game"
+        ],
+        "summary": "Delete the paired world from the app, with its key",
+        "description": "For the host: the app forgets the world it is paired with, and the pairing key with it, so the world\ncannot pair itself again: its game freezes from its next heartbeat. The world's own files, on the\nmachine it is played on, are not touched: the app cannot reach them. A new key (POST /api/game/key)\ntyped into that world pairs it again. Needs the host's login.",
+        "operationId": "delete_world_api_game_world_delete",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Game"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/game/pairing": {
       "get": {
         "tags": [
@@ -1208,6 +1267,124 @@
           },
           "409": {
             "description": "No draft has been saved, or a page of it has not been approved."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/setup/draft": {
+      "delete": {
+        "tags": [
+          "game setup"
+        ],
+        "summary": "Delete the draft of the game's setup",
+        "description": "For the host: throws the draft away. Where a setup has been submitted, the draft goes back to being\nthat setup, every page approved; where none has, nothing is left and the page starts from the starting\nvalues again. What a game is given is not touched. Needs the host's login.",
+        "operationId": "delete_draft_api_game_setup_draft_delete",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/setup/submitted": {
+      "delete": {
+        "tags": [
+          "game setup"
+        ],
+        "summary": "Delete the submitted setup: a game is given none",
+        "description": "For the host: takes back the setup that was submitted, so a game asking for one is given none (GET\n/api/game/pairing/setup) until another is submitted. A draft that was changed since stays, as a draft;\na draft that is the submitted setup itself goes with it. A world that was already created keeps the\nsetup it has. Needs the host's login.",
+        "operationId": "delete_submitted_api_game_setup_submitted_delete",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
           },
           "503": {
             "description": "The database is not answering."
@@ -2329,7 +2506,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "\"number\", \"choice\" (one of options), \"many\" (a list from options), \"flag\" (true or false) or \"text\"."
+            "description": "\"number\", \"choice\" (one of options), \"many\" or \"picks\" (a list from options; picks are shown as tick boxes in one row), \"flag\" (true or false), \"text\", or \"list\" (a list of ids, which may be sent as text separated by commas)."
           },
           "label": {
             "type": "string",
@@ -2427,10 +2604,17 @@
             "title": "Live",
             "description": "Whether the game can already change it while the world runs, from HiveCraft Settings in the game. The rest of what is changeable is not applied to a running world yet."
           },
-          "ruled": {
-            "type": "boolean",
-            "title": "Ruled",
-            "description": "Whether the page draws a faint line above it: what follows is another kind of setting."
+          "heading": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading",
+            "description": "Where it starts a group of settings on its page: the name of the box the group is in, or empty for a group with only a faint line above it. Null = it carries on the group before it."
           }
         },
         "type": "object",
@@ -2449,7 +2633,7 @@
           "before_world",
           "changeable",
           "live",
-          "ruled"
+          "heading"
         ],
         "title": "FormField"
       },
@@ -2463,6 +2647,11 @@
             "type": "string",
             "title": "Label"
           },
+          "intro": {
+            "type": "string",
+            "title": "Intro",
+            "description": "What the page is for, in a line or two over its settings; empty where it needs none."
+          },
           "fields": {
             "items": {
               "$ref": "#/components/schemas/FormField"
@@ -2475,6 +2664,7 @@
         "required": [
           "id",
           "label",
+          "intro",
           "fields"
         ],
         "title": "FormSection"
@@ -3002,7 +3192,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Choices",
-            "description": "The draft: every setting by its id, with \"teams\" (a list of name, colour, leader, reserved_for, hive, alliance, flag, anthem, war_cry) and \"alliance_names\" (the starting alliances; a team's alliance is the number of one, from 1, or 0)."
+            "description": "The draft: every setting by its id, with \"teams\" (a list of name, colour, leader, reserved_for, hive, alliance, flag, anthem, war_cry), \"alliance_names\" (the starting alliances; a team's alliance is the number of one, from 1, or 0) \"defeated_team\" (the flag and war cry of the team of the defeated) and \"starting_players\" (the Minecraft names of the players the game waits for at its start)."
           },
           "approved": {
             "items": {

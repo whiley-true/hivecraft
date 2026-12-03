@@ -4,15 +4,41 @@
 // submitted since it was paired, which no world has been created from yet, and the draft the host has
 // saved and not submitted. The host opens a setup by choosing its row: it can be changed until its world
 // is created.
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { auth } from "../auth";
 import Players from "../components/Players.vue";
-import { status } from "../status";
+import { look, status } from "../status";
 
 type Row = { key: string; name: string; badge: string; state: string; paired: string | null; heard: string | null; note: string; edit: boolean };
 
 const router = useRouter();
+const problem = ref("");
+
+// what deleting a row does, by the row: asked of the host first, in these words
+const DELETES: Record<string, { path: string; ask: (name: string) => string }> = {
+  setup: { path: "/api/game/setup/submitted", ask: (name) => `Delete the setup "${name}"? A game asking for its setup is given none until you submit another.` },
+  draft: { path: "/api/game/setup/draft", ask: (name) => `Delete the draft "${name}"? Its unsubmitted changes are lost.` },
+  world: {
+    path: "/api/game/world",
+    ask: (name) =>
+      `Delete "${name}" from this app? The app forgets the world and its pairing key, and the world's game freezes. ` +
+      `The world's own files are not touched: the app cannot reach them. It can be paired again with a new key.`,
+  },
+};
+
+async function remove(row: Row) {
+  const how = DELETES[row.key] ?? DELETES.world;
+  if (!confirm(how.ask(row.name))) return;
+  problem.value = "";
+  try {
+    const response = await fetch(how.path, { method: "DELETE" });
+    if (!response.ok) problem.value = "It was not deleted: the app would not do it. Try again.";
+  } catch {
+    problem.value = "It was not deleted: the app is not answering. Try again.";
+  }
+  await look();
+}
 const isHost = computed(() => auth.me?.role === "host");
 
 function when(moment: string | null) {
@@ -98,6 +124,7 @@ const game = computed(() => {
         <h2>Worlds</h2>
         <RouterLink v-if="isHost" :to="{ path: '/setup', query: { new: '1' } }" class="primary">Set up new</RouterLink>
       </div>
+      <p v-if="problem" class="err" role="alert">{{ problem }}</p>
       <div v-if="worlds.length" class="table-wrap">
         <table class="list">
           <thead>
@@ -123,6 +150,7 @@ const game = computed(() => {
               <td v-if="isHost" class="actions">
                 <RouterLink v-if="row.edit" to="/setup" class="secondary small" @click.stop>Edit setup</RouterLink>
                 <span v-else-if="row.key !== 'setup'" class="hint" title="A world that has been created keeps the setup it was created with">created: setup fixed</span>
+                <button type="button" class="secondary small danger" @click.stop="remove(row)">Delete</button>
               </td>
             </tr>
           </tbody>
@@ -150,5 +178,12 @@ tr.pick:hover td {
 .small {
   padding: 3px 9px;
   font-size: 12px;
+}
+.actions > * + * {
+  margin-left: 8px;
+}
+.danger:hover {
+  border-color: var(--danger);
+  color: var(--danger);
 }
 </style>
