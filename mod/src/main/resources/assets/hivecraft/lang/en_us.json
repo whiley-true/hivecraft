@@ -185,5 +185,12 @@
   "hivecraft.host.new.said.none": "No setup is saved in the app yet",
   "hivecraft.host.new.said.none.info": "The app took the key, but nothing has been saved on its Set up game page. Open it, choose your settings and press Save.",
   "hivecraft.host.new.said.unreadable": "The app's setup could not be read",
-  "hivecraft.summary.from": "As saved in the HiveCraft app. To change it, save it there and come back."
+  "hivecraft.summary.from": "As saved in the HiveCraft app. To change it, save it there and come back.",
+  "block.hivecraft.team_chest": "Team Chest",
+  "block.hivecraft.team_chest.info": "Becomes your team's chest when placed. Every chest of a team opens the same store.",
+  "hivecraft.team_chest.title": "Team Chest: %s",
+  "hivecraft.team_chest.belongs_to": "This chest belongs to %s",
+  "hivecraft.team_chest.not_yours": "This chest belongs to another team",
+  "hivecraft.team_chest.nobodys": "This chest belongs to no team: only a player can place one",
+  "hivecraft.team_chest.limit": "Your team already has its %s team chests"
 }

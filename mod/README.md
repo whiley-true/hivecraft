@@ -127,7 +127,10 @@ A frozen game stops counting how long a chunk has been asked for, so the chunks 
 would never be let go. While the world is frozen by the mod, `WorldStart` does that counting itself each
 tick (`DistanceManager.purgeStaleTickets`, opened by the access transformer).
 
-The players the host named are the whitelisted ones, each team's reserved players and each team's leader.
+The players an Equal start waits for are the starting players: the ones the host ticked as starting on the
+app's Set up game page (`starting_players` in the setup's teams). A world whose setup has no such list, from
+before the app had it, waits as before for the whitelisted ones, each team's reserved players and each
+team's leader.
 Until 2.7.0 only the whitelist counted, so a player reserved on a team with the whitelist off was not
 waited for.
 
@@ -300,9 +303,47 @@ While there is a limit only a player can place a projector, not a turtle or a ma
 creative is not counted. With one projector to a team, two cannot take turns to keep a field up for ever.
 
 A team is the player's FTB Teams team: the party, or the player alone. HiveCraft's own teams are not
-built; when they are, `ForceFieldOwners.teamOf` is the one place to change. The list is in the world's
+built; when they are, `world/Teams` is the one place to change. The list is in the world's
 data folder as `hivecraft_force_fields.dat`. A projector that is gone is struck off the next time its
 team places one, if its chunk is loaded then.
+
+## The team chest
+
+Since 2.22.0 (`chest/`). The mod's first block: an ender chest for a team. A player places one and it
+becomes a chest of the team the player is on at that moment (`world/Teams`: the FTB Teams party, or the
+player alone), and stays that team's whoever the player joins later. Every chest of a team opens the same
+store, three rows of nine, and only a member of the team can open one: anyone else hears a locked chest and
+is told whose it is. Anyone can break a chest, with a pickaxe and as slowly as an ender chest; it drops
+itself and spills nothing, because the items are the team's (`TeamChestStorage`, in the world's data
+folder as `hivecraft_team_chests.dat`) and never in the block. Only a player can place one: a chest a
+turtle or a machine placed would be no team's.
+
+A chest placed while a player is alone belongs to the player's own team of one. A player who then joins a
+party cannot open it until they leave the party again; nothing in it is lost.
+
+| Recipe (shaped, makes one) | |
+| --- | --- |
+| `G P G` | G: a gold ingot (`#c:ingots/gold`), P: an ender pearl (`#c:ender_pearls`) |
+| `B E B` | B: any banner (`#minecraft:banners`), E: an ender chest |
+| `G P G` | |
+
+It is drawn as one dark stone chest for every team (a block model, so the lid does not swing), with a
+band, a latch and a mark on the lid in the team's colour and motes of that colour around it; the item's
+trim is gold. The colour is FTB Teams' colour for the team, or one worked out from the team's id without
+FTB Teams, and each chest keeps the colour and name it was last placed or opened with to tell the clients
+(`TeamChestBlockEntity`). The six pictures are drawn by `tools/team_chest_textures.py`.
+
+Under `[team_chests]` in `config/hivecraft-common.toml`:
+
+| Setting | Default | Does |
+| --- | --- | --- |
+| `chests_per_team` | 0 | how many chests a team may have placed; 0 is no limit. A player in creative is not held to it |
+| `rows` | 3 | rows of nine slots a store shows, 1 to 6. A store always keeps 54 slots, so fewer rows hides the rest and loses nothing |
+| `machines_can_fill` | false | whether hoppers, pipes and turtles may put items into a chest. They can never take any out: a machine cannot say whose it is. Off because items here do not travel without being carried, and because anyone's hopper could fill a team's store. Restart the server after changing it |
+
+Not built: the chest does not open to everyone when its team forfeits (there is no forfeit yet), and the
+team's flag is not drawn on the lid. The chest's look has not been seen in game yet: the model and
+pictures load without complaint in the development client, and no more is known.
 
 ## Force field machines as peripherals
 
@@ -342,6 +383,12 @@ eight tests on a real projector with a cube field seven blocks across. On 2026-1
 | Breach | an explosion costing more than the projector holds switches it off; with its Fortron back and its switch on it stays off, and comes back when the two minutes are over |
 | Run time | a projector out of run time goes off, cannot be switched on while it recharges, and comes back by itself after |
 | Team limit | a team's second projector is refused, and allowed once the first is gone (without FTB Teams, so a player alone) |
+
+`gametest/TeamChestTests` has four more, which passed on 2026-12-03 (the test server has no FTB Teams, so
+two mock players are two teams): a team's two chests are one store that another team cannot open, and
+breaking one spills nothing; with `chests_per_team` at 1 a second chest is refused until the first is
+gone; machines find no chest with `machines_can_fill` off, and with it on can put in and not take out;
+and the store, the chests' places and what a client is told come back from saving as they went in.
 
 The lines to read in the output start with `[reach]`, `[breach]`, `[run time]` and `[team limit]`. Not
 covered: a player's click, arrows, the computer methods, FTB Teams parties, and MineColonies' mobs. 2.14.0

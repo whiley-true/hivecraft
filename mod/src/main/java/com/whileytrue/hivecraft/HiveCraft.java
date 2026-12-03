@@ -1,5 +1,6 @@
 package com.whileytrue.hivecraft;
 
+import com.whileytrue.hivecraft.chest.TeamChest;
 import com.whileytrue.hivecraft.compat.ForceFields;
 import com.whileytrue.hivecraft.compat.PeripheralTargets;
 import com.whileytrue.hivecraft.net.HudPayload;
@@ -33,6 +34,7 @@ public class HiveCraft {
 
     public HiveCraft(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.COMMON, HiveConfig.SPEC);
+        TeamChest.register(modBus);
         // force fields that can be hit, and worked by a computer: only with Modular Force Field System installed
         if (ModList.get().isLoaded(ForceFields.MFFS)) ForceFields.register(modBus);
         // what the server tells every client: the counters in the corner of the screen, and to a player whose

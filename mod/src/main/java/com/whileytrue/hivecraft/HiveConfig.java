@@ -24,6 +24,13 @@ public final class HiveConfig {
     /** Projectors one team may have placed. 0: no limit. */
     public static final ModConfigSpec.IntValue PROJECTORS_PER_TEAM;
 
+    /** Team chests one team may have placed. 0: no limit. */
+    public static final ModConfigSpec.IntValue CHESTS_PER_TEAM;
+    /** Rows of nine slots a team's chest holds, 1 to 6. */
+    public static final ModConfigSpec.IntValue CHEST_ROWS;
+    /** Whether hoppers and other machines may put items into a team chest. They can never take any out. */
+    public static final ModConfigSpec.BooleanValue MACHINES_FILL_CHESTS;
+
     /** Where the HiveCraft app answers for a game hosted from this computer. Read it with appAddress(). */
     public static final ModConfigSpec.ConfigValue<String> APP_ADDRESS;
 
@@ -77,6 +84,22 @@ public final class HiveConfig {
                 .comment("How many projectors one team (FTB Teams; a player in no party is a team of one) may have placed.",
                         "Only a player can place one. 0: no limit.")
                 .defineInRange("projectors_per_team", 1, 0, 1000);
+        builder.pop();
+        builder.comment("The team chest: every chest a team places opens the same store, and only that team can open one.",
+                "The team is the one the player who placed it was on then (FTB Teams; a player in no party is a team of one).")
+                .push("team_chests");
+        CHESTS_PER_TEAM = builder
+                .comment("How many team chests one team may have placed. Only a player can place one. 0: no limit.")
+                .defineInRange("chests_per_team", 0, 0, 1000);
+        CHEST_ROWS = builder
+                .comment("Rows of nine slots in a team's store. Fewer rows later hides the rows past them; nothing in them is lost.")
+                .defineInRange("rows", 3, 1, 6);
+        MACHINES_FILL_CHESTS = builder
+                .comment("Whether hoppers, pipes and turtles may put items into a team chest, which sends them to every",
+                        "chest of that team. Nothing but a team member's hands ever takes items out. Off by default: the pack's",
+                        "rule is that items do not travel without being carried, and anyone's hopper could fill a team's store.",
+                        "Read when a chest is first looked at by a machine: restart the server after changing it.")
+                .define("machines_can_fill", false);
         builder.pop();
         SPEC = builder.build();
     }

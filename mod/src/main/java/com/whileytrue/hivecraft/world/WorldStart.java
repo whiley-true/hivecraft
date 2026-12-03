@@ -41,11 +41,13 @@ import org.slf4j.Logger;
  * When the players of a world may move. A world set up on the Host Game screen has a player start type,
  * chosen on the setup summary:
  *
- *   Equal   nobody moves until the world is pregenerated and every player the host named has been online
- *           once, so nobody has a head start
+ *   Equal   nobody moves until the world is pregenerated and every starting player has been online once,
+ *           so nobody has a head start
  *   Any     nobody moves until the world is pregenerated
  *
- * The players the host named are the whitelisted ones, those a place is kept for on a team, and each
+ * The starting players are the ones the host ticked as starting on the app's Set up game page
+ * ("starting_players" in the setup's teams). A setup from before the app had them names none: for such a
+ * world they are, as they were, the whitelisted players, those a place is kept for on a team, and each
  * team's leader.
  *
  * Until then the game is held: every player who is in it stands where they are. They can look around, chat
@@ -130,10 +132,14 @@ public final class WorldStart {
             equal = "equal".equals(world.get("player_start_type").getAsString());
 
             LinkedHashSet<String> names = new LinkedHashSet<>();
-            if (teams != null && teams.has("whitelisted")) {
+            boolean ticked = teams != null && teams.has("starting_players") && teams.get("starting_players").isJsonArray();
+            if (ticked) {
+                teams.getAsJsonArray("starting_players").forEach(name -> names.add(name.getAsString().toLowerCase(Locale.ROOT)));
+            }
+            if (!ticked && teams != null && teams.has("whitelisted")) {
                 teams.getAsJsonArray("whitelisted").forEach(name -> names.add(name.getAsString().toLowerCase(Locale.ROOT)));
             }
-            if (teams != null && teams.has("teams")) {
+            if (!ticked && teams != null && teams.has("teams")) {
                 for (JsonElement entry : teams.getAsJsonArray("teams")) {
                     JsonObject team = entry.getAsJsonObject();
                     if (team.has("reserved_for")) {

@@ -1,11 +1,10 @@
 package com.whileytrue.hivecraft.compat;
 
 import com.whileytrue.hivecraft.HiveConfig;
-import java.lang.reflect.Method;
+import com.whileytrue.hivecraft.world.Teams;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -33,9 +32,8 @@ import net.neoforged.neoforge.event.level.BlockEvent;
  * one of its own is gone. Only a player can place a projector while there is a limit: a turtle or
  * a machine placing one would belong to no team.
  *
- * <p>A team is the player's FTB Teams team (its party, or the player's own team of one), reached by
- * name; without FTB Teams every player is a team. HiveCraft's own teams are not built yet: when
- * they are, {@link #teamOf} is the one place to change.
+ * <p>A team is the player's FTB Teams team (its party, or the player's own team of one); without
+ * FTB Teams every player is a team ({@link Teams}).
  *
  * <p>Kept in the world's data folder as hivecraft_force_fields.dat. A projector that is gone is
  * struck off the next time its team places one, if its chunk is loaded then; one in an unloaded
@@ -68,23 +66,9 @@ public final class ForceFieldOwners extends SavedData {
         owners.setDirty();
     }
 
-    /** The team a player belongs to: the FTB Teams team, or the player alone. */
+    /** The team a player belongs to ({@link Teams#of}). */
     public static UUID teamOf(Player player) {
-        try {
-            Object api = Class.forName("dev.ftb.mods.ftbteams.api.FTBTeamsAPI").getMethod("api").invoke(null);
-            Class<?> apiType = Class.forName("dev.ftb.mods.ftbteams.api.FTBTeamsAPI$API");
-            if ((Boolean) apiType.getMethod("isManagerLoaded").invoke(api)) {
-                Object manager = apiType.getMethod("getManager").invoke(api);
-                Method find = Class.forName("dev.ftb.mods.ftbteams.api.TeamManager").getMethod("getTeamForPlayerID", UUID.class);
-                Optional<?> team = (Optional<?>) find.invoke(manager, player.getUUID());
-                if (team.isPresent()) {
-                    return (UUID) Class.forName("dev.ftb.mods.ftbteams.api.Team").getMethod("getTeamId").invoke(team.get());
-                }
-            }
-        } catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
-            // no FTB Teams, or a changed one: every player is a team
-        }
-        return player.getUUID();
+        return Teams.of(player);
     }
 
     private static boolean isProjector(BlockState state) {

@@ -1,6 +1,8 @@
 package com.whileytrue.hivecraft.client;
 
 import com.whileytrue.hivecraft.HiveCraft;
+import com.whileytrue.hivecraft.chest.TeamChest;
+import com.whileytrue.hivecraft.chest.TeamChestBlockEntity;
 import com.whileytrue.hivecraft.net.HudPayload;
 import com.whileytrue.hivecraft.net.SettingsPayload;
 import com.whileytrue.hivecraft.world.WorldRules;
@@ -22,6 +24,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -39,6 +42,12 @@ public class HiveCraftClient {
     public HiveCraftClient(IEventBus modBus) {
         modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAboveAll(
                 ResourceLocation.fromNamespaceAndPath(HiveCraft.ID, "counters"), HudCounters::render));
+        // a team chest's trim is its team's colour, and gold in the hand, where it is no team's yet
+        modBus.addListener((RegisterColorHandlersEvent.Block event) -> event.register((state, level, pos, tint) ->
+                tint != 0 ? -1 : level != null && pos != null && level.getBlockEntity(pos) instanceof TeamChestBlockEntity chest
+                        ? chest.colour() : TeamChestBlockEntity.GOLD, TeamChest.BLOCK.get()));
+        modBus.addListener((RegisterColorHandlersEvent.Item event) -> event.register((stack, tint) ->
+                tint != 0 ? -1 : 0xFF000000 | TeamChestBlockEntity.GOLD, TeamChest.ITEM.get()));
         // the counters are a world's: none is left on the screen for the next one
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             HudPayload.setLatest(HudPayload.NOTHING);
