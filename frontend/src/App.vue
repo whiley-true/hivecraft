@@ -1,38 +1,155 @@
-<template>
-  <header>
-    <strong>HiveCraft</strong>
-    <nav>
-      <RouterLink to="/">Home</RouterLink>
-      <RouterLink to="/setup">Set up game</RouterLink>
-      <RouterLink to="/wiki">Wiki</RouterLink>
-    </nav>
-  </header>
-  <RouterView />
-</template>
+<script setup lang="ts">
+// The shell every page sits in. There are three:
+//  - nobody logged in: the login page alone (and a player's first login: choosing their password, alone);
+//  - a player: a sidebar on the left that folds to a strip of icons (the HiveCraft name, the way home; at
+//    its foot the wiki with its pages, Settings, Log out, and the world the app is paired with), the page
+//    on the right;
+//  - the host: a bar across the top (the name, the wiki, Log out) in colours of its own, so the host's pages
+//    are never taken for a player's.
+import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { auth, logOut, loginTab } from "./auth";
+import { status, watchStatus } from "./status";
+import { theme } from "./theme";
 
-<style>
-body {
-  margin: 0;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+type PageInfo = { slug: string; title: string; category: string; order: number };
+
+const route = useRoute();
+const router = useRouter();
+const collapsed = ref(false);
+try {
+  collapsed.value = localStorage.getItem("hc.sidebar") === "collapsed";
+} catch {
+  /* a browser that keeps nothing: the sidebar starts open */
 }
-header {
-  display: flex;
-  gap: 2rem;
-  align-items: baseline;
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid #ddd;
+watch(collapsed, (now) => {
+  try {
+    localStorage.setItem("hc.sidebar", now ? "collapsed" : "open");
+  } catch {
+    /* ignore */
+  }
+});
+
+const isHost = computed(() => auth.me?.role === "host");
+// the host's colours for the host's pages, and for the login page while its Host tab is open
+watchEffect(() => {
+  const hosting = auth.me ? isHost.value : loginTab.value === "host";
+  document.documentElement.dataset.theme = hosting ? "host" : theme.value;
+});
+
+const pages = ref<PageInfo[]>([]);
+// the wiki's pages under their categories, uncategorised first, in the order the API gave them; the front
+// page is the Wiki link itself
+const groups = computed(() => {
+  const found = new Map<string, PageInfo[]>();
+  for (const info of pages.value) {
+    if (info.slug === "index") continue;
+    if (!found.has(info.category)) found.set(info.category, []);
+    found.get(info.category)!.push(info);
+  }
+  return [...found].sort(([a], [b]) => (a === "" ? -1 : b === "" ? 1 : 0));
+});
+const inWiki = computed(() => route.path === "/wiki" || route.path.startsWith("/wiki/"));
+
+async function loadWiki() {
+  try {
+    const response = await fetch("/api/wiki");
+    if (response.ok) pages.value = await response.json();
+  } catch {
+    /* the sidebar keeps the Wiki link alone */
+  }
 }
-header nav {
-  display: flex;
-  gap: 1rem;
+
+const world = computed(() => {
+  if (status.failed) return { led: "", label: "the app is not answering" };
+  const paired = status.game?.world;
+  if (!paired) return { led: "dim", label: "no world paired" };
+  const name = paired.name || "a world with no name";
+  return { led: paired.online ? "on" : "dim", label: name, title: `${name}: ${paired.online ? "its game is running" : "its game is not running"}` };
+});
+
+async function leave() {
+  await logOut();
+  if (!auth.me) router.push("/login");
 }
-header a.router-link-active {
-  font-weight: 600;
-}
-main {
-  max-width: 60rem;
-  margin: 2rem auto;
-  padding: 0 1.5rem;
-}
-</style>
+
+// the app is only asked about its world while someone is logged in
+let stop = () => {};
+watch(
+  () => auth.me,
+  (me) => {
+    stop();
+    stop = me && !me.temporary ? watchStatus() : () => {};
+  },
+  { immediate: true },
+);
+onMounted(loadWiki);
+onUnmounted(() => stop());
+</script>
+
+<template>
+  <RouterView v-if="!auth.me || auth.me.temporary" />
+
+  <div v-else-if="isHost" class="host-shell">
+    <header class="topbar">
+      <RouterLink to="/" class="brand" title="Home">
+        <h1><span>HIVE</span>CRAFT</h1>
+        <span class="badge">Host</span>
+      </RouterLink>
+      <nav aria-label="Pages">
+        <RouterLink to="/wiki" :class="{ active: inWiki }">Wiki</RouterLink>
+      </nav>
+      <div class="who">
+        <span class="muted" title="Logged in as the host">{{ auth.me.username }}</span>
+        <button type="button" class="secondary" @click="leave">Log out</button>
+      </div>
+    </header>
+    <div class="content">
+      <RouterView />
+    </div>
+  </div>
+
+  <div v-else class="shell" :class="{ collapsed }">
+    <aside class="sidebar">
+      <div class="brand">
+        <button class="collapse" :title="collapsed ? 'Expand sidebar' : 'Collapse sidebar'" :aria-expanded="!collapsed" @click="collapsed = !collapsed">
+          {{ collapsed ? "»" : "«" }}
+        </button>
+        <RouterLink to="/" title="Home">
+          <h1><span>H<i>IVE</i></span><em>C<i>RAFT</i></em></h1>
+        </RouterLink>
+      </div>
+      <nav class="nav pages" aria-label="Pages">
+        <RouterLink to="/wiki" class="first" :class="{ active: inWiki }" title="Wiki">
+          <span class="icon">?</span>
+          <span class="label">Wiki</span>
+        </RouterLink>
+        <div v-if="groups.length" class="sub">
+          <template v-for="[category, entries] in groups" :key="category">
+            <h2 v-if="category" :title="category">{{ category }}</h2>
+            <RouterLink v-for="entry in entries" :key="entry.slug" :to="`/wiki/${entry.slug}`" active-class="active" :title="entry.title">
+              <span class="label">{{ entry.title }}</span>
+            </RouterLink>
+          </template>
+        </div>
+        <RouterLink to="/settings" active-class="active" title="Settings">
+          <span class="icon">⚙</span>
+          <span class="label">Settings</span>
+        </RouterLink>
+        <button type="button" :title="`Log out (${auth.me.username})`" @click="leave">
+          <span class="icon">⏻</span>
+          <span class="label">Log out</span>
+        </button>
+      </nav>
+      <div class="side-footer">
+        <RouterLink to="/" class="world" :title="world.title ?? world.label" style="text-decoration: none">
+          <span class="led" :class="world.led" />
+          <span class="label">{{ world.label }}</span>
+        </RouterLink>
+      </div>
+    </aside>
+    <div class="content">
+      <RouterView />
+    </div>
+  </div>
+</template>

@@ -16,7 +16,7 @@ import org.slf4j.Logger;
  * The world's link to the HiveCraft app. A game runs only while the app is running and paired with this
  * world (WorldStart freezes it otherwise).
  *
- * The host has the app make a pairing key on its home page, where it is shown once, and types it into the
+ * The host has the app make a pairing key on its Set up game page, where it is shown once, and types it into the
  * game: on the Host Game screen, or with /hivecraft pair. Every five seconds the world sends the app a heartbeat,
  * POST /api/game/heartbeat, with that key and the world's own id. The first world to send one is the world
  * the app is paired with; any other is refused until the host has the app make a new key, which lets go of
@@ -154,8 +154,8 @@ public final class AppLink {
             case UP -> "paired with this world";
             case SILENT -> "not answering";
             case UNHEALTHY -> "answering, but not well: is its database up?";
-            case WRONG_KEY -> "refusing this world's pairing key: make a new one on the app's home page, then /hivecraft pair <key>";
-            case OTHER_WORLD -> "paired with another world: make a new key on the app's home page, then /hivecraft pair <key>";
+            case WRONG_KEY -> "refusing this world's pairing key: make a new one on the app's Set up game page, then /hivecraft pair <key>";
+            case OTHER_WORLD -> "paired with another world: make a new key on the app's Set up game page, then /hivecraft pair <key>";
             case UNPAIRED, INVALID -> next.name();
         });
     }

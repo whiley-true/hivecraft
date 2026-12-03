@@ -66,7 +66,7 @@ import org.slf4j.Logger;
  *
  *   /hivecraft app                  how the link stands
  *   /hivecraft app <address>        where the app answers, if not at 127.0.0.1:8200
- *   /hivecraft pair <key>           the app's pairing key, from its home page
+ *   /hivecraft pair <key>           the app's pairing key, from its Set up game page
  *
  * Whatever the game is held for, the world is frozen as well as the players, as /tick freeze does it:
  * nothing grows, burns, or moves, mobs stand still, and no time passes. That goes for the pregeneration
@@ -156,7 +156,7 @@ public final class WorldStart {
         HiveWorldData data = HiveWorldData.get(server);
         app = new AppLink(data.app(), data.appKey(), data.worldId(), server.getWorldData().getLevelName());
         if (app.state() == AppLink.State.UNPAIRED) {
-            LOGGER.warn("HiveCraft: this world is not paired with the app, so it is frozen: /hivecraft pair <key>, with a key made on the app's home page");
+            LOGGER.warn("HiveCraft: this world is not paired with the app, so it is frozen: /hivecraft pair <key>, with a key made on the app's Set up game page");
         }
         app.check();
     }

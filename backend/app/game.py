@@ -1,6 +1,6 @@
 """The link between the app and the one world it serves.
 
-The host has the app make a pairing key on the home page. It is shown once, then and there: the app keeps
+The host has the app make a pairing key on the Set up game page. It is shown once, then and there: the app keeps
 only a hash of it, so it cannot be shown again, only replaced. The host types it into the game (the Host
 Game screen, or /hivecraft pair on a server). The game then sends a heartbeat every few
 seconds with that key and its world's id; the first world to do so is the one the app is paired with, and
@@ -10,14 +10,12 @@ Making a new key replaces the old one and lets go of the world, so the world tha
 until the host types the new key into it. That is how the app is pointed at another world, and what to do
 when a key is lost. An app that has never made a key accepts no game.
 
-The host's routes (GET /api/game, POST /api/game/key) have no login yet: they are safe only because
-docker-compose.yml publishes the app on this machine alone. They must have one before that changes.
+GET /api/game is for anyone logged in to the app; POST /api/game/key is for the host alone (auth.py).
 """
 
 import hashlib
 import secrets
-from collections.abc import Iterator
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -25,7 +23,8 @@ from sqlalchemy import DateTime, String
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from .db import Base, SessionLocal
+from .auth import Login, host, signed_in
+from .db import Base, aware, now, session  # noqa: F401  (setup.py and the tests take them from here)
 
 router = APIRouter(prefix="/api/game", tags=["game"])
 
@@ -62,20 +61,6 @@ def plain(key: str) -> str:
 
 def hashed(key: str) -> str:
     return hashlib.sha256(plain(key).encode()).hexdigest()
-
-
-def now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def aware(moment: datetime | None) -> datetime | None:
-    """SQLite hands times back without their zone; they were all stored in UTC."""
-    return moment.replace(tzinfo=timezone.utc) if moment and moment.tzinfo is None else moment
-
-
-def session() -> Iterator[Session]:
-    with SessionLocal() as db:
-        yield db
 
 
 def link_of(db: Session) -> GameLink:
@@ -142,21 +127,21 @@ def game_of(link: GameLink) -> Game:
 
 
 @router.get("", response_model=Game, summary="Whether there is a pairing key, and the paired world",
-            responses={503: {"description": "The database is not answering."}})
-def game(db: Session = Depends(session)) -> Game:
-    """For the host: whether a pairing key has been made, and the world the app is paired with, with whether
-    its game is running now. The key is not given: it is shown once, when it is made (POST /api/game/key).
-    No login yet: reachable from the host's own machine only."""
+            responses={401: {"description": "Nobody is logged in."}, 503: {"description": "The database is not answering."}})
+def game(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Game:
+    """For anyone logged in, player or host: whether a pairing key has been made, and the world the app is
+    paired with, with whether its game is running now. The key is not given: it is shown once, when it is
+    made (POST /api/game/key)."""
     return game_of(link_of(db))
 
 
 @router.post("/key", response_model=NewKey, summary="Make a new pairing key and let go of the world",
-             responses={503: {"description": "The database is not answering."}})
-def make_key(db: Session = Depends(session)) -> NewKey:
+             responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 503: {"description": "The database is not answering."}})
+def make_key(db: Session = Depends(session), who: Login = Depends(host)) -> NewKey:
     """For the host: makes a pairing key, the first or a replacement, and answers with it this once; only
     its hash is kept. Any key before it stops working and the paired world is forgotten, so that world's
     game freezes from its next heartbeat until the new key is typed into it; the first world given the new
-    key becomes the paired one. No login yet: reachable from the host's own machine only."""
+    key becomes the paired one. Needs the host's login."""
     link = link_of(db)
     key = new_key()
     link.key_hash = hashed(key)

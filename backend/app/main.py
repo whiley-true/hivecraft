@@ -7,13 +7,17 @@ from fastapi.responses import FileResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from .auth import router as auth_router
 from .config import settings
 from .db import engine
 from .game import router as game_router
+from .players import router as players_router
 from .setup import router as setup_router
 from .wiki import router as wiki_router
 
 app = FastAPI(title="HiveCraft v2")
+app.include_router(auth_router)
+app.include_router(players_router)
 app.include_router(game_router)
 app.include_router(setup_router)
 app.include_router(wiki_router)
@@ -39,10 +43,15 @@ if STATIC and (STATIC / "index.html").is_file():
 
     @app.get("/{path:path}", include_in_schema=False)
     def frontend(path: str) -> FileResponse:
-        """A built file when the path names one, else index.html: the frontend does its own routing."""
+        """A built file when the path names one, else index.html: the frontend does its own routing.
+
+        index.html is asked for afresh every time (no-cache): it names the built files, whose names change
+        with every build, so a browser that kept an old copy would go on showing the old pages after an
+        update. The built files themselves never change under one name, so they may be kept."""
         if path.startswith("api/"):
             raise HTTPException(status_code=404)
         target = (STATIC / path).resolve()
-        if target.is_file() and STATIC in target.parents:
-            return FileResponse(target)
-        return FileResponse(STATIC / "index.html")
+        if target.is_file() and STATIC in target.parents and target.name != "index.html":
+            kept = "public, max-age=31536000, immutable" if "assets" in target.relative_to(STATIC).parts else "no-cache"
+            return FileResponse(target, headers={"Cache-Control": kept})
+        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})

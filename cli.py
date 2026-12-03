@@ -1,11 +1,13 @@
 """The one entry point for running HiveCraft. run_cli.cmd (Windows) and run_cli.sh (Linux, macOS) start it,
 installing what it needs (requirements.txt) into .venv the first time.
 
-    python cli.py                      the menu: Start, Stop, Open, Backups, World, Settings. Its first run asks
-                                       how this machine hosts (HOST_MODE in .env: pc or server), and Start
-                                       then does all of it: the app, and on a server its setup and the server
-    python cli.py start                run the app in Docker (the database and the app) and open it
+    python cli.py                      the menu: Start, Stop, Open, Check, Backups, World, Settings. Its first run asks
+                                       how this machine hosts (HOST_MODE in .env: pc or server). Start HiveCraft
+                                       is the app; a server has Start the server too, which sets it up the first time
+    python cli.py start                run the app in Docker (the database and the app) and open it; while the
+                                       app has no host, asks for the host's Minecraft name and password first
     python cli.py stop                 stop it; nothing is deleted
+    python cli.py check                whether everything HiveCraft needs is on this machine, for how it hosts
     python cli.py backup [label ...] [--force]
     python cli.py restore [name] [--yes]
     python cli.py backups              list the backups
@@ -24,6 +26,7 @@ Commands for working on HiveCraft itself are in dev.py.
 from __future__ import annotations
 
 import functools
+import json
 import os
 import re
 import socket
@@ -87,15 +90,22 @@ def tell_game_where_app_is() -> None:
     file.write_text(text, encoding="utf-8")
 
 
-def start(open_browser: bool = True) -> None:
+def start(open_browser: bool = True) -> bool:
+    """Runs the app and opens it. True when the host's login was made on the way, which opens the browser on
+    the login page instead."""
     require_docker()
     ensure_env()
     tell_game_where_app_is()
+    # the app is in a container and cannot look in Prism Launcher: the names found there go in with it
+    os.environ.setdefault("HOST_NAMES", ",".join(prism_names()))
     if run("docker", "compose", "up", "-d", "--build", "--wait") != 0:
         raise Problem('HiveCraft did not start. The lines above say why; "docker compose logs" has more.')
     click.secho(f"\nHiveCraft is running at {app_url()}", fg="green")
+    if sys.stdin.isatty() and make_host_login():
+        return True  # the browser is open on the host's login
     if open_browser:
         webbrowser.open(app_url())
+    return False
 
 
 def stop() -> None:
@@ -274,6 +284,21 @@ def prism_instances() -> list[Path]:
     """The minecraft folders of the Prism Launcher instances on this machine, the last used first."""
     found = [p for root in PRISM for name in ("minecraft", ".minecraft") for p in root.glob(f"instances/*/{name}") if p.is_dir()]
     return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)[:5]
+
+
+def prism_names() -> list[str]:
+    """The Minecraft names of the accounts in Prism Launcher, the one in use first: offered in the app when
+    the host's login is made (backend/app/auth.py has the same search, for the app run outside Docker). Only
+    the names are read from accounts.json."""
+    names: list[str] = []
+    for root in PRISM:
+        try:
+            accounts = json.loads((root / "accounts.json").read_text(encoding="utf-8"))["accounts"]
+            accounts = sorted(accounts, key=lambda account: not account.get("active"))
+            names += [account["profile"]["name"] for account in accounts if account.get("profile", {}).get("name")]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return [name for name in dict.fromkeys(names) if re.fullmatch(r"[A-Za-z0-9_]{1,16}", name)]
 
 
 def hidden_window():
@@ -571,48 +596,314 @@ def welcome() -> bool:
                         raise
                     click.secho(str(exc), fg="red")
     except Problem:
-        return bool(host_mode())
+        if not host_mode():
+            return False
+    click.echo()
+    if check_asking():  # so a new host sees what is missing before the first Start
+        click.echo()
+        click.pause("Press any key to open the menu ...")
     return True
 
 
-def start_everything() -> None:
-    """Start HiveCraft, whatever that takes here: the app; on a dedicated server its first setup too, then the
-    server itself, whose console this window becomes."""
-    mode = host_mode()
-    folder = server.server_dir()
-    first = mode == "server" and not server.installed(folder)
-    steps = ["start the app"] + (["set the server up"] if first else []) + (["run the server"] if mode == "server" else [])
+def app_asked(path: str, send: dict | None = None) -> tuple[int, dict]:
+    """Asks the app on this machine (a POST when there is something to send). Its answer's status and JSON;
+    0 and nothing when it did not answer."""
+    import urllib.error
+    import urllib.request
 
-    def step(number: int) -> None:
-        if len(steps) > 1:
-            click.secho(f"{'' if number == 1 else chr(10)}Step {number} of {len(steps)}: {steps[number - 1]}", fg="yellow", bold=True)
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{env_value('APP_PORT', '8200')}{path}",
+        data=None if send is None else json.dumps(send).encode(), headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status, json.load(response)
+    except urllib.error.HTTPError as refused:
+        try:
+            return refused.code, json.load(refused)
+        except ValueError:
+            return refused.code, {}
+    except (OSError, ValueError):
+        return 0, {}
 
-    step(1)
-    show = mode == "pc" or first  # a server's host needs the app's pages only while setting up
-    if listening(env_value("APP_PORT", "8200")):
-        click.echo(f"The app is already running at {app_url()}.")
-        if show:
-            webbrowser.open(app_url())
+
+def make_host_login() -> bool:
+    """While the app has no host: asks for the host's Minecraft name (the ones found in Prism Launcher are
+    offered) and a password, and makes the host's login in the app (POST /api/auth/host/setup), which keeps
+    the name and a hash of the password; nothing of it is kept here. Then opens the browser on the app's
+    login page, filled in for the host: the address carries a ticket the app made for this (good once, for
+    five minutes), not the password. True when it did. Does nothing once the app has a host.
+    It can be skipped: the app's login page makes the host's login too, on its Host tab."""
+    import questionary
+
+    status, state = app_asked("/api/auth")
+    if status != 200 or state.get("host_exists"):
+        return False
+    click.echo("\nThis app has no host yet. Choose the host's login: the Minecraft name you play as, and a password.")
+    other, skip = object(), object()
+    try:
+        name = other
+        found = prism_names()
+        if found:
+            items = [Item(found_name, "found in Prism Launcher", found_name) for found_name in found]
+            name = choose("The host's Minecraft name", items + [Item("Another name", value=other), Item("Skip", "make it in the app instead", skip)])
+            if name is None or name is skip:
+                raise Problem("Cancelled.")
+        while name is other or not re.fullmatch(r"[A-Za-z0-9_]{1,16}", name):
+            if name is not other:
+                click.secho("A Minecraft name is letters, numbers and _, 16 at most.", fg="red")
+            name = ask("The host's Minecraft name (empty to skip)")
+            if not name:
+                raise Problem("Cancelled.")
+        while True:
+            password = answer_to(questionary.password("A password for the host (8 letters at least, empty to skip)", qmark=">", style=style()))
+            if not password:
+                raise Problem("Cancelled.")
+            if len(password) < 8:
+                click.secho("It needs 8 letters at least.", fg="red")
+            elif answer_to(questionary.password("The password again", qmark=">", style=style())) != password:
+                click.secho("The two were not the same.", fg="red")
+            else:
+                break
+    except Problem:
+        click.echo("Skipped: the Host tab of the app's first page makes the host's login instead.")
+        return False
+    status, answer = app_asked("/api/auth/host/setup", {"username": name, "password": password})
+    if status == 200:
+        # after the #, so the ticket is never sent anywhere but to the page, which takes it out of the address
+        ticket = app_asked("/api/auth/host/ticket", {"username": name, "password": password})[1].get("ticket", "")
+        webbrowser.open(f"{app_url()}/login#host={name}" + (f"&ticket={ticket}" if ticket else ""))
+        click.secho("Browser opened to host login, complete login there to continue setting up a new world", fg="green")
+        return True
+    if status == 409:
+        click.echo("The app was given a host in the meantime: log in as them on its Host tab.")
     else:
-        start(open_browser=show)
-    if mode == "pc":
-        click.echo("\nA new game is set up on the app's Set up game page, then made in the game: Host Game, New Game from App.")
-        return
+        detail = answer.get("detail")
+        click.secho(f"The host's login was not made{': ' + detail if isinstance(detail, str) else ''}. The app's Host tab makes it instead.", fg="red")
+    return False
 
-    if first:
-        step(2)
+
+def start_app() -> None:
+    """Start HiveCraft: the app, opened in the browser. The same however the world is hosted; a dedicated
+    server is started on its own (start_server), once its game is set up in the app. The menu does not
+    offer it while the app is running: Open the app is the way to it then."""
+    if start():
+        return
+    click.echo("\nA new game is set up on the app's Set up game page: save a setup there and make a pairing key.")
+    if host_mode() == "server":
+        click.echo("Then choose Start the server here; its first start asks for the key.")
+    else:
+        click.echo("Then make the world in the game: Host Game, New Game from App.")
+
+
+def start_server() -> None:
+    """Run the dedicated server, whose console this window becomes; its first start sets it up first, taking
+    the game from the app. The app has to be running: the server is set up from it and frozen without it."""
+    if not listening(env_value("APP_PORT", "8200")):
+        raise Problem("The app is not running. Choose Start HiveCraft first: the server takes its game from the app.")
+    folder = server.server_dir()
+    if not server.installed(folder):
+        click.secho("Step 1 of 2: set the server up", fg="yellow", bold=True)
         click.echo(
-            "The server takes its game from the app, which is open in your browser:\n"
-            "  1. fill in the Set up game page and save it\n"
-            "  2. make a pairing key on the home page; it is asked for below\n"
+            "The server takes its game from the app's Set up game page:\n"
+            "  1. choose everything about the game there and save it\n"
+            "  2. make a pairing key there; it is asked for below\n"
         )
         server_setup_from_menu()
         if not server.agreed(folder):
-            raise Problem("The server is set up but cannot run until the licence is agreed to. Choose Start HiveCraft again to agree.")
+            raise Problem("The server is set up but cannot run until the licence is agreed to. Choose Start the server again to agree.")
+        click.secho("\nStep 2 of 2: run the server", fg="yellow", bold=True)
     elif not server.agree(folder, False):
         raise Problem("The server cannot run until the licence is agreed to.")
-    step(len(steps))
     server.start()
+
+
+# ---------------------------------------------------------------- what HiveCraft needs
+
+
+@dataclass
+class Check:
+    name: str
+    ok: bool | None  # None: not wrong, but worth saying (a server not set up yet, a port in use by the server)
+    said: str
+    fix: str = ""  # what to do about it, when it is not ok
+
+
+def app_answers(port: str) -> bool:
+    """Whether what listens on the port is the HiveCraft app."""
+    import json
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=3) as response:
+            return json.load(response).get("status") == "ok"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def total_memory() -> int | None:
+    """This machine's memory in bytes; None when it cannot be told."""
+    try:
+        if WINDOWS:
+            import ctypes
+
+            class Status(ctypes.Structure):
+                _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+                    (name, ctypes.c_ulonglong) for name in ("total", "free", "page", "page_free", "virtual", "virtual_free", "extended")
+                ]
+
+            status = Status()
+            status.length = ctypes.sizeof(Status)
+            return status.total if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
+        if sys.platform == "darwin":
+            import subprocess
+
+            return int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=10).stdout)
+        return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def check_docker() -> Check:
+    import shutil
+
+    if not shutil.which("docker"):
+        return Check("Docker", False, "not installed", "Install Docker Desktop (https://www.docker.com/products/docker-desktop/); the app runs in it."
+                     if WINDOWS or sys.platform == "darwin" else "Install Docker Engine (https://docs.docker.com/engine/install/); the app runs in it.")
+    try:
+        require_docker()
+    except Problem as exc:
+        return Check("Docker", False, "installed, but not running", str(exc))
+    return Check("Docker", True, "running")
+
+
+def check_app_port() -> Check:
+    port = env_value("APP_PORT", "8200")
+    if not listening(port):
+        return Check("App port", True, f"{port} is free")
+    if app_answers(port):
+        return Check("App port", True, f"{port}: the HiveCraft app is running on it")
+    return Check("App port", False, f"{port} is in use by another program", "Close that program, or choose another app port in Settings.")
+
+
+def check_game_folder() -> Check:
+    value = env_value("GAME_DIR")
+    if not value:
+        return Check("Game folder", False, "not set", "Set it in Settings: the instance's minecraft folder.")
+    if not Path(value).is_dir():
+        return Check("Game folder", False, f"not a folder: {value}", "Set it again in Settings.")
+    if not (Path(value) / "mods").is_dir():
+        return Check("Game folder", False, f"holds no mods folder: {value}", "It should be the HiveCraft instance's minecraft folder. Set it again in Settings.")
+    return Check("Game folder", True, value)
+
+
+def check_mod() -> Check:
+    """The HiveCraft mod in the game folder, and whether it is this copy of HiveCraft's version: the app and
+    the mod are made for each other."""
+    mods = Path(env_value("GAME_DIR")) / "mods"
+    if not env_value("GAME_DIR") or not mods.is_dir():
+        return Check("HiveCraft mod", None, "not looked for: there is no game folder")
+    found = sorted(found.group(1) for jar in mods.glob("hivecraft-*.jar") if (found := re.fullmatch(r"hivecraft-(\d+(?:\.\d+)*)\.jar", jar.name)))
+    wanted = version()
+    put = f"Put hivecraft-{wanted}.jar in {mods}"
+    if not found:
+        return Check("HiveCraft mod", False, "not in the game folder's mods", f"{put}.")
+    if len(found) > 1:
+        return Check("HiveCraft mod", False, f"more than one in the game folder's mods: {', '.join(found)}", f"Keep hivecraft-{wanted}.jar only.")
+    if found[0] != wanted:
+        return Check("HiveCraft mod", False, f"the game has {found[0]}; this copy of HiveCraft is {wanted}", f"{put}, in place of the other.")
+    return Check("HiveCraft mod", True, wanted)
+
+
+def check_java() -> Check:
+    try:
+        return Check(f"Java {server.JAVA_VERSION}", True, server.find_java())
+    except Problem as exc:
+        return Check(f"Java {server.JAVA_VERSION}", False, "not found", str(exc))
+
+
+def check_memory() -> Check:
+    amount = env_value("SERVER_MEMORY", "16G")
+    asked = re.fullmatch(r"(\d+)([GgMm])", amount)
+    total = total_memory()
+    if not asked or total is None:
+        return Check("Memory", None, f"not checked: the server is given {amount}")
+    wanted = int(asked.group(1)) * (1024 ** 3 if asked.group(2) in "Gg" else 1024 ** 2)
+    has = f"this machine has {total / 1024 ** 3:.0f} GB; the server is given {amount}"
+    if total < wanted:
+        return Check("Memory", False, has, "Give the server less (Server memory in Settings), or use a machine with more.")
+    if total < wanted + 4 * 1024 ** 3:  # the app, its database and the machine itself need some too
+        return Check("Memory", None, f"{has}, which leaves little for the app and the machine itself")
+    return Check("Memory", True, has)
+
+
+def check_server() -> list[Check]:
+    folder = server.server_dir()
+    there = server.installed(folder)
+    port = server_port()
+    if not listening(port):
+        on_port = Check("Server port", True, f"{port} is free")
+    elif there:
+        on_port = Check("Server port", None, f"{port} is in use: right if the server is running now")
+    else:
+        on_port = Check("Server port", False, f"{port} is in use by another program", "Close that program, or choose another server port in Settings.")
+    if not there:
+        state = Check("Server", None, "not set up yet: Start the server sets it up")
+    elif not server.agreed(folder):
+        state = Check("Server", None, "set up; the Minecraft licence is not agreed to yet: Start the server asks")
+    else:
+        state = Check("Server", True, f"set up in {folder}")
+    return [on_port, state]
+
+
+def requirements() -> list[Check]:
+    checks = [check_docker(), check_app_port(), check_game_folder(), check_mod()]
+    if host_mode() == "server":
+        checks += [check_java(), check_memory(), *check_server()]
+    return checks
+
+
+def check_requirements() -> None:
+    """Says, line by line, whether what HiveCraft needs on this machine is here, for how it is hosted."""
+    try:
+        "✓✗".encode(sys.stdout.encoding or "ascii")
+        marks = {True: "✓", False: "✗", None: "-"}
+    except (UnicodeError, LookupError):
+        marks = {True: "ok", False: "XX", None: "--"}
+    colours = {True: "green", False: "red", None: "yellow"}
+    mode = host_mode()
+    click.echo(f"Checking what HiveCraft needs, hosting {MODES[mode][0][0].lower()}{MODES[mode][0][1:]} ...\n" if mode else "Checking what HiveCraft needs ...\n")
+    checks = requirements()
+    width = max(len(check.name) for check in checks)
+    for check in checks:
+        click.echo(f"  {click.style(marks[check.ok], fg=colours[check.ok], bold=True)} {check.name:<{width}}   {check.said}")
+        if check.fix and check.ok is False:
+            click.secho(f"  {' ' * (len(marks[False]) + 1 + width)}   {check.fix}", fg="bright_black")
+    wrong = sum(check.ok is False for check in checks)
+    if wrong:
+        raise Problem(f"{wrong} thing{'s' if wrong > 1 else ''} to put right before HiveCraft will run properly.")
+    click.secho("\nEverything HiveCraft needs is here.", fg="green")
+
+
+def check_asking() -> bool:
+    """Checks what HiveCraft needs; while something is missing, asks whether to check again (once it has been
+    put right) or to carry on without. True when everything is here, False when the host carried on."""
+    while True:
+        try:
+            check_requirements()
+            return True
+        except Problem as exc:
+            click.secho(f"\n{exc}", fg="red")
+        click.echo()
+        items = [Item("Retry", "check again, once it is put right", True), Item("Continue", "carry on as things are", False)]
+        if not choose("What would you like to do?", items):
+            return False
+        click.echo()
+
+
+def check_from_menu() -> None:
+    if check_asking():
+        click.echo()
+        click.pause("Press any key to go back to the menu ...")
 
 
 # ---------------------------------------------------------------- the menu's pages
@@ -692,33 +983,38 @@ def menu() -> None:
         if mode == "server":
             there = server.installed(server.server_dir())
             running = there and listening(server_port())
-            state = good(f"running on port {server_port()}") if running else ("stopped" if there else "not set up yet: Start HiveCraft sets it up")
+            state = good(f"running on port {server_port()}") if running else ("stopped" if there else "not set up yet: Start the server sets it up")
             status.append(f"Server   {state}")
         if not env_value("GAME_DIR"):
             status.append(warn("The game folder is not set (Settings): backups and the server need it."))
 
-        if mode == "pc":
-            start_detail = "opens the app" if app_running else "starts the app and opens it; the first start takes a few minutes"
-        elif not there:
-            start_detail = "starts the app, sets the server up, then runs it"
-        else:
-            start_detail = "starts the app, then the server; this window becomes the server's console"
+        start_detail = "starts the app and opens it; the first start takes a few minutes"
         stop_detail = "nothing is deleted" if mode == "pc" else "stops the app; the server stops when stop is typed in its console"
         not_running = None if app_running else "not running"
-        items = [
-            Item("Start HiveCraft", start_detail, start_everything),
+        items = [Item("Start HiveCraft", start_detail, start_app, disabled="already running" if app_running else None)]
+        default = None
+        if mode == "server":
+            if there:
+                server_detail = "this window becomes the server's console"
+            else:
+                server_detail = "sets the server up first, with the pairing key from the app's Set up game page, then runs it"
+            why_not = "Start HiveCraft first" if not app_running else "already running" if running else None
+            items.append(Item("Start the server", server_detail, start_server, disabled=why_not))
+            default = "Start the server" if why_not is None else None  # the app is up: the server is the next thing to start
+        items += [
             Item("Stop HiveCraft", stop_detail, stop, disabled=not_running),
             Item("Open the app", app_url(), lambda: webbrowser.open(app_url()), quiet=True, disabled=not_running),
         ]
         if mode == "server":
             items.append(Item("Update the server", "after the instance's mods or settings change, or for a new pairing key",
-                              server_setup_from_menu, disabled=None if there else "Start HiveCraft sets it up first"))
+                              server_setup_from_menu, disabled=None if there else "Start the server sets it up first"))
         items += [
+            Item("Check requirements", "whether everything HiveCraft needs is on this machine", check_from_menu, quiet=True),
             Item("Backups", value=backups_page, quiet=True),
             Item("World", f"in play: {world_in_play() or 'none set'}", world_page, quiet=True),
             Item("Settings", "the game folder, ports, how you host", settings_page, quiet=True),
         ]
-        return status, items, None
+        return status, items, default
 
     page("", build)
 
@@ -787,6 +1083,13 @@ def set_world_command(name: str | None) -> None:
 def configure_world_command() -> None:
     """Not built yet."""
     configure_world()
+
+
+@cli.command("check")
+def check_command() -> None:
+    """Check that everything HiveCraft needs is on this machine."""
+    ensure_env()
+    check_requirements()
 
 
 @cli.command("server-setup")

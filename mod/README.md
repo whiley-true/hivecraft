@@ -136,7 +136,7 @@ waited for.
   earlier run, and hears when it is done. Chunky is reached by name, not compiled against. Radius off, or
   no Chunky: the world counts as made. `hive_setup.js` no longer starts Chunky itself.
 - **The app** (`world/AppLink`, 2.18.0): a game runs only while the HiveCraft app is running and paired with
-  its world. The host has the app make a pairing key on its home page, where it is shown once; the host types it on the Network page, and
+  its world. The host has the app make a pairing key on its Set up game page, where it is shown once; the host types it on the Host Game screen, and
   it is kept in the world (`hivecraft.dat`, beside the app's address and the world's own id, a UUID made the
   first time it is needed), not in the setup. Every five seconds the world sends
   `POST /api/game/heartbeat` with the key as `Authorization: Bearer` and its id and name. 200: the link is
@@ -162,7 +162,7 @@ waited for.
   level 4, or the console: `/hivecraft app` says how the link stands, `/hivecraft app <address>` moves it,
   `/hivecraft pair <key>` gives the world a key. The line above the hotbar says which of these is needed.
   `/hivecraft`'s root no longer asks for a permission level: each command under it does.
-- **Pointing the app at another world** is done in the app: Make a new key on its home page replaces the
+- **Pointing the app at another world** is done in the app: Make a new key on its Set up game page replaces the
   key and lets go of the world, so the old world freezes and the next one to be given the new key is paired.
 - **A dedicated server's host** is its console and any operator of level 4 (`op <name>`; `op-permission-level`
   in `server.properties` is 4 unless changed). There is no HiveCraft list of admins beside that.

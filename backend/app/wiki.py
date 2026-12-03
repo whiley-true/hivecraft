@@ -3,10 +3,9 @@ the website builds the same folder, so this stays a thin reader: a list of the p
 
 A page is wiki/<slug>.md, or wiki/<folder>/<slug>.md one folder down: a folder only keeps files together,
 and is no part of a page's name or address, so a slug is used once across them all (a page in wiki/ itself
-wins over one in a folder). wiki/temp/ holds the pages from before the wiki was begun again, each to be
-deleted once it has been rewritten. A page may start with a header between two '---' lines holding 'key: value' lines
+wins over one in a folder). A page may start with a header between two '---' lines holding 'key: value' lines
 (title, order, category); the rest is the Markdown. A page's pictures are files in wiki/images/, which it
-names as images/<file>, whichever folder the page is in. wiki/temp/writing-wiki-pages.md is the guide for authors."""
+names as images/<file>, whichever folder the page is in. Anyone may read the wiki: it needs no login."""
 
 import re
 from pathlib import Path
@@ -16,7 +15,7 @@ from fastapi.responses import FileResponse
 
 from .config import settings
 
-router = APIRouter(prefix="/api/wiki")
+router = APIRouter(prefix="/api/wiki", tags=["wiki"])
 
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 LAST = 1_000_000  # the order of a page that names none

@@ -29,8 +29,9 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql+psycopg://hive:${POSTGRES_PASSWORD:-hivecraft}@db:5432/hivecraft_v2
+      HOST_NAMES: ${HOST_NAMES:-} # the Minecraft names cli.py start found in Prism Launcher, for the host's login
     ports:
-      - "127.0.0.1:${APP_PORT:-8200}:8000" # this machine only until the app has logins
+      - "127.0.0.1:${APP_PORT:-8200}:8000" # this machine only: until a host's login is made, anyone who reaches the app can make it
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
       interval: 3s

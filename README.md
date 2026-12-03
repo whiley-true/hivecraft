@@ -4,8 +4,10 @@ The app beside the HiveCraft modpack: a Python API, a Vue frontend and a Postgre
 rebuild, with features added one at a time; why, and the world it is built for, are in
 [docs/v2.md](docs/v2.md), and the multiplayer design in [docs/multiplayer.md](docs/multiplayer.md).
 
-Right now it is a skeleton: the app starts, its home page says whether the API and the database answer,
-and it shows the wiki.
+Right now it is a skeleton: the app starts, its home page says whether the API and the database answer
+and lists the world it is paired with, a game is set up in it, and it shows the wiki. It looks as v1 did:
+a sidebar on the left (`frontend/src/App.vue`, the colours in `frontend/src/styles.css`) with the
+HiveCraft name, which is the way home, and the wiki's pages.
 
 ## Run it
 
@@ -29,10 +31,12 @@ or not) above it:
 
 | Item | What it does |
 | --- | --- |
-| Start HiveCraft | On this PC: starts the app and opens it. On a dedicated server: starts the app, sets the server up the first time (step by step), then runs it, the window becoming its console |
+| Start HiveCraft | Starts the app and opens it, however you host |
+| Start the server | Dedicated server only, once the app is running: sets the server up the first time (asking for the pairing key made on the app's Set up game page), then runs it, the window becoming its console |
 | Stop HiveCraft | Stops the app; nothing is deleted. A server stops when `stop` is typed in its console |
 | Open the app | Opens it in the browser |
 | Update the server | Dedicated server only: copies the instance's mods and settings in again, or takes a new pairing key |
+| Check requirements | Says, line by line, whether what HiveCraft needs is on this machine: Docker, a free app port, the game folder, and the HiveCraft mod in it at this copy's version; for a dedicated server also Java 21, enough memory, the server's port and whether it is set up. When something is missing it offers Retry (check again once it is put right) or Continue. The welcome runs it once too |
 | Backups | Take, Restore, List, Start over (wipe) |
 | World | Set world, Configure world (not built yet) |
 | Settings | How you host, the game folder, the ports, the backup folder, and a server's folder and memory: the lines of `.env` |
@@ -43,6 +47,7 @@ The same things as commands, which do one thing each (`start` is the app alone, 
 | --- | --- |
 | Start | `run_cli start` |
 | Stop | `run_cli stop` |
+| Check requirements | `run_cli check` (exits 1 when something is missing) |
 | Take a backup | `run_cli backup` |
 | Restore a backup | `run_cli restore` |
 | List the backups | `run_cli backups` |
@@ -131,7 +136,9 @@ copied into the app's image, so the wiki a player reads matches the version they
 The same folder is meant to be built into the HiveCraft website, which is why pages keep to plain Markdown
 with a small header and link to each other by file name. The website does not exist yet.
 
-To add or change a page, see [wiki/temp/writing-wiki-pages.md](wiki/temp/writing-wiki-pages.md). The wiki is being begun again: its front page is blank, and the pages written so far are in `wiki/temp/`, listed under Wiki pages (temp), each to be deleted once it is rewritten. With `python dev.py run` an
+The wiki is being begun again: its front page (`wiki/index.md`) is blank and it has no other pages yet. A page is
+`wiki/<name>.md` (lower case, words joined by `-`), and may start with a header between two `---` lines holding
+`title:`, `order:` and `category:`; its pictures go in `wiki/images/`. With `python dev.py run` an
 edit shows on the next page load; with `run_cli start` it shows after the next start, which rebuilds the image.
 
 ## Backups
@@ -161,16 +168,30 @@ What differs is outside the containers:
   check for a world left open in the game was run in a Linux container; none of it has been run on a
   Linux or macOS machine yet.
 
+## Logging in
+
+The app opens on a login page with two tabs. A **player** gives their Minecraft name and a password. The
+host adds players by name under **Players** on the host's home page, which makes each a temporary password
+to send them; a player chooses their own at their first login, and from then on the host cannot see it,
+only reset it to a new temporary one. The host has an entry there too, for playing: its password is not
+the host login's. Only players in that list can log in (`backend/app/players.py`). The
+**host** has a name and a password, chosen once: `run_cli` asks for them the first time it starts the app,
+offering the names found in Prism Launcher on the host's machine, and if that is skipped the Host tab asks
+instead (`run_cli start` passes the names to the app as `HOST_NAMES`). From then on only that name and
+password are the host. Only a hash of the password is
+kept, in the app's database. The host's pages have colours of their own and a bar across the top; a player
+has the sidebar, and chooses light (the default) or dark on the Settings page. The game's setup and the
+pairing key are the host's alone (`backend/app/auth.py`).
+
 ## The game and the app
 
 A game runs only while the app is running and paired with its world; otherwise it is frozen and nobody can
-move or mine. **Make a pairing key** on the home page shows a key once (the app keeps only its hash). Type
-it on the Network page when hosting a game, or run `/hivecraft pair <key>` in a world that exists (on a
+move or mine. The Set up game page (**Set up new** on the home page) makes a pairing key the first time a setup is saved, and shows it once (the app keeps only its hash). Type
+it on the Host Game screen when hosting from your game, or when Start the server asks for it, or run `/hivecraft pair <key>` in a world that exists (on a
 dedicated server, in its console). The first world to present the key is the app's world; **Make a new
 key** replaces the key and lets go of that world, which freezes it until it is given the new one. A server that cannot reach `127.0.0.1:8200` (one in a
 container, say) is told where the app is with `/hivecraft app <address>`. The mod's side is in
-`mod/README.md`, and the steps for a host in the wiki (`temp/setting-up-as-a-host-pc.md`,
-`temp/setting-up-as-a-host-server.md`).
+`mod/README.md`.
 
 A dedicated server is set up by `run_cli server-setup` and run by `run_cli server` (`tools/server.py`). The
 setup installs NeoForge's server into `SERVER_DIR` (`server/`, not in git, when that is empty), copies the

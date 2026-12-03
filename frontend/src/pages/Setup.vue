@@ -1,6 +1,9 @@
 <script setup lang="ts">
-// The Set up game page: the only place a game is set up. A form built from GET /api/game/setup/form.
-import { computed, onMounted, ref } from "vue";
+// The Set up game page: the only place a game is set up. A form built from GET /api/game/setup/form, and,
+// once it is saved, the pairing key that pairs the world made from it with this app (POST /api/game/key).
+// The key comes last because only creating the world needs it: the first save makes it without being asked.
+import { computed, nextTick, onMounted, ref } from "vue";
+import { look, status } from "../status";
 
 type Field = {
   id: string;
@@ -26,9 +29,16 @@ const savedAt = ref<string | null>(null);
 const page = ref("");
 const problems = ref<string[]>([]);
 const failed = ref("");
+const saving = ref(false);
 const justSaved = ref(false);
 const changed = ref(false);
+const made = ref(""); // a key just made: shown until the page is left, and never again
+const copied = ref(false);
+const keyProblem = ref("");
+const formBox = ref<HTMLFormElement | null>(null);
+const keyBox = ref<HTMLElement | null>(null);
 
+const game = computed(() => status.game);
 const fields = computed(() => Object.fromEntries((form.value?.sections ?? []).flatMap((s) => s.fields).map((f) => [f.id, f])));
 
 function applies(field: Field): boolean {
@@ -59,6 +69,36 @@ function forForm(from: Choices): Choices {
   return copy;
 }
 
+/** Makes a pairing key. A key there already is replaced, which the host is asked about first. */
+async function makeKey() {
+  keyProblem.value = "";
+  await look(); // the world may have been paired since this page was opened
+  const world = game.value?.world;
+  const warning = world
+    ? `Make a new key? "${world.name}" is unpaired, and its game freezes until you type the new key into it.`
+    : "Make a new key? The one you have stops working.";
+  if (game.value?.has_key && !confirm(warning)) return;
+  try {
+    const response = await fetch("/api/game/key", { method: "POST" });
+    if (!response.ok) throw new Error();
+    made.value = (await response.json()).pairing_key;
+  } catch {
+    keyProblem.value = "The key could not be made: the app is not answering. Try again.";
+  }
+  await look();
+}
+
+async function copy() {
+  try {
+    await navigator.clipboard.writeText(made.value);
+    copied.value = true;
+    setTimeout(() => (copied.value = false), 2000);
+  } catch {
+    // no clipboard on a page that is not https or this machine's own
+    keyProblem.value = "It could not be copied from here: select the key and copy it yourself.";
+  }
+}
+
 async function load() {
   try {
     const [formAnswer, savedAnswer] = await Promise.all([fetch("/api/game/setup/form"), fetch("/api/game/setup")]);
@@ -73,23 +113,51 @@ async function load() {
   }
 }
 
+/** Whether a setting has a value it cannot have. The browser can only point at one that is on screen, so
+ *  the page it is on is opened first: a wrong value on another page used to stop Save without a word. */
+async function pointAtInvalid(): Promise<boolean> {
+  const wrong = formBox.value!.querySelector<HTMLInputElement>(":invalid");
+  if (!wrong) return false;
+  const section = wrong.closest<HTMLElement>("[data-section]")?.dataset.section;
+  if (section) page.value = section;
+  await nextTick();
+  wrong.reportValidity();
+  const name = wrong.closest(".field")?.querySelector(".name")?.firstChild?.textContent?.trim() || wrong.closest("label")?.firstChild?.textContent?.trim();
+  problems.value = [`${name ? name + ": " : ""}${wrong.validationMessage}`];
+  return true;
+}
+
 async function save() {
   problems.value = [];
+  if (saving.value || (await pointAtInvalid())) return;
   justSaved.value = false;
-  const response = await fetch("/api/game/setup", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(choices.value),
-  });
-  const answer = await response.json();
-  if (!response.ok) {
-    problems.value = Array.isArray(answer.detail) ? answer.detail.map((d: any) => (typeof d === "string" ? d : d.msg)) : [String(answer.detail)];
+  saving.value = true;
+  try {
+    const response = await fetch("/api/game/setup", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(choices.value),
+    });
+    const answer = await response.json();
+    if (!response.ok) {
+      problems.value = Array.isArray(answer.detail) ? answer.detail.map((d: any) => (typeof d === "string" ? d : d.msg)) : [String(answer.detail)];
+      return;
+    }
+    choices.value = forForm(answer.choices);
+    savedAt.value = answer.saved_at;
+    justSaved.value = true;
+    changed.value = false;
+  } catch {
+    problems.value = ["It was not saved: the app is not answering. Try again."];
     return;
+  } finally {
+    saving.value = false;
   }
-  choices.value = forForm(answer.choices);
-  savedAt.value = answer.saved_at;
-  justSaved.value = true;
-  changed.value = false;
+  // what is left is creating the world, which needs the key: an app that has none gets its first here
+  await look();
+  if (game.value && !game.value.has_key) await makeKey();
+  await nextTick();
+  keyBox.value?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 function reset() {
@@ -98,40 +166,45 @@ function reset() {
   changed.value = true;
 }
 
-onMounted(load);
+onMounted(() => {
+  load();
+  look();
+});
 </script>
 
 <template>
-  <main>
-    <h1>Set up game</h1>
-    <p v-if="failed">{{ failed }}</p>
-    <template v-else-if="form && choices">
-      <p class="lead">Everything about a game is chosen here, saved, and then taken by the game when its world is created.</p>
-      <ol class="steps">
-        <li><strong>Choose and save.</strong> Go through the pages below and press Save.</li>
-        <li><strong>Make a pairing key</strong> on the <RouterLink to="/">home page</RouterLink>, if you have not got one.</li>
-        <li>
-          <strong>Create the world.</strong> On your own PC: <em>Host Game</em>, then <em>New Game from App</em>, in the game. On a
-          dedicated server: <code>run_cli server-setup</code>, before its first start.
-        </li>
-      </ol>
-      <p class="note">
-        A world that already exists keeps the setup it was created with. Settings marked
-        <span class="early">before the world</span> only have an effect when the world is created.
+  <main class="page">
+    <header class="page-head">
+      <h1>Set up game</h1>
+      <p v-if="failed" class="err">{{ failed }}</p>
+      <p v-else-if="form && choices">
+        Choose everything about the game and press <strong>Save</strong>. The pairing key to create its world with comes
+        after that. Settings marked <span class="badge warn">before the world</span> only have an effect when the world is
+        created: a world that already exists keeps the setup it was created with.
       </p>
+      <p v-else>Loading…</p>
+    </header>
 
-      <nav class="pages">
-        <button v-for="section in form.sections" :key="section.id" :class="{ current: page === section.id }" @click="page = section.id">
-          {{ section.label }}
-        </button>
-      </nav>
+    <template v-if="form && choices">
+      <form ref="formBox" class="card" novalidate @submit.prevent="save" @input="changed = true" @change="changed = true">
+        <nav class="tabs" aria-label="Pages of settings">
+          <button
+            v-for="section in form.sections"
+            :key="section.id"
+            type="button"
+            :class="{ active: page === section.id }"
+            :aria-current="page === section.id ? 'page' : undefined"
+            @click="page = section.id"
+          >
+            {{ section.label }}
+          </button>
+        </nav>
 
-      <form @submit.prevent="save" @input="changed = true" @change="changed = true">
         <template v-for="section in form.sections" :key="section.id">
-          <div v-show="page === section.id">
+          <div v-show="page === section.id" :data-section="section.id">
             <template v-if="section.id === 'teams'">
-              <h2>Teams in the game</h2>
-              <div v-for="(team, index) in choices.teams" :key="index" class="team">
+              <h3>Teams in the game</h3>
+              <div v-for="(team, index) in choices.teams" :key="index" class="panel team">
                 <strong>Team {{ index + 1 }}</strong>
                 <label>Name <input v-model="team.name" maxlength="40" required /></label>
                 <label
@@ -142,7 +215,6 @@ onMounted(load);
                 </label>
                 <label>Leader <input v-model="team.leader" maxlength="16" placeholder="chosen at random" /></label>
                 <label class="wide">Places kept for <input v-model="team.reserved_for" placeholder="player names, separated by commas" /></label>
-                <label><input v-model="team.hive" type="checkbox" /> May have a hive</label>
                 <label v-if="choices.alliances"
                   >Starts in
                   <select v-model.number="team.alliance">
@@ -150,29 +222,33 @@ onMounted(load);
                     <option v-for="n in form.max_alliances" :key="n" :value="n">{{ choices.alliance_names[n - 1] || "Alliance " + n }}</option>
                   </select>
                 </label>
-                <button v-if="choices.teams.length > 1" type="button" @click="choices.teams.splice(index, 1); changed = true">Remove</button>
+                <label class="tick"><input v-model="team.hive" type="checkbox" /> May have a hive</label>
+                <button v-if="choices.teams.length > 1" type="button" class="secondary" @click="choices.teams.splice(index, 1); changed = true">Remove</button>
               </div>
-              <button v-if="choices.teams.length < form.max_teams" type="button" @click="addTeam(); changed = true">Add a team</button>
-              <div v-if="choices.alliances" class="team">
+              <button v-if="choices.teams.length < form.max_teams" type="button" class="secondary" @click="addTeam(); changed = true">Add a team</button>
+              <div v-if="choices.alliances" class="panel team alliances">
                 <strong>Alliance names</strong>
-                <label v-for="n in form.max_alliances" :key="n">{{ n }} <input v-model="choices.alliance_names[n - 1]" maxlength="40" /></label>
+                <label v-for="n in form.max_alliances" :key="n">Alliance {{ n }} <input v-model="choices.alliance_names[n - 1]" maxlength="40" /></label>
               </div>
-              <h2>Rules for teams</h2>
+              <h3>Rules for teams</h3>
             </template>
 
             <template v-for="field in section.fields" :key="field.id">
               <div v-if="applies(field)" class="field" :class="{ under: field.when }">
-                <label v-if="field.kind === 'flag'" class="flag"><input v-model="choices[field.id]" type="checkbox" /> {{ field.label }}</label>
-                <template v-else-if="field.kind === 'many'">
-                  <span class="label">{{ field.label }}</span>
-                  <label v-for="(words, option) in field.options" :key="option" class="option">
-                    <input v-model="choices[field.id]" type="checkbox" :value="option" /> {{ words }}
-                  </label>
-                </template>
-                <label v-else>
-                  <span class="label">{{ field.label }}</span>
+                <component :is="field.kind === 'many' ? 'span' : 'label'" class="name" :for="field.kind === 'many' ? undefined : 'f-' + field.id">
+                  {{ field.label }}
+                  <span v-if="field.before_world" class="badge warn">before the world</span>
+                </component>
+                <div class="control">
+                  <input v-if="field.kind === 'flag'" :id="'f-' + field.id" v-model="choices[field.id]" type="checkbox" />
+                  <template v-else-if="field.kind === 'many'">
+                    <label v-for="(words, option) in field.options" :key="option" class="option">
+                      <input v-model="choices[field.id]" type="checkbox" :value="option" /> {{ words }}
+                    </label>
+                  </template>
                   <input
-                    v-if="field.kind === 'number'"
+                    v-else-if="field.kind === 'number'"
+                    :id="'f-' + field.id"
                     v-model.number="choices[field.id]"
                     type="number"
                     :min="field.low!"
@@ -180,178 +256,232 @@ onMounted(load);
                     :step="field.step!"
                     required
                   />
-                  <select v-else-if="field.kind === 'choice'" v-model="choices[field.id]">
+                  <select v-else-if="field.kind === 'choice'" :id="'f-' + field.id" v-model="choices[field.id]">
                     <option v-for="(words, option) in field.options" :key="option" :value="option">{{ words }}</option>
                   </select>
-                  <input v-else v-model="choices[field.id]" maxlength="100" :placeholder="field.kind === 'names' ? 'player names, separated by commas' : ''" />
-                </label>
-                <span v-if="field.before_world" class="early">before the world</span>
-                <p v-if="field.help" class="note">{{ field.help }}</p>
+                  <input
+                    v-else
+                    :id="'f-' + field.id"
+                    v-model="choices[field.id]"
+                    class="text"
+                    maxlength="100"
+                    :placeholder="field.kind === 'names' ? 'player names, separated by commas' : ''"
+                  />
+                </div>
+                <p v-if="field.help" class="hint">{{ field.help }}</p>
               </div>
             </template>
           </div>
         </template>
 
-        <ul v-if="problems.length" class="problems">
-          <li v-for="problem in problems" :key="problem">{{ problem }}</li>
-        </ul>
-        <p class="actions">
-          <button type="submit" class="primary">Save</button>
-          <button type="button" @click="reset">Starting values</button>
-          <span v-if="changed" class="off">Not saved yet</span>
-          <span v-else-if="justSaved" class="on">Saved</span>
-          <span v-else-if="savedAt" class="note">Saved {{ new Date(savedAt).toLocaleString() }}</span>
-          <span v-else class="note">Nothing saved yet: these are the starting values.</span>
-        </p>
+        <div class="actions">
+          <ul v-if="problems.length" class="problems">
+            <li v-for="problem in problems" :key="problem">{{ problem }}</li>
+          </ul>
+          <div class="btns">
+            <button type="submit" class="primary" :disabled="saving">{{ saving ? "Saving…" : "Save" }}</button>
+            <button type="button" class="secondary" @click="reset">Starting values</button>
+            <span v-if="changed" class="warn">Not saved yet</span>
+            <span v-else-if="justSaved" class="ok">Saved</span>
+            <span v-else-if="savedAt" class="hint">Saved {{ new Date(savedAt).toLocaleString() }}</span>
+            <span v-else class="hint">Nothing saved yet: these are the starting values.</span>
+          </div>
+        </div>
       </form>
+
+      <section v-if="game" ref="keyBox" class="card">
+        <h2>Create the world</h2>
+        <p v-if="!savedAt" class="muted">Save the setup first. The pairing key to create its world with is shown here after that.</p>
+        <template v-else>
+          <div v-if="made" class="made">
+            <p>
+              <code class="key">{{ made }}</code>
+              <button type="button" class="secondary" @click="copy">{{ copied ? "Copied" : "Copy" }}</button>
+            </p>
+            <p>
+              <strong>This is the pairing key. Copy it now: it is not shown again.</strong> Keep it to yourself: anyone with it
+              can pair a world with this app.
+            </p>
+          </div>
+          <p v-else-if="game.world">
+            This app is paired with <strong>{{ game.world.name || "a world with no name" }}</strong
+            >. Another world needs a new key, and a new key lets go of that one: its game freezes until the new key is typed
+            into it.
+          </p>
+          <p v-else-if="game.has_key">
+            This app has a pairing key, not used by a world yet. It was shown once, when it was made, and cannot be shown
+            again: if it is lost, make a new one.
+          </p>
+          <p v-else>This app has no pairing key yet.</p>
+          <p v-if="keyProblem" class="err">{{ keyProblem }}</p>
+          <ul class="ways">
+            <li><strong>From your own game:</strong> <em>Host Game</em>, then <em>New Game from App</em>, typing the key there.</li>
+            <li><strong>On a Minecraft server:</strong> <em>Start the server</em> in the HiveCraft menu asks for the key.</li>
+            <li>
+              <strong>A world that already exists:</strong> run <code>/hivecraft pair {{ made || "&lt;key&gt;" }}</code> in it. It keeps
+              the setup it was created with.
+            </li>
+          </ul>
+          <button type="button" class="secondary" @click="makeKey">{{ game.has_key ? "Make a new key" : "Make a pairing key" }}</button>
+        </template>
+      </section>
     </template>
-    <p v-else>Loading…</p>
   </main>
 </template>
 
 <style scoped>
-.lead {
-  margin-bottom: 0.5rem;
+.page-head p {
+  max-width: 760px;
 }
-.steps {
-  margin: 0 0 0.75rem;
-  padding: 0.75rem 1rem 0.75rem 2.25rem;
-  background: #faf7ea;
-  border: 1px solid #eadfae;
-  border-radius: 6px;
+form.card {
+  padding-bottom: 0;
 }
-.steps li + li {
-  margin-top: 0.25rem;
-}
-.pages {
+/* the pages of settings: one strip of buttons, the open one filled */
+.tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
-  border-bottom: 1px solid #ddd;
-  margin: 1.25rem 0 1rem;
+  width: max-content;
+  max-width: 100%;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
 }
-.pages button {
-  border: 0;
-  background: none;
-  padding: 0.5rem 0.9rem;
-  cursor: pointer;
+.tabs button {
   font: inherit;
-  border-bottom: 2px solid transparent;
+  padding: 6px 14px;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  cursor: pointer;
 }
-.pages button:hover {
-  background: #f4f4f4;
+.tabs button:hover {
+  color: var(--text);
+  background: var(--hover);
 }
-.pages button.current {
-  border-bottom-color: #c9a227;
+.tabs button.active {
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
-h2 {
-  font-size: 1.1rem;
-  margin: 1.5rem 0 0.75rem;
+h3 {
+  margin: 18px 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
+/* a setting: its name, what it is set to, and a line more about it under that */
 .field {
-  padding: 0.55rem 0;
-  border-bottom: 1px solid #f0f0f0;
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: 4px 16px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
 }
 /* a setting that only shows while another has a certain value sits in from the edge, under it */
 .field.under {
-  padding-left: 1rem;
-  border-left: 3px solid #eadfae;
+  padding-left: 12px;
+  border-left: 3px solid var(--accent-line);
 }
-.field > label:not(.flag) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 1rem;
+.field .name .badge {
+  margin-left: 6px;
 }
-.field .label {
-  flex: 0 0 22rem;
+.field .hint {
+  grid-column: 2;
+}
+.field input[type="number"] {
+  width: 110px;
+}
+.field input.text {
+  width: 320px;
+  max-width: 100%;
+}
+.field select {
   max-width: 100%;
 }
 .field .option {
   display: block;
-  margin-left: 1rem;
+  padding: 2px 0;
 }
-.field input:not([type="checkbox"]),
-.field select,
-.team input:not([type="checkbox"]),
-.team select {
-  font: inherit;
-  padding: 0.2rem 0.4rem;
-  border: 1px solid #bbb;
-  border-radius: 4px;
-}
-.field input[type="number"] {
-  width: 7rem;
-}
-.field .note {
-  margin: 0.15rem 0 0;
+@media (max-width: 700px) {
+  .field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .field .hint {
+    grid-column: 1;
+  }
 }
 .team {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  gap: 10px 14px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+.team strong {
+  flex: 0 0 100%;
+}
+.team label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.team label.tick {
+  display: flex;
   align-items: center;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  padding: 0.6rem 0.8rem;
-  margin-bottom: 0.6rem;
+  gap: 6px;
+  padding-bottom: 8px;
+  font-size: inherit;
+  color: var(--text);
+}
+.team .wide {
+  flex: 1 1 260px;
+  max-width: 420px;
 }
 .team .wide input {
-  width: 20rem;
-  max-width: 100%;
+  width: 100%;
 }
-.early {
-  font-size: 0.8rem;
-  color: #7a5c00;
-  background: #fbf3d0;
-  border-radius: 4px;
-  padding: 0 0.4rem;
-  margin-left: 0.5rem;
-  white-space: nowrap;
-}
-.problems {
-  color: #b3261e;
+.team.alliances {
+  margin-top: 14px;
 }
 /* Save stays in reach however long the page is */
 .actions {
   position: sticky;
-  bottom: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-  margin: 1rem 0 0;
-  padding: 0.75rem 0;
-  border-top: 1px solid #ddd;
-  background: #fff;
+  bottom: -20px; /* the page's own padding: the bar sits on the very edge, nothing showing under it */
+  margin: 12px -16px 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 10px 10px;
+  background: var(--panel);
 }
-button {
-  font: inherit;
-  cursor: pointer;
+.problems {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  color: var(--danger);
 }
-.actions button,
-.team button,
-form > div > button {
-  padding: 0.3rem 0.9rem;
-  border: 1px solid #bbb;
-  border-radius: 4px;
-  background: #fff;
+.made {
+  margin-bottom: 12px;
+  padding: 2px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
-.actions button.primary {
-  background: #c9a227;
-  border-color: #a98a1c;
-  color: #fff;
-  font-weight: 600;
+.key {
+  margin-right: 10px;
+  padding: 4px 10px;
+  font-size: 18px;
+  letter-spacing: 0.05em;
+  user-select: all;
 }
-.note {
-  color: #666;
-  font-size: 0.9rem;
+.ways {
+  margin: 0 0 14px;
+  padding-left: 18px;
 }
-.on {
-  color: #1a7f37;
-}
-.off {
-  color: #b35900;
+.ways li + li {
+  margin-top: 4px;
 }
 </style>

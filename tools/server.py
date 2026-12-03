@@ -264,7 +264,7 @@ def saved_setup(key: str) -> dict | None:
             answer = json.load(response)
     except urllib.error.HTTPError as exc:
         if exc.code == 401:
-            raise Problem("That is not the app's pairing key. Make a new one on the app's home page if it is lost.") from exc
+            raise Problem("That is not the app's pairing key. Make a new one on the app's Set up game page if it is lost.") from exc
         raise Problem(f"The app answered {exc.code} when asked for the setup.") from exc
     except (OSError, ValueError) as exc:
         raise Problem(f"The app is not answering at {app_address()}. Start it first: run_cli start") from exc
@@ -345,7 +345,7 @@ def setup(eula: bool = False, world: str | None = None, key: str | None = None) 
     if paired:
         print("Then, in its console: op <your Minecraft name>.")
         return
-    print("Then, in its console: hivecraft pair <key from the app's home page>, and op <your Minecraft name>.")
+    print("Then, in its console: hivecraft pair <key from the app's Set up game page>, and op <your Minecraft name>.")
 
 
 def start() -> None:

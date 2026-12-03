@@ -12,6 +12,7 @@ from app.main import app
 
 WORLD = {"world_id": "11111111-1111-1111-1111-111111111111", "world_name": "First"}
 OTHER = {"world_id": "22222222-2222-2222-2222-222222222222", "world_name": "Second"}
+HOST = {"username": "Hosty", "password": "a good password"}
 
 
 @pytest.fixture
@@ -26,7 +27,10 @@ def client():
             yield db
 
     app.dependency_overrides[game.session] = session
-    yield TestClient(app)
+    client = TestClient(app)
+    # the tests here are the host's: this makes the host's login, and the client keeps its cookie
+    assert client.post("/api/auth/host/setup", json=HOST).status_code == 200
+    yield client
     app.dependency_overrides.clear()
 
 

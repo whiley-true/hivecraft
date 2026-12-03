@@ -5,14 +5,807 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/auth": {
+      "get": {
+        "tags": [
+          "login"
+        ],
+        "summary": "Who is logged in, and whether there is a host yet",
+        "description": "For the app's login page and every page after it: who this browser is logged in as, and whether the\nhost's login has been made. While it has not, the Minecraft names found on the host's machine are given\ntoo, to choose the host's name from. Anyone may ask.",
+        "operationId": "state_api_auth_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/player": {
+      "post": {
+        "tags": [
+          "login"
+        ],
+        "summary": "Log in as a player",
+        "description": "Logs this browser in as a player the host has added (POST /api/players), with their Minecraft name,\nwhatever its capitals, and their password. Sets the hc_session cookie. While the password is still the\ntemporary one the host gave them, \"temporary\" is true in the answer: the app's pages then ask them to\nchoose their own first (POST /api/auth/password). A player can read the wiki and see the paired world;\nthe game's setup, the pairing key and the players stay the host's.",
+        "operationId": "player_login_api_auth_player_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NamePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Login"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "That is not the name and password of a player the host has added."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/password": {
+      "post": {
+        "tags": [
+          "login"
+        ],
+        "summary": "A player chooses their own password",
+        "description": "For the player logged in: replaces their password with one of their own, of which only a salted hash\nis kept. While they are on the temporary password the host gave them nothing more is needed, and the\nhost can no longer read their password afterwards; later changes need their current password too.\nThey stay logged in. Not for the host's own login.",
+        "operationId": "choose_password_api_auth_password_post",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPassword"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Login"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in, or the current password sent is not theirs."
+          },
+          "403": {
+            "description": "The host is logged in: this is for players."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/host/setup": {
+      "post": {
+        "tags": [
+          "login"
+        ],
+        "summary": "Make the host's login, once",
+        "description": "Makes the host's login, when the app has none: their Minecraft name and a password of 8 letters or\nmore, of which only a salted hash is kept. Logs this browser in as the host (the hc_session cookie).\n409 once a host exists: there is one host, and this cannot replace them.",
+        "operationId": "host_setup_api_auth_host_setup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewHost"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Login"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is a host already."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/host": {
+      "post": {
+        "tags": [
+          "login"
+        ],
+        "summary": "Log in as the host",
+        "description": "Logs this browser in as the host, with the name and password the host's login was made with\n(POST /api/auth/host/setup). The name is matched whatever its capitals. Sets the hc_session cookie.\n401 for anything else, and while there is no host.",
+        "operationId": "host_login_api_auth_host_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NamePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Login"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "That is not the host's name and password."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/host/ticket": {
+      "post": {
+        "tags": [
+          "login"
+        ],
+        "summary": "Make a ticket that logs a browser in as the host, once",
+        "description": "For cli.py, which has just been typed the host's name and password and opens the host's browser on\nthe login page: answers with a ticket to put in that page's address in place of the password. The\nticket logs one browser in as the host (POST /api/auth/host/ticket/login), once, within five minutes.\nNobody is logged in by asking. 401 unless the host's name and password are sent.",
+        "operationId": "host_ticket_api_auth_host_ticket_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NamePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "That is not the host's name and password."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/host/ticket/login": {
+      "post": {
+        "tags": [
+          "login"
+        ],
+        "summary": "Log in as the host with a ticket",
+        "description": "Logs this browser in as the host with a ticket from POST /api/auth/host/ticket, which is used up by\nit. Sets the hc_session cookie. 401 for a ticket that was never made, was used before, or is more than\nfive minutes old: the host's name and password still log in (POST /api/auth/host).",
+        "operationId": "ticket_login_api_auth_host_ticket_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ticket"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Login"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The ticket is not one this app made, was used already, or has run out."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "login"
+        ],
+        "summary": "Log out",
+        "description": "Ends this browser's login: the app forgets it and the hc_session cookie is taken away. Answers \"ok\"\nwhether or not anyone was logged in.",
+        "operationId": "logout_api_auth_logout_post",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoggedOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/players": {
+      "get": {
+        "tags": [
+          "players"
+        ],
+        "summary": "The players who may log in",
+        "description": "For the host: every player who may log in to the app, the host's own entry first and the rest by\nname. A player still on the temporary password the host was given has it here, to be sent to them; the\npassword a player chose is never given. The host's own entry is made the first time this is asked for.",
+        "operationId": "players_api_players_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Player"
+                  },
+                  "title": "Response Players Api Players Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "players"
+        ],
+        "summary": "Add a player",
+        "description": "For the host: adds a player by Minecraft name and makes them a temporary password, given in the\nanswer (and by GET /api/players until they choose their own). The host sends it to them; they log in\nwith it on the Player tab and are asked to choose their own. 409 for a name already in the list,\nwhatever its capitals.",
+        "operationId": "add_player_api_players_post",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Named"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Player"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "409": {
+            "description": "There is a player of that name already, or the list is full."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/players/{username}": {
+      "put": {
+        "tags": [
+          "players"
+        ],
+        "summary": "Change a player's name",
+        "description": "For the host: gives a player another Minecraft name, for one typed wrong or changed since. Their\npassword stays as it is, and they are logged out wherever they were logged in: they log in again\nwith the new name. Not for the host's own entry.",
+        "operationId": "rename_player_api_players__username__put",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Username"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Named"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Player"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "404": {
+            "description": "There is no player of that name."
+          },
+          "409": {
+            "description": "Another player has the new name, or this is the host's own entry."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "players"
+        ],
+        "summary": "Remove a player",
+        "description": "For the host: takes a player off the list. They can no longer log in, and are logged out wherever\nthey were. Nothing in a game changes. Not for the host's own entry.",
+        "operationId": "remove_player_api_players__username__delete",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Username"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Removed"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "404": {
+            "description": "There is no player of that name."
+          },
+          "409": {
+            "description": "This is the host's own entry."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/players/{username}/password": {
+      "post": {
+        "tags": [
+          "players"
+        ],
+        "summary": "Give a player a new temporary password",
+        "description": "For the host: replaces a player's password, which the host cannot see, with a new temporary one,\ngiven in the answer for the host to send them. The password they had stops working and they are logged\nout wherever they were logged in; they choose their own again the next time they log in. Works for the\nhost's own entry too: it changes nothing about the host's login.",
+        "operationId": "reset_password_api_players__username__password_post",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Username"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Player"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "404": {
+            "description": "There is no player of that name."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/game": {
       "get": {
         "tags": [
           "game"
         ],
         "summary": "Whether there is a pairing key, and the paired world",
-        "description": "For the host: whether a pairing key has been made, and the world the app is paired with, with whether\nits game is running now. The key is not given: it is shown once, when it is made (POST /api/game/key).\nNo login yet: reachable from the host's own machine only.",
+        "description": "For anyone logged in, player or host: whether a pairing key has been made, and the world the app is\npaired with, with whether its game is running now. The key is not given: it is shown once, when it is\nmade (POST /api/game/key).",
         "operationId": "game_api_game_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -24,8 +817,21 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody is logged in."
+          },
           "503": {
             "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -36,8 +842,26 @@
           "game"
         ],
         "summary": "Make a new pairing key and let go of the world",
-        "description": "For the host: makes a pairing key, the first or a replacement, and answers with it this once; only\nits hash is kept. Any key before it stops working and the paired world is forgotten, so that world's\ngame freezes from its next heartbeat until the new key is typed into it; the first world given the new\nkey becomes the paired one. No login yet: reachable from the host's own machine only.",
+        "description": "For the host: makes a pairing key, the first or a replacement, and answers with it this once; only\nits hash is kept. Any key before it stops working and the paired world is forgotten, so that world's\ngame freezes from its next heartbeat until the new key is typed into it; the first world given the new\nkey becomes the paired one. Needs the host's login.",
         "operationId": "make_key_api_game_key_post",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -49,8 +873,24 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
           "503": {
             "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -208,8 +1048,26 @@
           "game setup"
         ],
         "summary": "The game setup the host has saved",
-        "description": "For the host: the setup as the form's values, or the defaults while none has been saved. No login\nyet: reachable from the host's own machine only.",
+        "description": "For the host: the setup as the form's values, or the defaults while none has been saved. Needs the\nhost's login.",
         "operationId": "read_setup_api_game_setup_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -221,8 +1079,24 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
           "503": {
             "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       },
@@ -231,19 +1105,37 @@
           "game setup"
         ],
         "summary": "Save the game setup",
-        "description": "For the host: saves the setup, replacing the one before. Send the form's values by id; any left out\ntake their starting value. This is the only way a game is set up. Nothing reaches a game from here:\nthe game asks for the setup when a world is created (GET /api/game/pairing/setup), and a world that\nalready exists keeps the setup it has.\nNo login yet: reachable from the host's own machine only.",
+        "description": "For the host: saves the setup, replacing the one before. Send the form's values by id; any left out\ntake their starting value. This is the only way a game is set up. Nothing reaches a game from here:\nthe game asks for the setup when a world is created (GET /api/game/pairing/setup), and a world that\nalready exists keeps the setup it has.\nNeeds the host's login.",
         "operationId": "save_setup_api_game_setup_put",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
                 "type": "object",
+                "additionalProperties": true,
                 "title": "Choices"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -255,6 +1147,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
           },
           "422": {
             "description": "Something sent is not a setting, or not a value it can have; detail lists each."
@@ -323,6 +1221,9 @@
     },
     "/api/wiki": {
       "get": {
+        "tags": [
+          "wiki"
+        ],
         "summary": "List Pages",
         "description": "Every page without its text, in the order the list of pages shows them.",
         "operationId": "list_pages_api_wiki_get",
@@ -347,6 +1248,9 @@
     },
     "/api/wiki/images/{name}": {
       "get": {
+        "tags": [
+          "wiki"
+        ],
         "summary": "Get Image",
         "description": "A picture from the wiki's images folder, by its file name: lower case, a picture's ending. 404 for\nanything else.",
         "operationId": "get_image_api_wiki_images__name__get",
@@ -385,6 +1289,9 @@
     },
     "/api/wiki/{slug}": {
       "get": {
+        "tags": [
+          "wiki"
+        ],
         "summary": "Get Page",
         "description": "One page by its name, whichever folder of the wiki it is in: its title, category and order, and its\ntext as Markdown without the header.\n404 when there is no such page.",
         "operationId": "get_page_api_wiki__slug__get",
@@ -731,6 +1638,106 @@
         ],
         "title": "Heartbeat"
       },
+      "LoggedOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Always \"ok\"."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "LoggedOut"
+      },
+      "Login": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "description": "\"host\" or \"player\"."
+          },
+          "username": {
+            "type": "string",
+            "title": "Username",
+            "description": "Their Minecraft name."
+          },
+          "temporary": {
+            "type": "boolean",
+            "title": "Temporary",
+            "description": "For a player: whether they are still on the password the host gave them, and have to choose their own (POST /api/auth/password) before anything else.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "username"
+        ],
+        "title": "Login"
+      },
+      "NamePassword": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]{1,16}$",
+            "title": "Username",
+            "description": "A Minecraft name: letters, numbers and _, 16 at most."
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "NamePassword"
+      },
+      "Named": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]{1,16}$",
+            "title": "Username",
+            "description": "A Minecraft name: letters, numbers and _, 16 at most."
+          }
+        },
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "title": "Named"
+      },
+      "NewHost": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]{1,16}$",
+            "title": "Username",
+            "description": "A Minecraft name: letters, numbers and _, 16 at most."
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 8,
+            "title": "Password",
+            "description": "8 letters at least."
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "NewHost"
+      },
       "NewKey": {
         "properties": {
           "pairing_key": {
@@ -744,6 +1751,29 @@
           "pairing_key"
         ],
         "title": "NewKey"
+      },
+      "NewPassword": {
+        "properties": {
+          "current": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Current",
+            "description": "The password they have now. Not needed while that is the temporary one the host gave them.",
+            "default": ""
+          },
+          "new": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 8,
+            "title": "New",
+            "description": "The password they want: 8 letters at least."
+          }
+        },
+        "type": "object",
+        "required": [
+          "new"
+        ],
+        "title": "NewPassword"
       },
       "Pairing": {
         "properties": {
@@ -785,6 +1815,60 @@
         ],
         "title": "Pairing"
       },
+      "Player": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username",
+            "description": "Their Minecraft name."
+          },
+          "is_host": {
+            "type": "boolean",
+            "title": "Is Host",
+            "description": "Whether this is the host's own entry. It cannot be renamed or removed, and its password is not the host's login password."
+          },
+          "temporary_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temporary Password",
+            "description": "The password the host was given to send them, while they have not chosen their own; null once they have, and it cannot be read from then on."
+          },
+          "added_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Added At",
+            "description": "When they were added."
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "is_host",
+          "temporary_password",
+          "added_at"
+        ],
+        "title": "Player"
+      },
+      "Removed": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Always \"ok\"."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "Removed"
+      },
       "Saved": {
         "properties": {
           "saved": {
@@ -819,6 +1903,57 @@
           "choices"
         ],
         "title": "Saved"
+      },
+      "State": {
+        "properties": {
+          "me": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Login"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whoever is logged in on this browser, or null."
+          },
+          "host_exists": {
+            "type": "boolean",
+            "title": "Host Exists",
+            "description": "Whether the host's login has been made. False = the Host tab makes it."
+          },
+          "host_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Host Names",
+            "description": "While there is no host: the Minecraft names found on the host's machine (Prism Launcher), the one in use first. Empty once there is a host."
+          }
+        },
+        "type": "object",
+        "required": [
+          "me",
+          "host_exists",
+          "host_names"
+        ],
+        "title": "State"
+      },
+      "Ticket": {
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Ticket",
+            "description": "A word that logs one browser in as the host, once, within five minutes of being made."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket"
+        ],
+        "title": "Ticket"
       },
       "ValidationError": {
         "properties": {

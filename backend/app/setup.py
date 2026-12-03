@@ -10,7 +10,7 @@ The settings a host may also change while the world runs are numbers in the mod'
 (world/SystemSettings.java): tests/test_setup.py reads that source and fails when the two disagree. Not in
 a setup: the pairing key.
 
-Like the other host routes in game.py, GET and PUT /api/game/setup have no login yet.
+GET and PUT /api/game/setup are the host's: they need the host's login (auth.py).
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from sqlalchemy import DateTime, Text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
+from .auth import Login, host
 from .db import Base
 from .game import GameLink, aware, keyed, now, session
 
@@ -448,22 +449,22 @@ def form() -> Form:
 
 
 @router.get("/setup", response_model=Saved, summary="The game setup the host has saved",
-            responses={503: {"description": "The database is not answering."}})
-def read_setup(db: Session = Depends(session)) -> Saved:
-    """For the host: the setup as the form's values, or the defaults while none has been saved. No login
-    yet: reachable from the host's own machine only."""
+            responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 503: {"description": "The database is not answering."}})
+def read_setup(db: Session = Depends(session), who: Login = Depends(host)) -> Saved:
+    """For the host: the setup as the form's values, or the defaults while none has been saved. Needs the
+    host's login."""
     return saved_of(row_of(db))
 
 
 @router.put("/setup", response_model=Saved, summary="Save the game setup",
-            responses={422: {"description": "Something sent is not a setting, or not a value it can have; detail lists each."},
+            responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 422: {"description": "Something sent is not a setting, or not a value it can have; detail lists each."},
                        503: {"description": "The database is not answering."}})
-def save_setup(choices: dict, db: Session = Depends(session)) -> Saved:
+def save_setup(choices: dict, db: Session = Depends(session), who: Login = Depends(host)) -> Saved:
     """For the host: saves the setup, replacing the one before. Send the form's values by id; any left out
     take their starting value. This is the only way a game is set up. Nothing reaches a game from here:
     the game asks for the setup when a world is created (GET /api/game/pairing/setup), and a world that
     already exists keeps the setup it has.
-    No login yet: reachable from the host's own machine only."""
+    Needs the host's login."""
     values = checked(choices)
     row = row_of(db)
     if row is None:
