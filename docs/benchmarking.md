@@ -6,9 +6,8 @@ setup pages and were never measured: two constants for chunks, and first guesses
 `tools/bench.py` measures them on a real dedicated server. This page is the runbook: how to run it, what
 each number is for, and what is still missing.
 
-Status on 2026-12-03: the harness is built and every scenario has been run end to end once, quickly (15 s
-to settle, 3 samples), to prove it works. Those quick numbers are in [What has been run](#what-has-been-run).
-The full run, and putting its numbers into the app, are still to do.
+Status on 2026-12-03: the harness is built and the full run has been done once, on one machine; its numbers
+are in [What has been run](#what-has-been-run). Putting them into the app is still to do.
 
 ## What it measures, and why not the settings themselves
 
@@ -111,6 +110,9 @@ a second machine has been measured.
 - **Energy.** The pack's computers need energy to run (`cc_battery`), and one placed by a command has none,
   so `prepare` sets `requireEnergy = false` in the bench server's own config. What the energy bookkeeping
   costs is not measured.
+  A scan wider than the free radius (8) is paid for in energy too, and a scanner placed by a command has
+  none and refuses, so `run` makes scans free out to `--radius` in the bench server's
+  `Advancedperipherals/peripherals.toml`.
 
 ## How a scenario proves it ran
 
@@ -122,28 +124,40 @@ read flat for exactly that reason: the computers had no energy and were off.)
 
 ## What has been run
 
-All on the host's machine (16 threads, 48 GB, 16 GB for the server), 2026-12-03, in the quick proving run.
-They show the harness works and roughly where the numbers lie; they are too short a run to put into the app.
+All on the host's machine (16 threads, 48 GB, 16 GB for the server), 2026-12-03: the full run (45 s to
+settle, 10 samples a level). Every level was seen working. The table is `bench/report.md`.
 
-| What | Quick result | Seen working |
-| --- | --- | --- |
-| `prepare` | 5,041 chunks pregenerated in 114 s: 44 chunks a second. Idle: 0.23 ms a tick, 0.8 GB heap | yes |
-| `baseline` | 0.23 to 0.30 ms a tick: a spread of 0.07 ms | yes |
-| `chunks` | 0.0044 ms a tick and 0.00019 GB a chunk, R2 1.00 (the app's constants: 0.004 and 0.00015) | yes |
-| `computers` | flat: about 1.1 to 1.6 ms a tick from 0 to 100. All working, but about 175 sums a second in total however many there are | yes, see below |
-| `turtles` | 0.006 ms a tick a turtle, R2 0.98; 2.5 steps a second each | yes |
-| `geo_scans` (radius 8) | 0.099 ms a tick and 0.029 GB a scanner, R2 1.00; one scan a second each | yes |
-| `environment_scans` (radius 8) | 0.017 ms a tick a detector, R2 0.99; one scan a second each | yes |
+| What | ms a tick per unit | R2 | Heap per unit | Levels (unit: ms a tick) |
+| --- | --- | --- | --- | --- |
+| `prepare` | | | | 5,041 chunks pregenerated in 114 s: 44 chunks a second. Idle: 0.23 ms a tick, 0.8 GB heap |
+| `baseline` | spread 0.06 ms | | | 0.25, 0.19, 0.19 |
+| `chunks` | 0.00285 | 0.99 | 0.00015 GB | 0: 0.18, 256: 0.82, 1024: 2.7, 2304: 5.8, 4096: 12.0 |
+| `computers` | 0.0018 | 0.85 | not steady | 0: 0.87, 10: 1.02, 50: 1.08, 100: 1.18, 200: 1.28 |
+| `turtles` | 0.0068 | 1.00 | 0.0009 GB | 0: 0.86, 10: 0.98, 50: 1.24, 100: 1.55, 200: 2.25 |
+| `geo_scans` radius 8 | 0.099 | 1.00 | 0.028 GB | 0: 0.82, 4: 1.25, 8: 1.58, 16: 2.36, 32: 4.02 |
+| `geo_scans` radius 16 | 0.53 up to 16, then capped | | not steady | 0: 0.89, 4: 2.97, 8: 5.3, 16: 9.4, 32: 11.1 |
+| `geo_scans` radius 24 | 1.5 up to 4, then capped | | not steady | 0: 0.88, 4: 7.0, 8: 10.9, 16: 10.9, 32: 11.0 |
+| `environment_scans` radius 8 | 0.018 | 0.98 | 0.0013 GB | 0: 0.83, 4: 0.94, 8: 0.98, 16: 1.19, 32: 1.42 |
+| `environment_scans` radius 16 | 0.016 | 1.00 | 0.0012 GB | 0: 0.76, 4: 0.83, 8: 0.88, 16: 1.04, 32: 1.28 |
+| `environment_scans` radius 24 | 0.016 | 0.99 | 0.0011 GB | 0: 0.71, 4: 0.79, 8: 0.85, 16: 0.99, 32: 1.21 |
 
-Things the quick run showed that the full run should look at:
+What the numbers say, for whoever puts them into the app:
 
-- **Computers cost the tick almost nothing.** ComputerCraft runs programs on threads of its own, a few at a
-  time, so busy computers share a fixed amount of work (the total stayed near 175 sums a second from 10
-  computers to 100) and the tick does not feel them. At 200 only 100 had had a first turn within the short
-  wait. What computers cost is processor time off the tick, which this harness does not measure yet: worth
-  adding the process's CPU share (`spark tps`, or `jcmd`) before deciding what "computers per team" costs.
-- **A geo scanner is the dearest thing measured**: 32 of them scanning at radius 8 cost about 3.2 ms a tick
-  and nearly a gigabyte of heap. Run it at `--radius 16` and `--radius 24` too.
-- **The heap readings wander** between levels in some scenarios (computers: 0.59, 1.39, 1.24, 0.80 GB). Trust
-  a heap slope only when its levels rise steadily.
-
+- **Chunks cost less a tick than the app assumes** (0.00285 against 0.004) and the same heap (0.00015 GB).
+  The line bends upward: the last step, 2,304 to 4,096 chunks, costs 0.0035 a chunk. A straight line
+  understates a very large world a little; 0.0035 is the careful number.
+- **Geo scans are capped at about 10 ms a tick in total, however many scanners there are.** ComputerCraft
+  gives all computers' main-thread work 10 ms a tick (`max_main_global_time = 10` in
+  `computercraft-server.toml`) and a scan is such work: past the cap, scans wait instead of the tick growing
+  (32 scanners at radius 16 managed 16.7 scans a second, at radius 24 only 4 to 5). So the cost to model is
+  per scan a second, up to that cap: about 0.10 ms a tick at radius 8, 0.58 at radius 16, 1.65 at radius 24
+  (roughly the volume scanned). The report's straight-line slope and R2 for radius 16 and 24 are spoiled by
+  the cap; use the figures here. Four scanners at radius 24 cost a seventh of a tick by themselves.
+- **An environment detector's cost does not depend on its radius** (0.016 to 0.018 ms a tick each): the bench
+  world has few entities to find. In a world full of mobs and citizens it will cost more; not measured.
+- **Computers are not measured yet.** The fit is under 0.9 and the whole rise from 0 to 200 is 0.4 ms.
+  ComputerCraft runs programs on threads of its own, so the tick does not feel them; what they cost is
+  processor time off the tick, which this harness does not measure. Worth adding the process's CPU share
+  (`spark tps`, or `jcmd`) before deciding what "computers per team" costs.
+- **Heap readings wander** between levels in the computers and wide geo scan runs. Trust a heap slope only
+  where its levels rise steadily (chunks, turtles, geo scans at radius 8, environment scans).

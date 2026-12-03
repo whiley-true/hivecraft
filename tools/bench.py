@@ -189,6 +189,18 @@ def unpowered() -> None:
         file.write_text(re.sub(r"(?m)^requireEnergy\s*=\s*true", "requireEnergy = false", file.read_text(encoding="utf-8")), encoding="utf-8")
 
 
+def free_scans(radius: int) -> None:
+    """A scan wider than the free radius is paid for in energy, and a scanner placed by a command has none:
+    it refuses. So the bench server scans free out to the radius being measured (never less than the pack's 8)."""
+    file = SERVER / "config" / "Advancedperipherals" / "peripherals.toml"
+    if file.is_file():
+        text = re.sub(r"(?m)^(\s*scan(?:Blocks|Entities)MaxFreeRadius\s*=\s*)\d+", rf"\g<1>{max(radius, 8)}", file.read_text(encoding="utf-8"))
+        text = re.sub(r"(?m)^(\s*scan(?:Blocks|Entities)MaxCostRadius\s*=\s*)\d+", rf"\g<1>{max(radius, 24)}", text)
+        new = file.with_suffix(".new")
+        new.write_text(text, encoding="utf-8")
+        os.replace(new, file)
+
+
 class Game:
     """The bench server, running: its console written to, its log read."""
 
@@ -512,6 +524,7 @@ def run_scenarios(names: list[str], settle: float, samples: int, radius: int) ->
     if unknown:
         raise Problem(f"No such scenario: {', '.join(unknown)}. There are: {', '.join(SCENARIOS)}")
     RESULTS.mkdir(parents=True, exist_ok=True)
+    free_scans(radius)
     with App():
         game = Game()
         try:
