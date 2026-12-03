@@ -30,7 +30,8 @@ def test_the_impact_is_the_measured_sum(client):
     assert impact["tick_percent"] == round((2441 * 0.003 + work) / 50 * 100) == 19
     assert impact["memory_gb"] == round(1 + (8 * 21 * 21 + 129) * 0.00015 + 50 * 0.0009 + 8 * 0.028 + 8 * 0.0013, 1)
     assert impact["level"] == 0 and impact["level_name"] == "Low" and impact["ticks_per_second"] == 20
-    weighed = {"view_distance", "simulation_distance", "max_hives", "active_chunks_per_team", "chunk_loading_turtles_per_team",
+    assert impact["computer_cores"] == 1.1 and impact["threads"] >= 1
+    weighed = {"computers_per_team", "view_distance", "simulation_distance", "max_hives", "active_chunks_per_team", "chunk_loading_turtles_per_team",
                "computer_ms_per_tick", "turtles_per_team", "geo_scanners_per_team", "geo_scans_per_minute_per_team", "block_scan_cooldown",
                "scan_max_radius", "environment_detectors_per_team", "environment_scans_per_minute_per_team", "entity_scan_cooldown"}
     assert set(impact["settings"]) == weighed and not weighed & set(performance.GUESSES)
@@ -46,6 +47,15 @@ def test_the_impact_is_the_measured_sum(client):
     assert heavy["level"] == 3 and heavy["ticks_per_second"] < 20
     assert client.post("/api/game/setup/impact", json=GAME | {"teams": 1, "view_distance": 99}).status_code == 422
     assert client.post("/api/game/setup/impact", json=GAME).status_code == 422  # the teams are needed
+
+
+def test_computers_cost_a_share_of_the_machine_however_many_there_are(client, monkeypatch):
+    sent = GAME | {"teams": 1}
+    for threads, wanted in ((16, 0), (2, 1), (1, 3)):
+        monkeypatch.setattr(settings, "machine_threads", threads)
+        for computers in (5, 200):
+            impact = client.post("/api/game/setup/impact", json=sent | {"computers_per_team": computers}).json()
+            assert impact["settings"]["computers_per_team"] == wanted and impact["threads"] == threads
 
 
 def test_a_geo_scan_costs_about_the_volume_it_scans():

@@ -10,8 +10,10 @@ Everything here is a rough sum. Its unit costs were measured once, on one machin
 and what one scan a second costs at a given radius. A setting's worst case is its number times that unit
 cost, times the teams where the setting is per team. Turtle moves and scans are work computers ask of the
 tick, and all of that work together never takes more than the computer time per tick: past it, the work
-waits its turn instead of the tick growing. The settings that have no measurement yet (computers, citizens,
-the scanners' free radius) go by the load asked for alone: first guesses, named as such in the answer.
+waits its turn instead of the tick growing. Computers' programs run off the tick, on the one thread
+ComputerCraft gives them all: the first busy computer keeps one core of the machine busy, and more share it.
+The settings that have no measurement yet (citizens, the scanners' free radius) go by the load asked for
+alone: first guesses, named as such in the answer.
 """
 
 import os
@@ -40,6 +42,11 @@ GB_PER_GEO_SCANNER = 0.028  # at radius 8: wider radii's heap readings wandered
 # and in a world full of mobs and citizens it will cost more.
 ENVIRONMENT_MS_PER_SCAN = 0.019
 GB_PER_ENVIRONMENT_DETECTOR = 0.0013
+# The cores computers' programs keep busy off the tick, however many there are: one busy computer read 1.04
+# above the idle server, 200 read 1.06. ComputerCraft runs them all on computer_threads threads (1 in the
+# pack), so more computers each run slower instead of costing more. What they add to the tick did not fit a
+# line (R2 0.5; 0.3 ms from 1 to 200) and is left out.
+COMPUTER_CORES = 1.1
 
 LEVELS = ["Low", "Moderate", "High", "Ultra-High"]
 STEPS = 18  # from the leanest settings a recommendation weighs to the fullest
@@ -47,7 +54,6 @@ STEPS = 18  # from the leanest settings a recommendation weighs to the fullest
 GUESSES: dict[str, list[float]] = {
     "max_active_citizens": [100, 150, 250, 400],
     "scan_free_radius": [8, 8, 12, 16],
-    "computers_per_team": [20, 50, 100, 150],
 }
 HOSTS = {401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}}
 
@@ -110,6 +116,7 @@ class Weighed(Size):
     max_hives: int = number("max_hives", "Hives at most.")
     active_chunks_per_team: int = number("active_chunks_per_team", "Active chunks per team.")
     computer_ms_per_tick: int = number("computer_ms_per_tick", "Computer time per tick, in ms.")
+    computers_per_team: int = number("computers_per_team", "Computers per team.")
     turtles_per_team: int = number("turtles_per_team", "Turtles per team.")
     chunk_loading_turtles: bool = Field(default=FIELDS["chunk_loading_turtles"].start, description="Whether turtles may keep the chunk they are in running.")
     chunk_loading_turtles_per_team: int = number("chunk_loading_turtles_per_team", "Chunk-loading turtles per team; counted only when chunk_loading_turtles is true.")
@@ -127,6 +134,8 @@ class Impact(BaseModel):
     tick_percent: int = Field(description="How much of each 50 ms tick the world and the computers' work on it are predicted to use.")
     ticks_per_second: int = Field(description="The ticks a second the game is predicted to manage: 20 while a tick fits in its 50 ms.")
     computer_percent: int = Field(description="How much of the computer time per tick the turtles and scanners ask for at their busiest. Over 100, their work waits its turn instead of slowing the tick.")
+    computer_cores: float = Field(description="The processor cores the computers' programs keep busy off the tick at their busiest: the thread ComputerCraft runs them all on, however many there are.")
+    threads: int = Field(description="The processor's threads they were weighed against.")
     memory_gb: float = Field(description="The memory the game is predicted to need.")
     game_gb: int = Field(description="The memory it was weighed against.")
     level: int = Field(description="0 Low, 1 Moderate, 2 High, 3 Ultra-High: the worse of the tick and the memory.")
@@ -134,7 +143,7 @@ class Impact(BaseModel):
     settings: dict[str, int] = Field(description="What each setting that has a sum costs alone, as a level, by its id. Settings that work together share one: hives and active chunks per team; geo scanners, their scans a minute, their cooldown and the scanners' max radius; environment detectors, their scans a minute and their cooldown.")
 
 
-def impact_of(slots: int, teams: int, values: dict, game_gb: int, all_used: bool = False) -> Impact:
+def impact_of(slots: int, teams: int, values: dict, game_gb: int, threads: int, all_used: bool = False) -> Impact:
     """The cost of a full game at its worst: everyone online, spectators too, and far from the others, and
     every team's turtles and scanners as busy as their limits allow. `values` are the settings by id, those
     Weighed has. With `all_used`, the computer time is counted as all used, whatever asks for it."""
@@ -166,13 +175,14 @@ def impact_of(slots: int, teams: int, values: dict, game_gb: int, all_used: bool
     return Impact(
         ticking_chunks=ticking, tick_percent=tick_percent,
         ticks_per_second=20 if tick_percent <= 100 else max(1, round(2000 / tick_percent)),
-        computer_percent=round(asked / v["computer_ms_per_tick"] * 100),
+        computer_percent=round(asked / v["computer_ms_per_tick"] * 100), computer_cores=COMPUTER_CORES, threads=threads,
         memory_gb=round(memory, 1), game_gb=game_gb, level=worst, level_name=LEVELS[worst],
         settings={"view_distance": level(slots * seen * GB_PER_CHUNK / game_gb),
                   "simulation_distance": level(slots * running * TICK_MS_PER_CHUNK / TICK_MS),
                   "max_hives": chunks_level(hives), "active_chunks_per_team": chunks_level(hives),
                   "chunk_loading_turtles_per_team": chunks_level(loaders),
                   "computer_ms_per_tick": level(computer_ms / TICK_MS),
+                  "computers_per_team": level(COMPUTER_CORES / threads),
                   "turtles_per_team": level(max(turtle_ms / TICK_MS, turtles * GB_PER_TURTLE / game_gb)),
                   "geo_scanners_per_team": geo_level, "geo_scans_per_minute_per_team": geo_level,
                   "block_scan_cooldown": geo_level, "scan_max_radius": geo_level,
@@ -202,7 +212,8 @@ def impact(sent: Weighed, who: Login = Depends(host)) -> Impact:
     that has a sum of its own. Rough sums from one machine's measurements. Nothing is saved. Needs the
     host's login."""
     values = sent.model_dump(exclude={"players", "spectators", "game_gb", "teams"})
-    return impact_of(sent.players + sent.spectators, sent.teams, values, sent.game_gb or machine_now().game_gb)
+    now = machine_now()
+    return impact_of(sent.players + sent.spectators, sent.teams, values, sent.game_gb or now.game_gb, now.threads)
 
 
 class Wanted(Size):
@@ -224,11 +235,13 @@ def recommend(sent: Wanted, who: Login = Depends(host)) -> Recommended:
     step, counting the computer time as all used, and the fullest step that still rates the load asked for
     is taken (the leanest, if even that rates worse); hives are one a team. Then the computers' work: turtles,
     scanners, their scans a minute, cooldowns and the scanners' max radius are raised together, and the
-    fullest step whose work fits in that computer time is taken. The rest (computers, citizens, the scanners'
-    free radius) are first guesses by the load alone, listed in "guessed". Pregeneration is not among them:
+    fullest step whose work fits in that computer time is taken, with the computers raised beside the
+    turtles: they cost the machine the same however many there are. The rest (citizens, the scanners' free
+    radius) are first guesses by the load alone, listed in "guessed". Pregeneration is not among them:
     it is done before anyone plays and costs a running game nothing. Nothing is saved. Needs the host's
     login."""
-    slots, game_gb = sent.players + sent.spectators, sent.game_gb or machine_now().game_gb
+    now = machine_now()
+    slots, game_gb = sent.players + sent.spectators, sent.game_gb or now.game_gb
 
     def world(step: int) -> dict[str, float]:
         return {"view_distance": fitted("view_distance", 6 + step),
@@ -239,7 +252,8 @@ def recommend(sent: Wanted, who: Login = Depends(host)) -> Recommended:
                 "computer_ms_per_tick": fitted("computer_ms_per_tick", 4 + step)}
 
     def computers(step: int) -> dict[str, float]:
-        return {"turtles_per_team": fitted("turtles_per_team", 20 + 10 * step),
+        return {"computers_per_team": fitted("computers_per_team", 20 + 10 * step),
+                "turtles_per_team": fitted("turtles_per_team", 20 + 10 * step),
                 "geo_scanners_per_team": fitted("geo_scanners_per_team", 2 + step),
                 "geo_scans_per_minute_per_team": fitted("geo_scans_per_minute_per_team", 30 + 10 * step),
                 "block_scan_cooldown": fitted("block_scan_cooldown", 3 - step / 6),
@@ -249,7 +263,7 @@ def recommend(sent: Wanted, who: Login = Depends(host)) -> Recommended:
                 "scan_max_radius": fitted("scan_max_radius", 16 + 2 * step)}
 
     def cost(values: dict[str, float], all_used: bool = False) -> Impact:
-        return impact_of(slots, sent.teams, values | {"chunk_loading_turtles": True}, game_gb, all_used)
+        return impact_of(slots, sent.teams, values | {"chunk_loading_turtles": True}, game_gb, now.threads, all_used)
 
     step = STEPS
     while step > 0 and cost(world(step) | computers(0), all_used=True).level > sent.load:

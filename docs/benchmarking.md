@@ -8,7 +8,8 @@ each number is for, and what is still missing.
 
 Status on 2026-12-03: the harness is built, the full run has been done once, on one machine, and its numbers
 are in the app: see [What has been run](#what-has-been-run) and [What the app uses](#what-the-app-uses-2026-12-03).
-Computers, citizens, real players and a second machine are still to measure.
+Computers were measured again on the same day with the process's processor time (see [Computers, by processor
+time](#computers-by-processor-time-2026-12-03)). Citizens, real players and a second machine are still to measure.
 
 ## What it measures, and why not the settings themselves
 
@@ -18,10 +19,14 @@ by level, and fits a line: the cost of one chunk kept running, one busy computer
 scanner scanning as often as it may. A setting's worst case is then its number times that unit cost, which
 is exactly the shape of the sums in `performance.py`.
 
-Two numbers at every level:
+Three numbers at every level:
 
 - **ms a tick**: the server's mean tick time (`/neoforge tps`, the mean of its last 100 ticks), sampled
   every 6 s. A tick has 50 ms.
+- **cores busy**: the processor time the server's process used while the tick was sampled, over the time it
+  took (user and kernel, every thread: `GetProcessTimes` on Windows, `/proc/<pid>/stat` elsewhere). Work off
+  the tick shows here and not in the tick: ComputerCraft's own threads, chunk saving, the collector. The
+  report lists it level by level and fits no line, since such work stops growing when its threads are full.
 - **heap in GB**: the Java heap in use after a forced collection (`jcmd GC.run`, then `GC.heap_info`).
 
 ## Nothing of the host's is touched
@@ -156,10 +161,9 @@ What the numbers say, for whoever puts them into the app:
   the cap; use the figures here. Four scanners at radius 24 cost a seventh of a tick by themselves.
 - **An environment detector's cost does not depend on its radius** (0.016 to 0.018 ms a tick each): the bench
   world has few entities to find. In a world full of mobs and citizens it will cost more; not measured.
-- **Computers are not measured yet.** The fit is under 0.9 and the whole rise from 0 to 200 is 0.4 ms.
-  ComputerCraft runs programs on threads of its own, so the tick does not feel them; what they cost is
-  processor time off the tick, which this harness does not measure. Worth adding the process's CPU share
-  (`spark tps`, or `jcmd`) before deciding what "computers per team" costs.
+- **Computers did not fit a line by the tick.** The fit is under 0.9 and the whole rise from 0 to 200 is
+  0.4 ms. ComputerCraft runs programs on threads of its own, so the tick does not feel them; what they cost
+  is processor time off the tick. The harness now reads that too: see the section after next.
 - **Heap readings wander** between levels in the computers and wide geo scan runs. Trust a heap slope only
   where its levels rise steadily (chunks, turtles, geo scans at radius 8, environment scans).
 
@@ -214,15 +218,35 @@ and 5.9 GB; it is now 19% and 1.8 GB. Its chunks cost less, and the computer tim
 
 Measured but not used:
 
-- **Computers**: R2 0.85, and the whole rise from 0 to 200 is 0.4 ms. Their programs run on ComputerCraft's
-  own threads, so their cost is processor time off the tick, which the bench does not read. Computers per
-  team stays a first guess.
+- **Computers by the tick**: R2 0.85, and the whole rise from 0 to 200 is 0.4 ms. Their programs run on
+  ComputerCraft's own threads, so their cost is processor time off the tick, measured in the next section.
 - **The reports' straight lines for geo scans at radius 16 and 24** (R2 0.89 and 0.47): spoiled by the 10 ms
   cap. The figures above are taken from the levels before the cap instead.
 - **Heap per geo scanner at radius 16 and 24**: it wandered between levels.
 
 Still not measured: citizens (max active citizens stays a first guess), the scanners' free radius (it decides
-what a scan costs in fuel, not on the tick; still a first guess), computers' processor time off the tick,
-real players, environment scans in a world full of entities, settings in combination, energy bookkeeping,
+what a scan costs in fuel, not on the tick; still a first guess), real players, environment scans in a world full of entities, settings in combination, energy bookkeeping,
 and any machine but this one.
+
+## Computers, by processor time (2026-12-03)
+
+`Game.measure` now reads the processor time the server's process uses while it samples the tick. Run on the
+same machine the same day (`run baseline computers`, 45 s to settle, 10 samples a level), with low levels
+added to find where the computers' thread fills (`bench/cpu-run.out`):
+
+| What | Levels: ms a tick | Levels: cores busy |
+| --- | --- | --- |
+| `baseline` | 0: 0.252, 0: 0.176, 0: 0.202 (spread 0.076) | 0: 0.061, 0: 0.048, 0: 0.051 |
+| `computers` | 0: 0.75, 1: 1.088, 2: 1.21, 5: 1.034, 10: 1.018, 50: 1.122, 100: 1.164, 200: 1.375 | 0: 0.068, 1: 1.109, 2: 1.091, 5: 1.081, 10: 1.069, 50: 1.08, 100: 1.067, 200: 1.125 |
+
+One busy computer keeps one more core busy; 200 keep the same one busy. ComputerCraft runs every computer's
+program on `computer_threads` threads, 1 in the pack, so more computers share that thread and each runs
+slower (the work done a second, all of them together, stayed at 134 to 198 units). The tick still does not
+fit a line by the number of computers (R2 0.50; 0.3 ms from 1 to 200).
+
+Applied: `COMPUTER_CORES = 1.1` in `performance.py`. Computers per team costs the machine that one core
+whatever its number, weighed against the processor's threads as a level, and the answer gives it as
+`computer_cores` with the `threads` it was weighed against. Computers per team is no longer a first guess:
+a recommendation raises it beside the turtles. What computers add to the tick is still left out; raising
+`computer_threads` in the pack would raise their cost to that many cores, and is not measured.
 

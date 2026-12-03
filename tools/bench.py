@@ -16,7 +16,9 @@ Nothing here touches the host's own server (server/), app (port 8200) or databas
     from backend/.venv on port 8299, on a database of its own (hivecraft_v2_bench) in the compose Postgres.
 
 What is measured: the server's mean tick time (/neoforge tps, the mean of its last 100 ticks, sampled every
-few seconds) and the heap in use after a collection (jcmd). A scenario raises one thing level by level
+few seconds), the processor time the server's process used while it was sampled (as cores kept busy: work
+off the tick, such as ComputerCraft's own threads, shows here and not in the tick), and the heap in use after
+a collection (jcmd). A scenario raises one thing level by level
 (chunks kept running, computers, turtles, scanners) and measures at each; report fits a line through them.
 
 Most of the Config settings are only recorded by the mod so far, not enforced (LiveSettings.java), so what
@@ -29,6 +31,7 @@ Standard library only. Needs Docker running (for the database) and server/ set u
 from __future__ import annotations
 
 import argparse
+import ctypes
 import http.cookiejar
 import json
 import os
@@ -201,6 +204,28 @@ def free_scans(radius: int) -> None:
         os.replace(new, file)
 
 
+def cpu_seconds(pid: int) -> float | None:
+    """The processor time a process has used so far, user and kernel, in seconds, on all its threads; None
+    when it cannot be read."""
+    if WINDOWS:
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return None
+        try:
+            times = [ctypes.c_ulonglong() for _ in range(4)]  # created, exited, kernel, user: FILETIMEs of 100 ns
+            if not kernel32.GetProcessTimes(handle, *[ctypes.byref(t) for t in times]):
+                return None
+            return (times[2].value + times[3].value) / 1e7
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+        return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")  # utime and stime
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 class Game:
     """The bench server, running: its console written to, its log read."""
 
@@ -282,15 +307,19 @@ class Game:
 
     def measure(self, settle: float, samples: int, every: float = 6) -> dict:
         """Waits for the world to settle, then samples the tick time. 100 ticks are 5 s, so samples 6 s
-        apart do not share ticks."""
+        apart do not share ticks. The processor time is read over the same while: the cores the server's
+        process kept busy, on and off the tick."""
         time.sleep(settle)
         ticks = []
+        cpu_before, began = cpu_seconds(self.process.pid), time.monotonic()
         for _ in range(samples):
             ticks.append(self.tick_ms())
             time.sleep(every)
+        cpu_after, ended = cpu_seconds(self.process.pid), time.monotonic()
+        cores = round((cpu_after - cpu_before) / (ended - began), 3) if cpu_before is not None and cpu_after is not None else None
         ticks.sort()
         return {"tick_ms": round(statistics.mean(ticks), 3), "tick_ms_median": round(statistics.median(ticks), 3),
-                "tick_ms_max": ticks[-1], "samples": samples, "heap_gb": self.heap_gb()}
+                "tick_ms_max": ticks[-1], "samples": samples, "cpu_cores": cores, "heap_gb": self.heap_gb()}
 
     def stop(self) -> None:
         if self.process.poll() is None:
@@ -424,7 +453,9 @@ def chunks(game: Game, wanted: int, have: int, radius: int) -> None:
 SCENARIOS: dict[str, tuple[str, list[int], object, bool]] = {
     "baseline": ("nothing: the server alone, measured three times, to see how much two measurements differ", [0, 0, 0], lambda *_: None, False),
     "chunks": ("a chunk kept running with nobody near (/forceload): what simulation distance and active chunks cost", [0, 256, 1024, 2304, 4096], chunks, False),
-    "computers": ("a computer running a program that never rests", [0, 10, 50, 100, 200], computers, True),
+    # ComputerCraft runs every computer's program on computer_threads threads (1 in the pack), so their
+    # processor time stops growing once that thread is full: the low levels find where
+    "computers": ("a computer running a program that never rests", [0, 1, 2, 5, 10, 50, 100, 200], computers, True),
     "turtles": ("a turtle stepping forward and back without rest", [0, 10, 50, 100, 200], turtles, True),
     "geo_scans": ("a geo scanner scanning as often as it is allowed (--radius, 8 unless given)", [0, 4, 8, 16, 32], scanners("advancedperipherals:geo_scanner", "geo_scanner", "scanBlocks"), True),
     "environment_scans": ("an environment detector scanning for entities as often as it is allowed (--radius)", [0, 4, 8, 16, 32],
@@ -457,6 +488,7 @@ def run_scenario(game: Game, name: str, settle: float, samples: int, radius: int
         measured = game.measure(settle, samples)
         row = {"scenario": name, "level": level, "radius": radius if "scans" in name else None, **measured}
         heap = f", heap {row['heap_gb']} GB" if row["heap_gb"] is not None else ""
+        heap += f", {row['cpu_cores']} cores busy" if row.get("cpu_cores") is not None else ""
         work = ""
         if needs_tile and level:
             # a level whose programs did nothing would read as "costs nothing": it is refused instead
@@ -570,19 +602,22 @@ def report() -> None:
     made = state["pregeneration"]
     lines += [f"- Pregeneration: {made['chunks']} chunks in {made['seconds']} s, **{made['chunks_per_second']} chunks a second**.",
               f"- The server alone: {state['idle']['tick_ms']} ms a tick, heap {state['idle']['heap_gb']} GB.", "",
-              "| Scenario | One unit | ms a tick per unit | R2 | GB of heap per unit | Levels: ms a tick |", "| --- | --- | --- | --- | --- | --- |"]
+              "| Scenario | One unit | ms a tick per unit | R2 | GB of heap per unit | Levels: ms a tick | Levels: cores busy |",
+              "| --- | --- | --- | --- | --- | --- | --- |"]
     for (name, radius), data in latest.items():
         rows = data["rows"]
         label = name + (f" (radius {radius})" if radius else "")
         shown = ", ".join(f"{row['level']}: {row['tick_ms']}" for row in rows)
+        # cores are not fitted: work off the tick stops growing when its threads are full, so a line misleads
+        cores = ", ".join(f"{row['level']}: {row['cpu_cores']}" for row in rows if row.get("cpu_cores") is not None) or "not measured"
         if name == "baseline":
             ticks = [row["tick_ms"] for row in rows]
-            lines.append(f"| {label} | no unit: the spread between runs | spread {max(ticks) - min(ticks):.3f} ms | | | {shown} |")
+            lines.append(f"| {label} | no unit: the spread between runs | spread {max(ticks) - min(ticks):.3f} ms | | | {shown} | {cores} |")
             continue
         slope, _, fitness = fit([(row["level"], row["tick_ms"]) for row in rows])
         heaps = [(row["level"], row["heap_gb"]) for row in rows if row["heap_gb"] is not None]
         heap = f"{fit(heaps)[0]:.6f}" if len(heaps) > 1 else "not measured"
-        lines.append(f"| {label} | {SCENARIOS[name][0].split(':')[0]} | {slope:.5f} | {fitness:.2f} | {heap} | {shown} |")
+        lines.append(f"| {label} | {SCENARIOS[name][0].split(':')[0]} | {slope:.5f} | {fitness:.2f} | {heap} | {shown} | {cores} |")
     lines += ["", "A fit (R2) well under 0.9, or a slope smaller than the baseline's spread, is not a measurement yet: run it again with more samples, or higher levels.", ""]
     (BENCH / "report.md").write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines))

@@ -196,6 +196,7 @@ const WEIGHED = [
   "max_hives",
   "active_chunks_per_team",
   "computer_ms_per_tick",
+  "computers_per_team",
   "turtles_per_team",
   "chunk_loading_turtles",
   "chunk_loading_turtles_per_team",
@@ -620,25 +621,24 @@ onMounted(() => {
 
             <div class="table" :class="{ weighed: section.id === 'performance' }" role="table">
               <div class="row head" role="row">
+                <span class="fixed" role="columnheader" aria-label="Fixed once the world is created"></span>
                 <span role="columnheader">Config</span>
                 <span role="columnheader">Value</span>
                 <span v-if="section.id === 'performance'" role="columnheader" title="What the setting alone is predicted to cost this machine">Performance impact</span>
                 <span role="columnheader">Description</span>
               </div>
               <div v-if="section.id === 'performance'" class="row" role="row">
-                <label class="config" for="team-count" role="cell">
-                  Teams in the game
-                  <span class="lock" role="img" aria-label="Fixed once the world is created" title="Cannot be changed once the world is created">🔒</span>
-                </label>
+                <span class="fixed" role="cell"><span class="lock" role="img" aria-label="Fixed once the world is created" title="Cannot be changed once the world is created">🔒</span></span>
+                <label class="config" for="team-count" role="cell">Teams in the game</label>
                 <div class="value" role="cell"><input id="team-count" v-model.number="teamCount" type="number" min="1" :max="form.max_teams" required /></div>
                 <div class="impact muted" role="cell">{{ impactNote("team-count") }}</div>
                 <p class="description" role="cell">How many teams play. Who they are is on the Teams page.</p>
               </div>
               <template v-for="field in section.fields" :key="field.id">
                 <div v-if="applies(field)" class="row" :class="{ under: field.when }" role="row">
+                  <span class="fixed" role="cell"><span v-if="field.fixed" class="lock" role="img" aria-label="Fixed once the world is created" title="Cannot be changed once the world is created">🔒</span></span>
                   <component :is="field.kind === 'many' ? 'span' : 'label'" class="config" :for="field.kind === 'many' ? undefined : 'f-' + field.id" role="cell">
                     {{ field.label }}
-                    <span v-if="field.fixed" class="lock" role="img" aria-label="Fixed once the world is created" title="Cannot be changed once the world is created">🔒</span>
                   </component>
                   <div class="value" role="cell">
                     <input v-if="field.kind === 'flag'" :id="'f-' + field.id" v-model="choices[field.id]" type="checkbox" />
@@ -962,10 +962,11 @@ h3 {
   font-style: italic;
 }
 
-/* the settings: three columns, the same on every page */
+/* the settings: three columns, the same on every page, after a narrow one for the padlock of a setting
+   fixed once the world is created */
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 300px) minmax(0, 380px) minmax(0, 1fr);
+  grid-template-columns: 16px minmax(0, 300px) minmax(0, 380px) minmax(0, 1fr);
   gap: 4px 20px;
   align-items: center;
   padding: 8px 10px;
@@ -983,20 +984,26 @@ h3 {
   border: 1px solid var(--border);
   border-radius: 6px;
 }
-/* a setting that only shows while another has a certain value sits in from the edge, under it */
+/* a setting that only shows while another has a certain value has its name set in, under that one's; the
+   columns stay in line */
 .row.under {
-  padding-left: 22px;
   box-shadow: inset 3px 0 0 var(--accent-line);
+}
+.row.under .config {
+  padding-left: 14px;
 }
 /* the first page has a fourth column: what each setting alone is predicted to cost */
 .weighed .row {
-  grid-template-columns: minmax(0, 300px) minmax(0, 260px) minmax(0, 170px) minmax(0, 1fr);
+  grid-template-columns: 16px minmax(0, 300px) minmax(0, 260px) minmax(0, 170px) minmax(0, 1fr);
 }
 .impact {
   font-size: 13px;
 }
+.fixed {
+  display: flex;
+  justify-content: center;
+}
 .lock {
-  margin-left: 4px;
   font-size: 12px;
   cursor: help;
 }
@@ -1031,7 +1038,10 @@ h3 {
 @media (max-width: 900px) {
   .row,
   .weighed .row {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+  .row > :not(.fixed) {
+    grid-column: 2;
   }
   .row.head {
     display: none;
