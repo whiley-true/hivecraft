@@ -1343,7 +1343,7 @@
           "game setup"
         ],
         "summary": "What these settings are predicted to cost the machine",
-        "description": "For the host's Set up game page: the predicted cost of a full game with these settings, as a share\nof each tick and of the game's memory, a level from Low to Ultra-High, and the level of each setting\nthat has a sum of its own. Rough sums, not measurements. Nothing is saved. Needs the host's login.",
+        "description": "For the host's Set up game page: the predicted cost of a full game with these settings, as a share\nof each tick and of the game's memory, a level from Low to Ultra-High, and the level of each setting\nthat has a sum of its own. Rough sums from one machine's measurements. Nothing is saved. Needs the\nhost's login.",
         "operationId": "impact_api_game_setup_impact_post",
         "parameters": [
           {
@@ -1409,7 +1409,7 @@
           "game setup"
         ],
         "summary": "The performance settings recommended for a game of this size",
-        "description": "For the host's Set up game page: the performance settings recommended on this machine for so many\nteams, players and spectators, at the server load asked for. View distance, simulation distance, active\nchunks per team and computer time are raised together, step by step, and the fullest step that still\nrates the load asked for is taken (the leanest, if even that rates worse); hives are one a team. The\nrest are first guesses by the load alone, listed in \"guessed\". Pregeneration is not among them: it is\ndone before anyone plays and costs a running game nothing. Nothing is saved. Needs the host's login.",
+        "description": "For the host's Set up game page: the performance settings recommended on this machine for so many\nteams, players and spectators, at the server load asked for. First the world: view distance, simulation\ndistance, active chunks per team, chunk-loading turtles and computer time are raised together, step by\nstep, counting the computer time as all used, and the fullest step that still rates the load asked for\nis taken (the leanest, if even that rates worse); hives are one a team. Then the computers' work: turtles,\nscanners, their scans a minute, cooldowns and the scanners' max radius are raised together, and the\nfullest step whose work fits in that computer time is taken. The rest (computers, citizens, the scanners'\nfree radius) are first guesses by the load alone, listed in \"guessed\". Pregeneration is not among them:\nit is done before anyone plays and costs a running game nothing. Nothing is saved. Needs the host's\nlogin.",
         "operationId": "recommend_api_game_setup_recommend_post",
         "parameters": [
           {
@@ -2286,17 +2286,22 @@
           "ticking_chunks": {
             "type": "integer",
             "title": "Ticking Chunks",
-            "description": "Chunks kept running: everyone's simulation distance, and every hive's active chunks."
+            "description": "Chunks kept running: everyone's simulation distance, every hive's active chunks, and the chunk-loading turtles'."
           },
           "tick_percent": {
             "type": "integer",
             "title": "Tick Percent",
-            "description": "How much of each 50 ms tick the world and the computers are predicted to use."
+            "description": "How much of each 50 ms tick the world and the computers' work on it are predicted to use."
           },
           "ticks_per_second": {
             "type": "integer",
             "title": "Ticks Per Second",
             "description": "The ticks a second the game is predicted to manage: 20 while a tick fits in its 50 ms."
+          },
+          "computer_percent": {
+            "type": "integer",
+            "title": "Computer Percent",
+            "description": "How much of the computer time per tick the turtles and scanners ask for at their busiest. Over 100, their work waits its turn instead of slowing the tick."
           },
           "memory_gb": {
             "type": "number",
@@ -2324,7 +2329,7 @@
             },
             "type": "object",
             "title": "Settings",
-            "description": "What each setting that has a sum costs alone, as a level, by its id. Hives and active chunks per team share one."
+            "description": "What each setting that has a sum costs alone, as a level, by its id. Settings that work together share one: hives and active chunks per team; geo scanners, their scans a minute, their cooldown and the scanners' max radius; environment detectors, their scans a minute and their cooldown."
           }
         },
         "type": "object",
@@ -2332,6 +2337,7 @@
           "ticking_chunks",
           "tick_percent",
           "ticks_per_second",
+          "computer_percent",
           "memory_gb",
           "game_gb",
           "level",
@@ -2947,6 +2953,13 @@
             "title": "Game Gb",
             "description": "The memory the game is given, to weigh against; left out, the machine's own (GET /api/game/setup/machine)."
           },
+          "teams": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Teams",
+            "description": "Teams in the game: the limits per team are multiplied by it."
+          },
           "view_distance": {
             "type": "integer",
             "maximum": 24.0,
@@ -2986,11 +2999,90 @@
             "title": "Computer Ms Per Tick",
             "description": "Computer time per tick, in ms.",
             "default": 10
+          },
+          "turtles_per_team": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 5.0,
+            "title": "Turtles Per Team",
+            "description": "Turtles per team.",
+            "default": 50
+          },
+          "chunk_loading_turtles": {
+            "type": "boolean",
+            "title": "Chunk Loading Turtles",
+            "description": "Whether turtles may keep the chunk they are in running.",
+            "default": true
+          },
+          "chunk_loading_turtles_per_team": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Chunk Loading Turtles Per Team",
+            "description": "Chunk-loading turtles per team; counted only when chunk_loading_turtles is true.",
+            "default": 4
+          },
+          "geo_scanners_per_team": {
+            "type": "integer",
+            "maximum": 32.0,
+            "minimum": 0.0,
+            "title": "Geo Scanners Per Team",
+            "description": "Geo scanners per team; 0 is off.",
+            "default": 8
+          },
+          "geo_scans_per_minute_per_team": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 10.0,
+            "title": "Geo Scans Per Minute Per Team",
+            "description": "Geo scans a minute per team, all its scanners together.",
+            "default": 60
+          },
+          "block_scan_cooldown": {
+            "type": "number",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Block Scan Cooldown",
+            "description": "Block scanner cooldown, in seconds.",
+            "default": 1
+          },
+          "environment_detectors_per_team": {
+            "type": "integer",
+            "maximum": 32.0,
+            "minimum": 0.0,
+            "title": "Environment Detectors Per Team",
+            "description": "Environment detectors per team; 0 is off.",
+            "default": 8
+          },
+          "environment_scans_per_minute_per_team": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 10.0,
+            "title": "Environment Scans Per Minute Per Team",
+            "description": "Environment scans a minute per team, all its detectors together.",
+            "default": 60
+          },
+          "entity_scan_cooldown": {
+            "type": "number",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Entity Scan Cooldown",
+            "description": "Entity scanner cooldown, in seconds.",
+            "default": 1
+          },
+          "scan_max_radius": {
+            "type": "integer",
+            "maximum": 64.0,
+            "minimum": 8.0,
+            "title": "Scan Max Radius",
+            "description": "Scanner max radius, in blocks: a scan is priced at it.",
+            "default": 24
           }
         },
         "type": "object",
         "required": [
-          "players"
+          "players",
+          "teams"
         ],
         "title": "Weighed"
       },

@@ -6,8 +6,9 @@ setup pages and were never measured: two constants for chunks, and first guesses
 `tools/bench.py` measures them on a real dedicated server. This page is the runbook: how to run it, what
 each number is for, and what is still missing.
 
-Status on 2026-12-03: the harness is built and the full run has been done once, on one machine; its numbers
-are in [What has been run](#what-has-been-run). Putting them into the app is still to do.
+Status on 2026-12-03: the harness is built, the full run has been done once, on one machine, and its numbers
+are in the app: see [What has been run](#what-has-been-run) and [What the app uses](#what-the-app-uses-2026-12-03).
+Computers, citizens, real players and a second machine are still to measure.
 
 ## What it measures, and why not the settings themselves
 
@@ -80,9 +81,9 @@ levels (edit `SCENARIOS` in `tools/bench.py`).
 
 Then, in `backend/app/performance.py`:
 
-1. `TICK_MS_PER_CHUNK` (now 0.004) becomes the `chunks` slope in ms a tick.
-2. `GB_PER_CHUNK` (now 0.00015) becomes the `chunks` heap slope.
-3. `PACK_GB` (now 5.0) becomes the idle heap from `bench/state.json`, rounded up.
+1. `TICK_MS_PER_CHUNK` (0.004 before the first run) becomes the `chunks` slope in ms a tick.
+2. `GB_PER_CHUNK` (0.00015 before) becomes the `chunks` heap slope.
+3. `PACK_GB` (5.0 before) becomes the idle heap from `bench/state.json`, rounded up.
 4. The settings in `GUESSES` have no sum at all yet. For each one measured, add a term to `impact_of` (its
    number times its slope, times the teams where it is per team), give it a level in `Impact.settings`, and
    take it out of `GUESSES`, so the page stops saying "Not measured yet" for it (`impactNote` in
@@ -161,3 +162,67 @@ What the numbers say, for whoever puts them into the app:
   (`spark tps`, or `jcmd`) before deciding what "computers per team" costs.
 - **Heap readings wander** between levels in the computers and wide geo scan runs. Trust a heap slope only
   where its levels rise steadily (chunks, turtles, geo scans at radius 8, environment scans).
+
+## What the app uses (2026-12-03)
+
+From the full run above (bench/report.md, written 2026-12-03 06:19, after the wide scanner runs were done
+again with wide scans made free), into `backend/app/performance.py`:
+
+| Report | ms a tick per unit | R2 | Heap per unit | Levels (unit: ms a tick) |
+| --- | --- | --- | --- | --- |
+| idle server | 0.227 ms | | 0.811 GB | |
+| baseline | spread 0.059 ms | | | 0: 0.249, 0: 0.192, 0: 0.19 |
+| chunks | 0.00285 | 0.99 | 0.000149 GB | 0: 0.175, 256: 0.824, 1024: 2.716, 2304: 5.807, 4096: 12.029 |
+| turtles | 0.00681 | 1.00 | 0.000866 GB | 0: 0.861, 10: 0.976, 50: 1.243, 100: 1.552, 200: 2.251 |
+| geo_scans radius 8 | 0.09947 | 1.00 | 0.028250 GB | 0: 0.816, 4: 1.248, 8: 1.578, 16: 2.357, 32: 4.016 |
+| geo_scans radius 16 | 0.31984 | 0.89 | 0.022094 GB | 0: 0.89, 4: 2.97, 8: 5.315, 16: 9.359, 32: 11.148 |
+| geo_scans radius 24 | 0.23912 | 0.47 | 0.014206 GB | 0: 0.875, 4: 6.996, 8: 10.92, 16: 10.922, 32: 10.975 |
+| environment_scans radius 8 | 0.01831 | 0.98 | 0.001250 GB | 0: 0.834, 4: 0.936, 8: 0.979, 16: 1.192, 32: 1.418 |
+| environment_scans radius 16 | 0.01622 | 1.00 | 0.001181 GB | 0: 0.764, 4: 0.825, 8: 0.879, 16: 1.041, 32: 1.275 |
+| environment_scans radius 24 | 0.01555 | 0.99 | 0.001138 GB | 0: 0.708, 4: 0.789, 8: 0.852, 16: 0.992, 32: 1.21 |
+| computers | 0.00177 | 0.85 | 0.002071 GB | 0: 0.867, 10: 1.021, 50: 1.083, 100: 1.179, 200: 1.28 |
+
+Applied:
+
+- `TICK_MS_PER_CHUNK` 0.004 becomes **0.003**: the fit is 0.00285, rounded up a little because the line bends
+  upward (0.0035 a chunk over the last step).
+- `GB_PER_CHUNK` stays **0.00015**: measured 0.000149. Still used for view distance too, as an upper bound.
+- `PACK_GB` 5.0 becomes **1.0**: the idle server's heap, 0.81 GB, rounded up. It is the heap in use after a
+  collection; the levels (40%, 70%, 100% of the game's memory) leave the room the collector needs.
+- **Turtles**: 0.0068 ms a tick and 0.0009 GB each, times turtles per team, times the teams.
+- **Geo scans**: priced per scan a second, at the scanners' max radius: 0.105 ms a tick at radius 8 (the slope
+  over 0.94 scans a second each), 0.58 at radius 16 (up to 16 scanners, before the cap), 1.65 at radius 24
+  (at 4 scanners). Between them the cost is drawn straight across the volume scanned, and past 24 it grows
+  with the volume. A team's scans a second are its scanners over the block scanner cooldown, no more than
+  its geo scans a minute over 60. Heap: 0.028 GB a scanner, from radius 8.
+- **Environment scans**: 0.019 ms a tick per scan a second at any radius (the largest of the three runs),
+  and 0.0013 GB a detector; the rate as for geo scans, with the entity scanner cooldown.
+- **Chunk-loading turtles** are priced as chunks kept running, on top of the active chunks, when they are on.
+- **The computer time per tick is now a ceiling, not a cost.** Turtle moves and scans are work computers ask
+  of the tick, and the geo scans showed it stop at 10 ms however many scanners there were (ComputerCraft's
+  `max_main_global_time = 10`, which is what the setting's default stands for). So the tick is charged
+  what the turtles and scanners ask for, up to the computer time, and the answer says how much of the
+  computer time they ask for (`computer_percent`): over 100, their work waits its turn. Before, the whole
+  computer time was always charged.
+- The impact request now takes the teams and these settings; the page sends them, and shows a level for
+  each. A recommendation first raises the world's settings counting the computer time as all used, then
+  raises the turtles and scanners (with their scans a minute, cooldowns and max radius) as far as their
+  work fits in that computer time.
+
+The default game (8 players, 1 team, 16 GB, every setting at its start) was predicted to use 39% of each tick
+and 5.9 GB; it is now 19% and 1.8 GB. Its chunks cost less, and the computer time is no longer charged whole.
+
+Measured but not used:
+
+- **Computers**: R2 0.85, and the whole rise from 0 to 200 is 0.4 ms. Their programs run on ComputerCraft's
+  own threads, so their cost is processor time off the tick, which the bench does not read. Computers per
+  team stays a first guess.
+- **The reports' straight lines for geo scans at radius 16 and 24** (R2 0.89 and 0.47): spoiled by the 10 ms
+  cap. The figures above are taken from the levels before the cap instead.
+- **Heap per geo scanner at radius 16 and 24**: it wandered between levels.
+
+Still not measured: citizens (max active citizens stays a first guess), the scanners' free radius (it decides
+what a scan costs in fuel, not on the tick; still a first guess), computers' processor time off the tick,
+real players, environment scans in a world full of entities, settings in combination, energy bookkeeping,
+and any machine but this one.
+

@@ -16,26 +16,49 @@ def test_the_machine_is_what_the_menu_read(client, monkeypatch):
     assert client.get("/api/game/setup/machine").json()["read_by"] == "app"
 
 
-def test_the_impact_is_the_games_old_sum(client):
-    # 8 players at simulation 8: 8 * 17 * 17 = 2312 chunks, and one hive's 125 kept running
-    impact = client.post("/api/game/setup/impact", json=GAME | {"view_distance": 10, "simulation_distance": 8, "max_hives": 1,
-                                                                 "active_chunks_per_team": 125, "computer_ms_per_tick": 10}).json()
-    assert impact["ticking_chunks"] == 2437
-    assert impact["tick_percent"] == round((2437 * 0.004 + 10) / 50 * 100) == 39
-    assert impact["memory_gb"] == round(5 + (8 * 21 * 21 + 125) * 0.00015, 1)
+def test_the_impact_is_the_measured_sum(client):
+    # 8 players at simulation 8: 8 * 17 * 17 = 2312 chunks, one hive's 125, and one team's 4 chunk-loading turtles
+    sent = GAME | {"teams": 1, "view_distance": 10, "simulation_distance": 8, "max_hives": 1, "active_chunks_per_team": 125,
+                   "computer_ms_per_tick": 10, "turtles_per_team": 50, "geo_scanners_per_team": 8, "geo_scans_per_minute_per_team": 60,
+                   "block_scan_cooldown": 1, "scan_max_radius": 24, "environment_detectors_per_team": 8,
+                   "environment_scans_per_minute_per_team": 60, "entity_scan_cooldown": 1}
+    impact = client.post("/api/game/setup/impact", json=sent).json()
+    assert impact["ticking_chunks"] == 2441
+    # the computers' work: 50 turtles, one geo scan a second at radius 24 and one environment scan a second
+    work = 50 * 0.0068 + 1.65 + 0.019
+    assert impact["computer_percent"] == round(work / 10 * 100) == 20
+    assert impact["tick_percent"] == round((2441 * 0.003 + work) / 50 * 100) == 19
+    assert impact["memory_gb"] == round(1 + (8 * 21 * 21 + 129) * 0.00015 + 50 * 0.0009 + 8 * 0.028 + 8 * 0.0013, 1)
     assert impact["level"] == 0 and impact["level_name"] == "Low" and impact["ticks_per_second"] == 20
-    assert set(impact["settings"]) == {"view_distance", "simulation_distance", "max_hives", "active_chunks_per_team", "computer_ms_per_tick"}
+    weighed = {"view_distance", "simulation_distance", "max_hives", "active_chunks_per_team", "chunk_loading_turtles_per_team",
+               "computer_ms_per_tick", "turtles_per_team", "geo_scanners_per_team", "geo_scans_per_minute_per_team", "block_scan_cooldown",
+               "scan_max_radius", "environment_detectors_per_team", "environment_scans_per_minute_per_team", "entity_scan_cooldown"}
+    assert set(impact["settings"]) == weighed and not weighed & set(performance.GUESSES)
 
-    heavy = client.post("/api/game/setup/impact", json=GAME | {"players": 50, "view_distance": 24, "simulation_distance": 24,
+    # the limits are per team, and work past the computer time waits instead of slowing the tick
+    teams = client.post("/api/game/setup/impact", json=sent | {"teams": 5, "turtles_per_team": 200}).json()
+    assert teams["computer_percent"] == round(5 * (work + 150 * 0.0068) / 10 * 100) and teams["tick_percent"] == round((2461 * 0.003 + 10) / 50 * 100)
+    off = client.post("/api/game/setup/impact", json=sent | {"geo_scanners_per_team": 0, "chunk_loading_turtles": False}).json()
+    assert off["ticking_chunks"] == 2437 and off["computer_percent"] == round((work - 1.65) / 10 * 100)
+
+    heavy = client.post("/api/game/setup/impact", json=GAME | {"teams": 5, "players": 50, "view_distance": 24, "simulation_distance": 24,
                                                                 "max_hives": 5, "active_chunks_per_team": 500}).json()
     assert heavy["level"] == 3 and heavy["ticks_per_second"] < 20
-    assert client.post("/api/game/setup/impact", json=GAME | {"view_distance": 99}).status_code == 422
+    assert client.post("/api/game/setup/impact", json=GAME | {"teams": 1, "view_distance": 99}).status_code == 422
+    assert client.post("/api/game/setup/impact", json=GAME).status_code == 422  # the teams are needed
+
+
+def test_a_geo_scan_costs_about_the_volume_it_scans():
+    assert performance.geo_ms_per_scan(8) == 0.105 and performance.geo_ms_per_scan(24) == 1.65
+    assert 0.105 < performance.geo_ms_per_scan(12) < 0.58 < performance.geo_ms_per_scan(20) < 1.65
+    assert round(performance.geo_ms_per_scan(48), 1) == round(1.65 * (97 / 49) ** 3, 1)
+    assert performance.scans_a_second(8, 1, 60) == 1 and performance.scans_a_second(2, 2, 600) == 1 and performance.scans_a_second(0, 1, 60) == 0
 
 
 def test_a_recommendation_fits_every_range_and_rates_the_load_asked_for(client):
     for load in range(4):
         answer = client.post("/api/game/setup/recommend", json=GAME | {"teams": 3, "load": load}).json()
-        assert answer["impact"]["level"] <= load
+        assert answer["impact"]["level"] <= load and answer["impact"]["computer_percent"] <= 100
         assert answer["values"]["max_hives"] == 3 and set(answer["guessed"]) == set(performance.GUESSES)
         assert answer["values"]["simulation_distance"] < answer["values"]["view_distance"]
         # every value is one the setup takes
@@ -43,4 +66,5 @@ def test_a_recommendation_fits_every_range_and_rates_the_load_asked_for(client):
     lean = client.post("/api/game/setup/recommend", json=GAME | {"teams": 1, "load": 0}).json()["values"]
     full = client.post("/api/game/setup/recommend", json=GAME | {"teams": 1, "load": 3}).json()["values"]
     assert lean["view_distance"] < full["view_distance"] and lean["computers_per_team"] < full["computers_per_team"]
+    assert lean["turtles_per_team"] <= full["turtles_per_team"] and lean["scan_max_radius"] <= full["scan_max_radius"]
     assert "pregeneration_radius" not in full and set(full) <= set(setup.FIELDS)

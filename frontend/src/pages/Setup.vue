@@ -189,6 +189,25 @@ const size = computed(() => ({
   game_gb: gameGb.value,
 }));
 
+// the settings POST /api/game/setup/impact weighs, by id
+const WEIGHED = [
+  "view_distance",
+  "simulation_distance",
+  "max_hives",
+  "active_chunks_per_team",
+  "computer_ms_per_tick",
+  "turtles_per_team",
+  "chunk_loading_turtles",
+  "chunk_loading_turtles_per_team",
+  "geo_scanners_per_team",
+  "geo_scans_per_minute_per_team",
+  "block_scan_cooldown",
+  "environment_detectors_per_team",
+  "environment_scans_per_minute_per_team",
+  "entity_scan_cooldown",
+  "scan_max_radius",
+];
+
 let weighing = 0;
 async function weigh() {
   const now = choices.value;
@@ -197,11 +216,8 @@ async function weigh() {
   try {
     const { ok, answer } = await send("/api/game/setup/impact", "POST", {
       ...size.value,
-      view_distance: now.view_distance,
-      simulation_distance: now.simulation_distance,
-      max_hives: now.max_hives,
-      active_chunks_per_team: now.active_chunks_per_team,
-      computer_ms_per_tick: now.computer_ms_per_tick,
+      teams: teamCount.value,
+      ...Object.fromEntries(WEIGHED.map((id) => [id, now[id]])),
     });
     if (mine === weighing) impact.value = ok ? answer : null; // a value out of its range has no cost to show
   } catch {
@@ -209,7 +225,7 @@ async function weigh() {
   }
 }
 watch(
-  () => [size.value, choices.value?.view_distance, choices.value?.simulation_distance, choices.value?.max_hives, choices.value?.active_chunks_per_team, choices.value?.computer_ms_per_tick],
+  () => [size.value, teamCount.value, ...WEIGHED.map((id) => choices.value?.[id])],
   () => weigh(),
   { deep: true },
 );
@@ -534,7 +550,7 @@ onMounted(() => {
                     </div>
                   </template>
                   <p v-else class="muted">Shown once every value on this page is one it can have.</p>
-                  <p class="hint">A full game at its worst: everyone online and far apart. Rough sums, not measurements.</p>
+                  <p class="hint">A full game at its worst: everyone online and far apart, every turtle and scanner busy. Rough sums from one machine's measurements.</p>
                 </div>
 
                 <div class="panel">
