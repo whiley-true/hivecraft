@@ -9,6 +9,8 @@
     "CreativeTurtlesMixin",
     "ForceFieldMachineMixin",
     "ProjectorTickMixin",
+    "RaidBlocksMixin",
+    "RaidDoorsMixin",
     "SalvagingMenuMixin",
     "SalvagingTableBlockMixin",
     "SalvagingTableTileMixin",

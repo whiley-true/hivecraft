@@ -267,8 +267,8 @@ def test_the_game_is_told_when_its_setup_was_changed_in_the_app(client):
     headers = key(client)
     world = {"world_id": "11111111-1111-1111-1111-111111111111", "world_name": "First"}
     beat = lambda **more: client.post("/api/game/heartbeat", json=world | more, headers=headers).json()  # noqa: E731
-    assert beat() == {"status": "ok", "setup_current": True, "orders": []}  # a game that keeps no stamp is never held
-    assert beat(setup_stamp="anything") == {"status": "ok", "setup_current": True, "orders": []}  # nothing is submitted: nothing to differ from
+    assert beat() == {"status": "ok", "setup_current": True, "orders": [], "spectators": []}  # a game that keeps no stamp is never held
+    assert beat(setup_stamp="anything") == {"status": "ok", "setup_current": True, "orders": [], "spectators": []}  # nothing is submitted: nothing to differ from
     client.put("/api/game/setup", json={"world_name": "First", "approved": setup.SECTION_IDS})
     client.post("/api/game/setup/submit")
     stamp = client.get("/api/game/pairing/setup", headers=headers).json()["stamp"]

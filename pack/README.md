@@ -147,3 +147,22 @@ jars, `tools/depcheck.py` clean. What the pack does with it:
 
 Energy is as MFFS ships it: 400 FE for 1 Fortron, up to 200 Fortron a tick from one coercion deriver. Not
 tuned yet. The mod's part passes its game tests on a test server; none of it has been played.
+
+Since 2026-12-04 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.34.0: still 102 jars
+in the instance (98 on the server, without the four that only a game's window can load), `tools/depcheck.py`
+clean on both. What that jar does with the pack's own settings, each time a world with a setup starts:
+
+- `config/mccustomraids-raids.json` is written again from the game's setup (which raids can come, and each
+  one's mobs, colony raid level, weight and whether it comes by day) and Custom Raids told to read it. The
+  file as the pack ships it is kept beside it the first time, as `mccustomraids-raids.hivecraft-base.json`,
+  and every writing starts from that copy: change the pack's raids in the shipped file, and delete the
+  copy in an instance or a server that already has one, or the old raids stay.
+- `config/minecolonies-server.toml` and `config/mccustomraids-common.toml` have their raid settings set
+  from the setup (raids on or off, difficulty, nights between raids, the most raiders, breaking blocks and
+  doors). The values shipped here are what a world with no setup keeps.
+- Nothing else shipped here is touched. The mod's own numbers are in `config/hivecraft-common.toml`, which
+  it writes itself; it has gained `energized.enchanting_tables_per_team`, `brewing_stands_per_team` and
+  `hivemind.land_chunks`, which `config_list.xlsx` lists.
+
+To bring a server up to the instance: `python cli.py server-setup` (it copies the instance's jars, less
+the game's window only ones, and lays its `config/`, `kubejs/` and `defaultconfigs/` over the server's).

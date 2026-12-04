@@ -59,6 +59,7 @@ public class HiveCraftClient {
             openingTried = false;
         });
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::openToPlayers);
+        NeoForge.EVENT_BUS.addListener(MapSender::tick); // the server asks for this player's map, and it is sent
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::replaceScreens);
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::changeOptions);
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::arrangeOptions);

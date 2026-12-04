@@ -28,7 +28,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import Boolean, DateTime, String, Text
+from sqlalchemy import Boolean, DateTime, String, Text, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -160,6 +160,7 @@ class Heartbeat(BaseModel):
 class Accepted(BaseModel):
     status: str = Field(description='Always "ok": the app is paired with this world, and the game may run.')
     orders: list[dict] = Field(default=[], description='The changes to the teams asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has "id" and "kind", and by kind: "move" (player, team, by: "host" or "player"), "spectate" (player), "leader" (team, player), "ally_offer" (team, to), "ally_leave" (team), "ally_set" (team, alliance: a name, or null for none), "defeat" (team), "restore" (team). The game carries each out by its own rules and says how it went in "results" of its next heartbeat; one is handed over again until then, so the game carries out an id once.')
+    spectators: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players who said in the app that they will join the game as a spectator (the tick on the login and invite pages). The game puts such a player to watch when they first join, where the setup has room for spectators; one who already has a team is left on it.")
     setup_current: bool = Field(description="Whether the stamp sent is that of the setup submitted in the app. False = the setup was changed in the app since this world took it: the game holds every player still, and does not let the world's time pass, until the world is restarted and takes the new setup (GET /api/game/pairing/setup). True where the game sent no stamp, or no setup is submitted.")
 
 
@@ -242,9 +243,11 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
     too: the answer's "setup_current" is false once the host has submitted a different setup in the app,
     and the game then holds everyone still until the world is restarted with the new one. The answer also
     hands the game the changes to its teams asked for in the app ("orders"), and the game says how each
-    went with its next heartbeat ("results"): see the routes under /api/game/teams."""
+    went with its next heartbeat ("results"): see the routes under /api/game/teams. It names, too, the
+    players who said in the app that they will watch ("spectators")."""
     from .setup import submitted_stamp  # setup.py is built on this module
     from .teams import settle, waiting  # and so is teams.py
+    from .auth import PlayerAccount
 
     if link.world_id is None:
         link.world_id = beat.world_id
@@ -261,7 +264,8 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
         link.setup_current = None if beat.setup_stamp is None else wanted is None or wanted == beat.setup_stamp
         settle(db, link.world_id, beat.results)
         orders = waiting(db, link.world_id)
+        spectators = sorted(db.scalars(select(PlayerAccount.key).where(PlayerAccount.spectator.is_(True))).all())
         db.commit()
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem
-    return Accepted(status="ok", setup_current=link.setup_current is not False, orders=orders)
+    return Accepted(status="ok", setup_current=link.setup_current is not False, orders=orders, spectators=spectators)

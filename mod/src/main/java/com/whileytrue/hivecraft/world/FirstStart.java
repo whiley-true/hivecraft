@@ -45,8 +45,9 @@ import org.slf4j.Logger;
  *            spawn). A player is put on dry ground near their team's middle, and comes back to life there
  *            until they sleep in a bed. The team of the defeated has no zone.
  *   shared   everyone at the world's spawn, as the game does it: nothing is done here.
- *   random   every player somewhere of their own within RANDOM_REACH blocks of spawn, and they come back to
- *            life there.
+ *   random   every player somewhere of their own, no farther from spawn than the setup's
+ *            random_spawn_distance (RANDOM_REACH blocks where it does not say), and they come back to life
+ *            there.
  *
  * What ("player_starting_resources"): the standard kit is a backpack (Sophisticated Backpacks' plain one,
  * where that mod is installed), 3 iron ingots, a stone pickaxe, a stone sword, and a few each, at random,
@@ -60,7 +61,7 @@ public final class FirstStart extends SavedData {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String NAME = "hivecraft_first_start";
     private static final int LOOK_EVERY = 20;
-    /** How far from spawn a player may be put where every player starts at random. */
+    /** How far from spawn a player may be put where every player starts at random, in a setup that does not say. */
     public static final int RANDOM_REACH = 1500;
     private static final int SEARCH = 48; // blocks around a middle that are tried for dry ground
     private static final ResourceLocation BACKPACK = ResourceLocation.parse("sophisticatedbackpacks:backpack");
@@ -123,8 +124,7 @@ public final class FirstStart extends SavedData {
             middle = this.zones.computeIfAbsent(team.number(), number -> zone(spawn, playing.indexOf(team), playing.size(), number(world, "team_spawn_distance", 2000)));
         } else if (spawning.equals("random")) {
             RandomSource random = player.getRandom();
-            double angle = random.nextDouble() * Math.PI * 2, far = Math.sqrt(random.nextDouble()) * RANDOM_REACH;
-            middle = spawn.offset((int) Math.round(Math.cos(angle) * far), 0, (int) Math.round(Math.sin(angle) * far));
+            middle = randomPlace(spawn, random, randomReach(world));
         } else {
             return null;
         }
@@ -134,12 +134,46 @@ public final class FirstStart extends SavedData {
         return place;
     }
 
+    /** How far from spawn a setup lets a player be put at random. */
+    public static int randomReach(JsonObject world) {
+        return Math.max(1, number(world, "random_spawn_distance", RANDOM_REACH));
+    }
+
+    /** A place at random no farther than `reach` blocks from spawn, as likely anywhere in that circle as anywhere else. */
+    public static BlockPos randomPlace(BlockPos spawn, RandomSource random, int reach) {
+        double angle = random.nextDouble() * Math.PI * 2, far = Math.sqrt(random.nextDouble()) * reach;
+        return spawn.offset((int) Math.round(Math.cos(angle) * far), 0, (int) Math.round(Math.sin(angle) * far));
+    }
+
+    /** Where the world is made before play starts (Pregeneration): the middle of each team's zone where teams
+     *  have zones, which are settled here if they were not yet; the world's spawn otherwise. */
+    public static List<BlockPos> centres(MinecraftServer server) {
+        JsonObject world = world(HiveWorldData.get(server).setup());
+        BlockPos spawn = server.overworld().getSharedSpawnPos();
+        if (!text(world, "spawning", "shared").equals("teams")) return List.of(spawn);
+        FirstStart data = get(server);
+        List<Teams.Team> playing = new ArrayList<>();
+        for (Teams.Team each : Teams.all()) if (each.number() != Teams.DEFEATED) playing.add(each);
+        List<BlockPos> centres = new ArrayList<>();
+        for (Teams.Team team : playing) {
+            centres.add(data.zones.computeIfAbsent(team.number(), number -> zone(spawn, playing.indexOf(team), playing.size(), number(world, "team_spawn_distance", 2000))));
+        }
+        data.setDirty();
+        return centres.isEmpty() ? List.of(spawn) : centres;
+    }
+
     /** The middle of a team's zone: the teams stand evenly on a ring round spawn, each `apart` blocks from the next. */
     public static BlockPos zone(BlockPos spawn, int index, int teams, int apart) {
         if (teams <= 1 || index < 0) return spawn;
         double ring = apart / (2 * Math.sin(Math.PI / teams));
         double angle = Math.PI * 2 * index / teams;
         return spawn.offset((int) Math.round(Math.cos(angle) * ring), 0, (int) Math.round(Math.sin(angle) * ring));
+    }
+
+    /** Forgets where the teams' zones are: they are settled again the next time one is asked for. */
+    public void forgetZones() {
+        this.zones.clear();
+        this.setDirty();
     }
 
     /** The middle of a team's zone, where it has one yet. */

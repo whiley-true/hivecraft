@@ -11,6 +11,8 @@ import com.whileytrue.hivecraft.hive.HiveMind;
 import com.whileytrue.hivecraft.hive.ReinforcedGlass;
 import com.whileytrue.hivecraft.compat.PeripheralTargets;
 import com.whileytrue.hivecraft.net.HudPayload;
+import com.whileytrue.hivecraft.net.MapRequestPayload;
+import com.whileytrue.hivecraft.net.MapTilePayload;
 import com.whileytrue.hivecraft.potion.Trespass;
 import com.whileytrue.hivecraft.turtle.TurtleOwners;
 import com.whileytrue.hivecraft.potion.TrespassLimit;
@@ -18,7 +20,11 @@ import com.whileytrue.hivecraft.net.SettingsChangePayload;
 import com.whileytrue.hivecraft.net.SettingsPayload;
 import com.whileytrue.hivecraft.net.SettingsRequestPayload;
 import com.whileytrue.hivecraft.world.Countdowns;
+import com.whileytrue.hivecraft.world.CommandVotes;
 import com.whileytrue.hivecraft.world.FirstStart;
+import com.whileytrue.hivecraft.world.HostCommands;
+import com.whileytrue.hivecraft.world.MapPull;
+import com.whileytrue.hivecraft.world.RaidRules;
 import com.whileytrue.hivecraft.world.HostSettings;
 import com.whileytrue.hivecraft.world.PocketLimit;
 import com.whileytrue.hivecraft.world.ServerSetup;
@@ -78,6 +84,10 @@ public class HiveCraft {
         modBus.addListener((RegisterPayloadHandlersEvent event) -> event.registrar("1")
                 .playToClient(HudPayload.TYPE, HudPayload.CODEC, (payload, context) -> HudPayload.setLatest(payload))
                 .playToClient(SettingsPayload.TYPE, SettingsPayload.CODEC, (payload, context) -> SettingsPayload.setLatest(payload))
+                .playToClient(MapRequestPayload.TYPE, MapRequestPayload.CODEC, (payload, context) -> MapRequestPayload.setWaiting(payload))
+                .playToServer(MapTilePayload.TYPE, MapTilePayload.CODEC, (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player) MapPull.piece(player, payload);
+                })
                 .playToServer(SettingsRequestPayload.TYPE, SettingsRequestPayload.CODEC, (payload, context) -> {
                     if (context.player() instanceof ServerPlayer player) LiveSettings.send(player);
                 })
@@ -88,6 +98,10 @@ public class HiveCraft {
             HostSettings.applyTo(event.getServer());
             ServerSetup.applyTo(event.getServer());
             SetupSync.applyTo(event.getServer()); // a world takes the app's setup each time it starts
+            RaidRules.applyTo(event.getServer()); // and its raids are as that setup has them
+            CommandVotes.started(event.getServer());
+            HostCommands.started(event.getServer());
+            MapPull.started(event.getServer());
             Teams.started(event.getServer()); // after the two above, which give a world its setup
             TrespassLimit.started(event.getServer());
             WorldRules.started(event.getServer());
@@ -105,6 +119,10 @@ public class HiveCraft {
         });
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
             Teams.stopped();
+            CommandVotes.stopped();
+            HostCommands.stopped();
+            RaidRules.stopped();
+            MapPull.stopped();
             TrespassLimit.stopped();
             WorldRules.stopped();
             WorldStart.stopped();
@@ -137,6 +155,13 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener(PocketLimit::left);
         NeoForge.EVENT_BUS.addListener(PocketLimit::joined);
         NeoForge.EVENT_BUS.addListener(FirstStart::tick);
+        NeoForge.EVENT_BUS.addListener(CommandVotes::tick);
+        NeoForge.EVENT_BUS.addListener(CommandVotes::commands);
+        NeoForge.EVENT_BUS.addListener(HostCommands::joined);
+        NeoForge.EVENT_BUS.addListener(HostCommands::typed);
+        NeoForge.EVENT_BUS.addListener(MapPull::tick);
+        NeoForge.EVENT_BUS.addListener(MapPull::left);
+        NeoForge.EVENT_BUS.addListener(MapPull::commands);
         NeoForge.EVENT_BUS.addListener(TrespassLimit::tick);
         NeoForge.EVENT_BUS.addListener(TrespassLimit::pickingUp);
         NeoForge.EVENT_BUS.addListener(TrespassLimit::left);

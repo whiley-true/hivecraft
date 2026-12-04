@@ -534,7 +534,9 @@ public final class Teams {
     private static void place(ServerPlayer player) {
         if (player.isSpectator()) return; // put there by hand: left alone while they stay
         String name = player.getGameProfile().getName();
-        int number = placeFor(TeamRoster.get(player.server), player.getUUID(), name);
+        // a player who ticked, in the app, that they will join as a spectator watches, where there is room to
+        boolean watches = WorldStart.wantsToWatch(name) && roomToWatch(TeamRoster.get(player.server));
+        int number = watches ? TeamRoster.SPECTATOR : placeFor(TeamRoster.get(player.server), player.getUUID(), name);
         if (number != TeamRoster.NONE) assign(player.server, player.getUUID(), name, number);
     }
 

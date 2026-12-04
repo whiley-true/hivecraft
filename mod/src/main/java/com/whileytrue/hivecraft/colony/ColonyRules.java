@@ -124,6 +124,11 @@ public final class ColonyRules {
         rules = now == null ? NONE : now;
     }
 
+    /** Whether a place is inside any colony's borders. */
+    public static boolean inColony(ServerLevel level, BlockPos pos) {
+        return IColonyManager.getInstance().isCoordinateInAnyColony(level, pos);
+    }
+
     /** The number of the team whose colony stands at a place; null where none stands, or its owner is on no team. */
     public static Integer teamAt(ServerLevel level, BlockPos pos) {
         IColony colony = IColonyManager.getInstance().getIColony(level, pos);

@@ -95,6 +95,7 @@ public final class AppLink {
     private final Set<Long> taken = ConcurrentHashMap.newKeySet(); // the ids of every order handed over: each is carried out once
     private final AtomicInteger missed = new AtomicInteger();
     private volatile State state;
+    private volatile java.util.Set<String> spectators = java.util.Set.of(); // who said in the app that they will watch
 
     /** @param address where the app answers, as the host typed it: http:// is assumed where no scheme is given */
     AppLink(String address, String key, String worldId, String worldName) {
@@ -215,6 +216,7 @@ public final class AppLink {
                 for (JsonObject order : orders(response.body())) {
                     if (this.taken.add(order.get("id").getAsLong())) this.orders.add(order);
                 }
+                this.spectators = spectators(response.body());
                 this.become(setupCurrent(response.body()) ? State.UP : State.SETUP_CHANGED);
             } else if (status == 401) {
                 this.become(State.WRONG_KEY);
@@ -224,6 +226,41 @@ public final class AppLink {
                 this.become(status == 0 ? State.SILENT : State.UNHEALTHY);
             }
         });
+    }
+
+    /** The players who said in the app that they will watch, by name in lower case, as the last accepted heartbeat's answer had them. */
+    java.util.Set<String> spectators() {
+        return this.spectators;
+    }
+
+    /** The names in an accepted heartbeat's answer ("spectators"), in lower case; none in an answer without them, or one that cannot be read. */
+    public static java.util.Set<String> spectators(String answer) {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        try {
+            JsonObject said = JsonParser.parseString(answer).getAsJsonObject();
+            if (said.has("spectators") && said.get("spectators").isJsonArray()) {
+                said.getAsJsonArray("spectators").forEach(name -> names.add(name.getAsString().toLowerCase(java.util.Locale.ROOT)));
+            }
+        } catch (RuntimeException e) {
+            // nobody, then
+        }
+        return java.util.Set.copyOf(names);
+    }
+
+    /** Hands the app something at a place of its own with the world's key (PUT): a tile of a player's map.
+     *  Nothing waits for the answer; one that is refused is only written to the log. */
+    void put(String path, byte[] body, String type) {
+        if (this.heartbeat == null || this.key.isEmpty()) return;
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(this.heartbeat.toString().replace("/api/game/heartbeat", path))).timeout(Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + this.key).header("Content-Type", type)
+                    .PUT(HttpRequest.BodyPublishers.ofByteArray(body)).build();
+            client().sendAsync(request, HttpResponse.BodyHandlers.discarding()).whenComplete((response, problem) -> {
+                if (problem != null || response.statusCode() != 200) LOGGER.warn("HiveCraft: the app did not take {}: {}", path, problem != null ? "no answer" : response.statusCode());
+            });
+        } catch (IllegalArgumentException e) {
+            LOGGER.warn("HiveCraft: {} is no place on the app", path);
+        }
     }
 
     /** Whether an accepted heartbeat's answer says the world runs the setup submitted in the app. An app from

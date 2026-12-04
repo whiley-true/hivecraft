@@ -3,6 +3,7 @@ import { auth, loadAuth } from "./auth";
 import Home from "./pages/Home.vue";
 import Invite from "./pages/Invite.vue";
 import Login from "./pages/Login.vue";
+import Maps from "./pages/Maps.vue";
 import Settings from "./pages/Settings.vue";
 import Setup from "./pages/Setup.vue";
 import Wiki from "./pages/Wiki.vue";
@@ -15,6 +16,7 @@ const router = createRouter({
     { path: "/", component: Home },
     { path: "/setup", component: Setup, meta: { only: "host" } },
     { path: "/settings", component: Settings, meta: { only: "player" } },
+    { path: "/maps", component: Maps },
     { path: "/wiki", component: Wiki },
     { path: "/wiki/:slug", component: Wiki },
   ],

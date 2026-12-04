@@ -42,6 +42,9 @@ public class HiveWorldData extends SavedData {
     private String worldId = ""; // made the first time it is asked for
     private boolean pregenerationBegun;
     private boolean pregenerated;
+    private int pregenerationPlace; // how many of the places to pregenerate round are done (FirstStart.centres)
+    private long mapPulledAt = -1; // the game time of the last map pull; -1 = none yet (MapPull)
+    private long mapPulledAtMillis = -1; // and the clock's
     private long startedAt = -1; // the game time at which the players were first let go; -1 = not yet
     private float difficulty = NO_DIFFICULTY;
     private final Set<String> seen = new HashSet<>(); // player names, in lower case
@@ -62,6 +65,9 @@ public class HiveWorldData extends SavedData {
         data.worldId = tag.getString("worldId");
         data.pregenerationBegun = tag.getBoolean("pregenerationBegun");
         data.pregenerated = tag.getBoolean("pregenerated");
+        data.pregenerationPlace = tag.getInt("pregenerationPlace");
+        if (tag.contains("mapPulledAt")) data.mapPulledAt = tag.getLong("mapPulledAt");
+        if (tag.contains("mapPulledAtMillis")) data.mapPulledAtMillis = tag.getLong("mapPulledAtMillis");
         if (tag.contains("startedAt")) data.startedAt = tag.getLong("startedAt");
         if (tag.contains("difficulty")) data.difficulty = tag.getFloat("difficulty");
         for (Tag name : tag.getList("seen", Tag.TAG_STRING)) data.seen.add(name.getAsString());
@@ -80,6 +86,9 @@ public class HiveWorldData extends SavedData {
         tag.putString("worldId", this.worldId);
         tag.putBoolean("pregenerationBegun", this.pregenerationBegun);
         tag.putBoolean("pregenerated", this.pregenerated);
+        tag.putInt("pregenerationPlace", this.pregenerationPlace);
+        tag.putLong("mapPulledAt", this.mapPulledAt);
+        tag.putLong("mapPulledAtMillis", this.mapPulledAtMillis);
         tag.putLong("startedAt", this.startedAt);
         tag.putFloat("difficulty", this.difficulty);
         ListTag names = new ListTag();
@@ -184,6 +193,27 @@ public class HiveWorldData extends SavedData {
 
     void setPregenerationBegun() {
         this.pregenerationBegun = true;
+        this.setDirty();
+    }
+
+    /** How many of the places the world is made round are done: a team's zone each, where teams have zones. */
+    public int pregenerationPlace() {
+        return this.pregenerationPlace;
+    }
+
+    void setPregenerationPlace(int done) {
+        this.pregenerationPlace = done;
+        this.setDirty();
+    }
+
+    /** When the players' maps were last asked for: the game time, or with `clock` the clock's milliseconds; -1 = never. */
+    public long mapPulledAt(boolean clock) {
+        return clock ? this.mapPulledAtMillis : this.mapPulledAt;
+    }
+
+    void setMapPulled(long gameTime, long millis) {
+        this.mapPulledAt = gameTime;
+        this.mapPulledAtMillis = millis;
         this.setDirty();
     }
 

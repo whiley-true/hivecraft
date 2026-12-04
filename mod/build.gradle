@@ -121,6 +121,12 @@ dependencies {
     compileOnly('dev.ftb.mods:ftb-chunks-neoforge:2101.1.23') { transitive = false }
     compileOnly('dev.architectury:architectury-neoforge:13.0.11') { transitive = false }
     runtimeOnly('dev.ftb.mods:ftb-chunks-neoforge:2101.1.23') { transitive = false }
+    // Custom Raids (world/RaidRules writes its settings and its file of raids): it is on no Maven, so the
+    // development runs take the pack's own jar where a server was set up beside this folder (cli.py
+    // server-setup), or the path given as -PcustomRaidsJar=... Without it the game test for it passes unrun.
+    def customRaids = project.findProperty('customRaidsJar') ? [file(project.findProperty('customRaidsJar'))]
+            : fileTree(dir: '../server/mods', include: 'mc-custom-raids-*.jar').files.toList()
+    if (!customRaids.isEmpty() && customRaids[0].exists()) runtimeOnly files(customRaids[0])
 }
 
 // Fills the ${...} placeholders of src/main/templates (neoforge.mods.toml) from gradle.properties.

@@ -1319,7 +1319,7 @@
           "game"
         ],
         "summary": "The game says its world is running",
-        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one. The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams.",
+        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one. The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\").",
         "operationId": "heartbeat_api_game_heartbeat_post",
         "parameters": [
           {
@@ -2780,6 +2780,382 @@
         }
       }
     },
+    "/api/game/pairing/maps/{player}/{dimension}/{x}/{z}": {
+      "put": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "The game hands over one tile of a player's map",
+        "description": "For the game, with the pairing key as \"Authorization: Bearer <key>\": one tile of one player's\nJourneyMap, as the PNG picture that player's own game drew, in the body. \"player\" is their Minecraft\nname, \"dimension\" JourneyMap's folder for it (\"overworld\"), and x and z the tile's place: it covers\n512 blocks each way from x*512, z*512. It replaces the tile the app had there for that player. 2 MB at\nmost.",
+        "operationId": "put_tile_api_game_pairing_maps__player___dimension___x___z__put",
+        "parameters": [
+          {
+            "name": "player",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Player"
+            }
+          },
+          {
+            "name": "dimension",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dimension"
+            }
+          },
+          {
+            "name": "x",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "X"
+            }
+          },
+          {
+            "name": "z",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Z"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kept"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key sent is not this app's pairing key."
+          },
+          "413": {
+            "description": "The picture is over 2 MB."
+          },
+          "422": {
+            "description": "The name, dimension or place is not one, or the body is not a PNG picture."
+          },
+          "503": {
+            "description": "The database is not answering."
+          }
+        }
+      }
+    },
+    "/api/game/maps": {
+      "get": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "The players whose maps the app holds",
+        "description": "For anyone logged in: the players the app holds a map of, by name, with how many tiles and when the\nlast came in. The host is given every player's; a player only their own, so the list is theirs or\nempty. A map is there once the game has fetched it from that player's own game (the setup's \"map_pull\").",
+        "operationId": "maps_api_game_maps_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlayerMap"
+                  },
+                  "title": "Response Maps Api Game Maps Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/maps/{player}": {
+      "get": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "The tiles of one player's map",
+        "description": "For the host, or the player whose map it is: where every tile of the map is, and when each last\ncame in. The pictures themselves are fetched one by one (GET /api/game/maps/{player}/{dimension}/{x}/{z}).\nA player the app holds no map of has no tiles.",
+        "operationId": "one_map_api_game_maps__player__get",
+        "parameters": [
+          {
+            "name": "player",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Player"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TheMap"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "A player asked for a map that is not their own."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Delete a player's map from the app",
+        "description": "For the host: the app forgets every tile of one player's map. The player's own JourneyMap, in their\ngame, is not touched, and only the tiles that change from then on are sent again. Answers \"ok\" whether\nor not there was a map.",
+        "operationId": "delete_map_api_game_maps__player__delete",
+        "parameters": [
+          {
+            "name": "player",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Player"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kept"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/maps/{player}/{dimension}/{x}/{z}": {
+      "get": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "One tile of a player's map, as a picture",
+        "description": "For the host, or the player whose map it is: one tile as the PNG picture the player's game drew, a\npixel to a block, north at the top. Kept by the browser for a minute; the tile's \"updated_at\" says when\nthere is a newer one.",
+        "operationId": "tile_picture_api_game_maps__player___dimension___x___z__get",
+        "parameters": [
+          {
+            "name": "player",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Player"
+            }
+          },
+          {
+            "name": "dimension",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dimension"
+            }
+          },
+          {
+            "name": "x",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "X"
+            }
+          },
+          {
+            "name": "z",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Z"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tile, a PNG picture 512 pixels square: a pixel a block.",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "description": "The app holds no such tile."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "A player asked for a map that is not their own."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/game/setup/machine": {
       "get": {
         "tags": [
@@ -3487,6 +3863,15 @@
             "description": "The changes to the teams asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has \"id\" and \"kind\", and by kind: \"move\" (player, team, by: \"host\" or \"player\"), \"spectate\" (player), \"leader\" (team, player), \"ally_offer\" (team, to), \"ally_leave\" (team), \"ally_set\" (team, alliance: a name, or null for none), \"defeat\" (team), \"restore\" (team). The game carries each out by its own rules and says how it went in \"results\" of its next heartbeat; one is handed over again until then, so the game carries out an id once.",
             "default": []
           },
+          "spectators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Spectators",
+            "description": "The Minecraft names, in lower case, of the players who said in the app that they will join the game as a spectator (the tick on the login and invite pages). The game puts such a player to watch when they first join, where the setup has room for spectators; one who already has a team is left on it.",
+            "default": []
+          },
           "setup_current": {
             "type": "boolean",
             "title": "Setup Current",
@@ -4174,6 +4559,20 @@
         ],
         "title": "Invite"
       },
+      "Kept": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Always \"ok\"."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "Kept"
+      },
       "Listed": {
         "properties": {
           "id": {
@@ -4709,6 +5108,33 @@
         ],
         "title": "PlayerLogin"
       },
+      "PlayerMap": {
+        "properties": {
+          "player": {
+            "type": "string",
+            "title": "Player",
+            "description": "The player's Minecraft name, as the game last gave it."
+          },
+          "tiles": {
+            "type": "integer",
+            "title": "Tiles",
+            "description": "How many tiles of their map the app holds, over every dimension."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "When a tile of it last came in."
+          }
+        },
+        "type": "object",
+        "required": [
+          "player",
+          "tiles",
+          "updated_at"
+        ],
+        "title": "PlayerMap"
+      },
       "PlayerNamed": {
         "properties": {
           "player": {
@@ -5052,6 +5478,35 @@
         ],
         "title": "TeamNumbered"
       },
+      "TheMap": {
+        "properties": {
+          "player": {
+            "type": "string",
+            "title": "Player",
+            "description": "The player's Minecraft name."
+          },
+          "tile_blocks": {
+            "type": "integer",
+            "title": "Tile Blocks",
+            "description": "How many blocks a tile is across: 512."
+          },
+          "tiles": {
+            "items": {
+              "$ref": "#/components/schemas/Tile"
+            },
+            "type": "array",
+            "title": "Tiles",
+            "description": "Every tile held, by dimension and then by place."
+          }
+        },
+        "type": "object",
+        "required": [
+          "player",
+          "tile_blocks",
+          "tiles"
+        ],
+        "title": "TheMap"
+      },
       "Ticket": {
         "properties": {
           "ticket": {
@@ -5067,6 +5522,39 @@
           "ticket"
         ],
         "title": "Ticket"
+      },
+      "Tile": {
+        "properties": {
+          "dimension": {
+            "type": "string",
+            "title": "Dimension",
+            "description": "The dimension, as JourneyMap names its folder: \"overworld\"."
+          },
+          "x": {
+            "type": "integer",
+            "title": "X",
+            "description": "The tile's place west to east: it covers blocks x*512 to x*512+511."
+          },
+          "z": {
+            "type": "integer",
+            "title": "Z",
+            "description": "The tile's place north to south: it covers blocks z*512 to z*512+511."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "When this tile last came in. It changes when the tile is sent again, so a browser can tell a new picture from the one it has."
+          }
+        },
+        "type": "object",
+        "required": [
+          "dimension",
+          "x",
+          "z",
+          "updated_at"
+        ],
+        "title": "Tile"
       },
       "Uploaded": {
         "properties": {

@@ -72,6 +72,9 @@ import org.slf4j.Logger;
  *   /hivecraft app <address>        where the app answers, if not at 127.0.0.1:8200
  *   /hivecraft pair <key>           the app's pairing key, from its Set up game page
  *
+ * The world is made before play starts round each place players start at: the middle of each team's zone,
+ * one after another, where teams have zones of their own, and the world's spawn otherwise.
+ *
  * Whatever the game is held for, the world is frozen as well as the players, as /tick freeze does it:
  * nothing grows, burns, or moves, mobs stand still, and no time passes. That goes for the pregeneration
  * too, which needs no ticking to make chunks. A frozen game never lets go of the chunks a mod asked for
@@ -202,10 +205,7 @@ public final class WorldStart {
         }
         if (applies && !data.pregenerated() && !begun && ticks >= BEGIN_AFTER) {
             begun = true;
-            boolean running = radius > 0 && Pregeneration.begin(server, radius, data.pregenerationBegun(), percent -> progress = percent, () -> {
-                LOGGER.info("HiveCraft: the world is pregenerated");
-                HiveWorldData.get(server).setPregenerated();
-            });
+            boolean running = radius > 0 && pregenerate(server, data.pregenerationBegun());
             if (running) data.setPregenerationBegun();
             else data.setPregenerated(); // nothing to make, or nothing to make it with
         }
@@ -239,6 +239,31 @@ public final class WorldStart {
                 if (ticks % SAY_EVERY == 0) player.displayClientMessage(teamless ? Teams.waiting(player) : waiting, true);
             }
         }
+    }
+
+    /** Makes the world round the next place that is not made yet: each team's zone in turn where teams have
+     *  zones of their own, the world's spawn otherwise (FirstStart.centres). False when it could not be begun. */
+    private static boolean pregenerate(MinecraftServer server, boolean begunBefore) {
+        HiveWorldData data = HiveWorldData.get(server);
+        List<net.minecraft.core.BlockPos> centres = FirstStart.centres(server);
+        int place = Math.min(data.pregenerationPlace(), centres.size() - 1), places = centres.size();
+        return Pregeneration.begin(server, centres.get(place), radius, begunBefore, percent -> progress = (place * 100 + percent) / places, () -> {
+            HiveWorldData now = HiveWorldData.get(server);
+            now.setPregenerationPlace(place + 1);
+            if (place + 1 < places && pregenerate(server, false)) return;
+            LOGGER.info("HiveCraft: the world is pregenerated");
+            now.setPregenerated();
+        });
+    }
+
+    /** Whether a player of this name said in the app that they will watch the game (AppLink.spectators). */
+    public static boolean wantsToWatch(String name) {
+        return app != null && app.spectators().contains(name.toLowerCase(Locale.ROOT));
+    }
+
+    /** Hands something to the app with the world's pairing key (AppLink.put); nothing happens in a world with no link. */
+    public static void upload(String path, byte[] body, String type) {
+        if (app != null) app.put(path, body, type);
     }
 
     /** Whether a command comes from the host: the player whose own game is the server, an operator of level 4, or the console. */

@@ -596,13 +596,78 @@ a team gets neither until they play.
 | --- | --- |
 | `teams` | each team has a zone: the zones' middles stand evenly on a ring round the world's spawn, each `team_spawn_distance` blocks from the next (two teams either side of spawn, one team at it). A player is put on dry ground near the middle and comes back to life there until they sleep in a bed |
 | `shared` | the world's spawn, as the game does it |
-| `random` | somewhere of their own within 1,500 blocks of spawn, where they also come back to life |
+| `random` | somewhere of their own, no farther from spawn than `random_spawn_distance`, where they also come back to life |
+
+Since 2.33.0 the random distance is the setup's (`random_spawn_distance`; 1,500 where it says none), and
+the world is made before play round the middle of each team's zone, one after another, where teams have
+zones (`FirstStart.centres`, `WorldStart.pregenerate`; Chunky does one task to a world at a time, and how
+many places are done is kept in the world). A player who ticked, in the app, that they will join as a
+spectator is put to watch when they first join, where the setup has room for one (`Teams.place`,
+`AppLink.spectators`); one who already has a team stays on it.
 
 The standard kit: a Sophisticated Backpacks backpack (where that mod is installed), 3 iron ingots, a stone
 pickaxe, a stone sword, and at random 4 to 8 torches, 4 to 12 oak planks, 2 to 6 oak logs, 1 to 4 apples
 and 1 to 4 bread. `minimal` gives nothing; `generous` and `quickstart` are not written and give the
-standard kit. Not done: the pregeneration is still made round the world's spawn alone, not round each
-team's zone.
+standard kit. Not done: with random starts the world is still made round the world's spawn alone, at the
+setup's radius, which may be less than the random distance.
+
+## Each player's map
+
+Since 2.33.0 (`world/MapPull`, `client/MapSender`, `net/MapRequestPayload`, `net/MapTilePayload`). The
+app is given each player's own JourneyMap, the map their own game has drawn, so there is a map to a player
+and none of the world. A server has no such map: when the setup's `map_pull` says it is time (`play`:
+every `map_pull_hours` hours of the game running, 72,000 ticks to the hour; `real`: by the clock), or the
+host runs `/hivecraft map pull` (`all` for every tile), it asks every player online. A player's game reads
+the day map of the overworld from JourneyMap's folder for the world (`overworld/day/x,z.png`, a tile 512
+blocks square), sends the tiles changed since it last sent any, each in pieces of 24,000 bytes, two pieces
+a tick, and notes when in `hivecraft-sent` beside them. The server puts a tile together and hands it to
+the app (`PUT /api/game/pairing/maps/{player}/{dimension}/{x}/{z}`). A tile of more than 2 MB, pieces out
+of order, or more than eight tiles half sent at once are dropped. JourneyMap is asked for its folder by
+name and is not compiled against. Not done: the other dimensions, the night, cave and topography maps, and
+a player who is offline when the maps are asked for (they are asked the next time).
+
+## Votes on commands
+
+Since 2.33.0 (`world/CommandVotes`). Where the setup's `commands` is not `off`, a player calls a vote with
+`/hivecraft vote call <command>` and has voted yes; the rest answer `/hivecraft vote yes` or `no`, and
+`/hivecraft vote` says how it stands. Who has a vote: `online_vote` the players online who are on a team,
+`player_vote` every player on a team, `starting_vote` the setup's starting players and nobody who joined
+later. It passes when the yeses reach `command_vote_percent` of the voters (rounded up, one at least) and
+the command is run as the console would run it; it fails when it can no longer pass, or after two
+minutes. One vote at a time. Never voted on: `op`, `deop`, `stop`, `whitelist`, the bans and pardons,
+`save-off`, `publish`, `debug`, `perf`, `jfr`, and `hivecraft` itself, whose commands are the host's.
+
+## The setup's raids
+
+Since 2.33.0 (`world/RaidRules`, only with Custom Raids). When a server has started, a world with a setup
+has Custom Raids' `config/mccustomraids-raids.json` written again and Custom Raids told to read it: a raid
+not in the setup's `raid_types` is switched off (every raid, with `raids` off), and `raid_rules` gives each
+raid that can come its mobs (any other is taken out of its waves, a wave left with none is dropped, a raid
+left with no wave is switched off), its colony raid level, its weight and whether it comes by day too. The
+file as the pack shipped it is kept the first time as `mccustomraids-raids.hivecraft-base.json`, and every
+writing starts from it.
+
+Since 2.34.0 the rest of what the setup says of raids is set in the two mods' own settings at the same
+moment: raids on or off (MineColonies' `enablecolonyraids`, Custom Raids' `enableCustomRaids`);
+`raid_difficulty` as Custom Raids' `raidDifficultyMultiplier`, with MineColonies' `raidDifficulty` in step
+(1.5x, the pack's own, is its 5 of 10; 3x its 10); the average and minimum nights between raids and the
+most raiders in MineColonies (`unlimited` is its most, 400), which Custom Raids goes by too; and whether
+raiders break blocks and doors. The mods and blocks the setup protects are never broken:
+`mixin/RaidBlocksMixin` leaves them standing where a stuck MineColonies raider breaks its way through
+(`PathingStuckHandler.setAirIfPossible`), and `mixin/RaidDoorsMixin` keeps any mob from starting on a
+protected door. With doors not to be broken, that mixin also stops the game's own zombies, which Custom
+Raids sends, from breaking a door inside a colony. Not done: an explosion still breaks a protected block
+where explosions are allowed.
+
+## The host's own commands
+
+Since 2.34.0 (`world/HostCommands`). The setup's `host_commands` on: the host has every command; in a
+player's own game opened to others the owner is made an operator of the highest standing as they join
+(the game's own way of making one gives a lower standing there, which has not every command). Off: a player, operator or
+not, runs only what anyone may (`/msg`, `/hivecraft vote`) and HiveCraft's own commands, which the host
+needs to keep the game going; anything else is refused with a line pointing at the vote, and the owner of
+their own game is no operator. The console, and what a vote passes, are not touched. A setup that does
+not say leaves the game as it is.
 
 ## Hive land, and where a colony goes
 
@@ -960,6 +1025,28 @@ captured loader counts for the team it was taken from; and a team is held to its
 covered, for want of a colony and of a player who can join the test server: a colony taken down off hive
 land, a player drained or put out by standing in one, FTB Chunks refusing a claim on its own screen, a
 loader refused from a crafting grid or at placing, and a player put at their start.
+
+`gametest/MoreRulesTests` has four since 2.33.0: Custom Raids' file written from the pack's as the setup
+has each raid; a vote on a command called, answered, passed and failed under each rule, and the commands
+never voted on; a tile put together from its pieces, when the maps are due, and who the app says will
+watch; and a random start within the setup's distance, with the places the world is made round. Not
+covered: Custom Raids reading its file again, a voted command run, a player's game reading JourneyMap and
+the tile reaching the app, a watcher put to watch as they join, and Chunky making zone after zone.
+Seven more since 2.34.0. The setup's other raid settings are read, MineColonies' difficulty goes in step,
+and its protected blocks are spared; the settings are then read back out of MineColonies itself
+(difficulty, nights, most raiders, blocks, doors, raids off); and, where Custom Raids is in the
+development runs, out of Custom Raids: its multiplier and its switch, the pack's file kept beside the one
+written, and the raids it holds after reading that file again (weight, level, by day, the waves left, a
+raid switched off). MineColonies' own way of breaking a block for a stuck raider is called on a block
+nobody protects, which goes, and on a protected block and a block of a protected mod, which stand. A
+zombie standing in a doorway with somewhere to go begins on the door, and does not begin on a door the
+setup protects. The owner of their own game is put on the server's list of operators at the highest
+standing where the host has commands, and taken off it where not; and the commands the host goes without
+are told from those anyone may run. Custom Raids is on no Maven: `build.gradle` takes the pack's jar from
+`../server/mods` where a server was set up there, or from `-PcustomRaidsJar=`, and without it that one
+test passes unrun. Not covered: a raid running from start to finish in a colony, a zombie kept from a
+door because it stands inside a colony (there is no colony in the test world), and a real player's game
+being told it is an operator.
 
 `gametest/TeamLimitTests` has two, which passed on 2026-12-04 with the 48 others, against the real CC:
 Tweaked. With five computers allowed a team's two players place five between them and a sixth is refused,

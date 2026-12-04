@@ -97,6 +97,7 @@ onUnmounted(() => stop());
         <span class="badge">Host</span>
       </RouterLink>
       <nav aria-label="Pages">
+        <RouterLink to="/maps" active-class="active">Maps</RouterLink>
         <RouterLink to="/wiki" :class="{ active: inWiki }">Wiki</RouterLink>
       </nav>
       <div class="who">
@@ -132,6 +133,10 @@ onUnmounted(() => stop());
             </RouterLink>
           </template>
         </div>
+        <RouterLink to="/maps" active-class="active" title="My map">
+          <span class="icon">▦</span>
+          <span class="label">My map</span>
+        </RouterLink>
         <RouterLink to="/settings" active-class="active" title="Settings">
           <span class="icon">⚙</span>
           <span class="label">Settings</span>

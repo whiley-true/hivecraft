@@ -12,6 +12,7 @@ from .config import settings
 from .db import engine
 from .game import router as game_router
 from .hostconfig import router as config_router
+from .maps import router as maps_router
 from .performance import router as performance_router
 from .players import router as players_router
 from .presets import router as presets_router
@@ -28,6 +29,7 @@ app.include_router(game_router)
 app.include_router(setup_router)
 app.include_router(teamfiles_router)
 app.include_router(teams_router)
+app.include_router(maps_router)
 app.include_router(performance_router)
 app.include_router(presets_router)
 app.include_router(wiki_router)
