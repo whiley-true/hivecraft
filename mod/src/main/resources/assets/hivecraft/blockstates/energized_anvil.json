@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "hivecraft:block/energized_anvil"
+    },
+    "facing=east": {
+      "model": "hivecraft:block/energized_anvil",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "hivecraft:block/energized_anvil",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "hivecraft:block/energized_anvil",
+      "y": 270
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "advancedperipherals"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanismgenerators"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EEE"
+  ],
+  "key": {
+    "A": {
+      "item": "hivecraft:reinforced_glass"
+    },
+    "B": {
+      "item": "mekanism:elite_control_circuit"
+    },
+    "C": {
+      "item": "minecraft:lava_bucket"
+    },
+    "D": {
+      "item": "advancedperipherals:energy_detector"
+    },
+    "E": {
+      "item": "mekanismgenerators:heat_generator"
+    }
+  },
+  "result": {
+    "id": "hivecraft:hivemind_power_component",
+    "count": 1
+  }
+}

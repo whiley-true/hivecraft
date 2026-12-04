@@ -1,0 +1,50 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "advancedperipherals"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "refinedstorage"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ABA",
+    "CDE",
+    "FGF"
+  ],
+  "key": {
+    "A": {
+      "item": "hivecraft:reinforced_glass"
+    },
+    "B": {
+      "item": "mekanism:elite_control_circuit"
+    },
+    "C": {
+      "tag": "refinedstorage:crafting_grids"
+    },
+    "D": {
+      "tag": "refinedstorage:controllers"
+    },
+    "E": {
+      "item": "advancedperipherals:rs_bridge"
+    },
+    "F": {
+      "item": "refinedstorage:64k_storage_disk"
+    },
+    "G": {
+      "item": "refinedstorage:disk_drive"
+    }
+  },
+  "result": {
+    "id": "hivecraft:hivemind_storage_component",
+    "count": 1
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "type": "computercraft:tool",
+  "adjective": {"translate": "upgrade.hivecraft.silk_pickaxe.adjective"},
+  "item": "hivecraft:silk_pickaxe",
+  "allowEnchantments": true
+}

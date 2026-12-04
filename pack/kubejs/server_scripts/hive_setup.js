@@ -1475,7 +1475,8 @@ const HIVE_RECIPES = {
 }
 
 // Items the pack hides from the recipe viewer (JEI, REI or EMI); the mod is read from the id.
-const HIVE_HIDDEN_ITEMS = ['toms_peripherals:redstone_port', 'cccbridge:redrouter_block', 'advancedperipherals:nbt_storage',
+// Sophisticated Core's bucket of experience is hidden too: the pack's liquid experience is Mob Grinding Utils'.
+const HIVE_HIDDEN_ITEMS = ['toms_peripherals:redstone_port', 'cccbridge:redrouter_block', 'advancedperipherals:nbt_storage', 'sophisticatedcore:xp_bucket',
   'mffs:steel_compound', 'mffs:steel_ingot'].concat(
   [].concat.apply([], ['tin', 'lead', 'zinc'].map(m => [
     `railcraft:${m}_ore`, `railcraft:deepslate_${m}_ore`, `railcraft:${m}_raw`, `railcraft:${m}_ingot`, `railcraft:${m}_nugget`, `railcraft:${m}_block`,

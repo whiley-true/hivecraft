@@ -79,8 +79,8 @@ def geo_ms_per_scan(radius: float) -> float:
 
 def scans_a_second(scanners: float, cooldown: float, per_minute: float) -> float:
     """A team's scans a second at most: each scanner as often as its cooldown allows, all of them together
-    no more than the team's scans a minute."""
-    return min(scanners / cooldown, per_minute / 60) if scanners else 0.0
+    no more than the team's scans a minute. 0 scanners is no limit on them: the scans a minute alone hold."""
+    return min(scanners / cooldown, per_minute / 60) if scanners else per_minute / 60
 
 
 class Machine(BaseModel):
@@ -122,10 +122,10 @@ class Weighed(Size):
     computers_per_team: int = number("computers_per_team", "Computers per team.")
     turtles_per_team: int = number("turtles_per_team", "Turtles per team.")
     chunk_loading_turtles_per_team: int = number("chunk_loading_turtles_per_team", "Chunk-loading turtles per team; 0 is not allowed.")
-    geo_scanners_per_team: int = number("geo_scanners_per_team", "Geo scanners per team; 0 is off.")
+    geo_scanners_per_team: int = number("geo_scanners_per_team", "Geo scanners per team; 0 is no limit, and is priced as the most the setting goes to.")
     geo_scans_per_minute_per_team: int = number("geo_scans_per_minute_per_team", "Geo scans a minute per team, all its scanners together.")
     block_scan_cooldown: float = number("block_scan_cooldown", "Block scanner cooldown, in seconds.")
-    environment_detectors_per_team: int = number("environment_detectors_per_team", "Environment detectors per team; 0 is off.")
+    environment_detectors_per_team: int = number("environment_detectors_per_team", "Environment detectors per team; 0 is no limit, and is priced as the most the setting goes to.")
     environment_scans_per_minute_per_team: int = number("environment_scans_per_minute_per_team", "Environment scans a minute per team, all its detectors together.")
     entity_scan_cooldown: float = number("entity_scan_cooldown", "Entity scanner cooldown, in seconds.")
     scan_max_radius: int = number("scan_max_radius", "Scanner max radius, in blocks: a scan is priced at it.")
@@ -157,6 +157,9 @@ def impact_of(slots: int, teams: int, values: dict, game_gb: int, threads: int, 
     ticking = slots * running + kept
 
     turtles = teams * v["turtles_per_team"]
+    # no limit on scanners: their memory is priced as the most the setting goes to
+    geo_scanners = v["geo_scanners_per_team"] or FIELDS["geo_scanners_per_team"].high
+    detectors = v["environment_detectors_per_team"] or FIELDS["environment_detectors_per_team"].high
     geo = teams * scans_a_second(v["geo_scanners_per_team"], v["block_scan_cooldown"], v["geo_scans_per_minute_per_team"])
     environment = teams * scans_a_second(v["environment_detectors_per_team"], v["entity_scan_cooldown"], v["environment_scans_per_minute_per_team"])
     turtle_ms, geo_ms = turtles * TICK_MS_PER_TURTLE, geo * geo_ms_per_scan(v["scan_max_radius"])
@@ -166,13 +169,13 @@ def impact_of(slots: int, teams: int, values: dict, game_gb: int, threads: int, 
 
     tick_percent = round((ticking * TICK_MS_PER_CHUNK + computer_ms) / TICK_MS * 100)
     memory = (PACK_GB + (slots * seen + kept) * GB_PER_CHUNK + turtles * GB_PER_TURTLE
-              + teams * (v["geo_scanners_per_team"] * GB_PER_GEO_SCANNER + v["environment_detectors_per_team"] * GB_PER_ENVIRONMENT_DETECTOR))
+              + teams * (geo_scanners * GB_PER_GEO_SCANNER + detectors * GB_PER_ENVIRONMENT_DETECTOR))
     worst = level(max(tick_percent / 100, memory / game_gb))
 
     def chunks_level(chunks: int) -> int:
         return level(max(chunks * TICK_MS_PER_CHUNK / TICK_MS, chunks * GB_PER_CHUNK / game_gb))
 
-    geo_level = level(max(geo_ms / TICK_MS, teams * v["geo_scanners_per_team"] * GB_PER_GEO_SCANNER / game_gb))
+    geo_level = level(max(geo_ms / TICK_MS, teams * geo_scanners * GB_PER_GEO_SCANNER / game_gb))
     environment_level = level(environment_ms / TICK_MS)
     return Impact(
         ticking_chunks=ticking, tick_percent=tick_percent,

@@ -134,7 +134,7 @@ public class HiveWorldData extends SavedData {
         return this.insomniaDays;
     }
 
-    void setSetup(String setup) {
+    public void setSetup(String setup) {
         this.setup = setup;
         this.setDirty();
     }

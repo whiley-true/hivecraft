@@ -5,10 +5,21 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "BasePeripheralMixin",
+    "CreativeTurtlesMixin",
     "ForceFieldMachineMixin",
-    "ProjectorTickMixin"
+    "ProjectorTickMixin",
+    "SalvagingMenuMixin",
+    "SalvagingTableBlockMixin",
+    "SalvagingTableTileMixin",
+    "ServerComputerMixin",
+    "TurtleDockMixin",
+    "TurtleEquipCommandMixin",
+    "UpgradeManagerMixin",
+    "UpgradeRecipeGeneratorMixin",
+    "UpgradeSlotMixin"
   ],
   "client": [
+    "PonderTooltipMixin",
     "FtbClientMixin",
     "FtbLargeMapMixin",
     "FtbPlayerPosMixin",

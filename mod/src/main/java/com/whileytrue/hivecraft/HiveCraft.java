@@ -2,14 +2,19 @@ package com.whileytrue.hivecraft;
 
 import com.whileytrue.hivecraft.chest.TeamChest;
 import com.whileytrue.hivecraft.compat.ForceFields;
+import com.whileytrue.hivecraft.backpack.BackpackGear;
+import com.whileytrue.hivecraft.hive.HiveMind;
+import com.whileytrue.hivecraft.hive.ReinforcedGlass;
 import com.whileytrue.hivecraft.compat.PeripheralTargets;
 import com.whileytrue.hivecraft.net.HudPayload;
+import com.whileytrue.hivecraft.potion.Trespass;
 import com.whileytrue.hivecraft.net.SettingsChangePayload;
 import com.whileytrue.hivecraft.net.SettingsPayload;
 import com.whileytrue.hivecraft.net.SettingsRequestPayload;
 import com.whileytrue.hivecraft.world.Countdowns;
 import com.whileytrue.hivecraft.world.HostSettings;
 import com.whileytrue.hivecraft.world.ServerSetup;
+import com.whileytrue.hivecraft.world.Teams;
 import com.whileytrue.hivecraft.world.LiveSettings;
 import com.whileytrue.hivecraft.world.WorldRules;
 import com.whileytrue.hivecraft.world.WorldStart;
@@ -35,6 +40,14 @@ public class HiveCraft {
     public HiveCraft(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.COMMON, HiveConfig.SPEC);
         TeamChest.register(modBus);
+        ReinforcedGlass.register(modBus);
+        HiveMind.register(modBus);
+        // what v1's mod added, all of it built on CC: Tweaked (asked here: HiveKit cannot be loaded without it)
+        if (ModList.get().isLoaded("computercraft")) HiveKit.register(modBus);
+        // the Backpack Manager and its link: only with CC: Tweaked and Sophisticated Backpacks installed
+        // (asked here, not of BackpackGear: that class cannot even be loaded without CC: Tweaked)
+        if (ModList.get().isLoaded("computercraft") && ModList.get().isLoaded("sophisticatedbackpacks")) BackpackGear.register(modBus);
+        Trespass.register(modBus);
         // force fields that can be hit, and worked by a computer: only with Modular Force Field System installed
         if (ModList.get().isLoaded(ForceFields.MFFS)) ForceFields.register(modBus);
         // what the server tells every client: the counters in the corner of the screen, and to a player whose
@@ -51,6 +64,7 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
             HostSettings.applyTo(event.getServer());
             ServerSetup.applyTo(event.getServer());
+            Teams.started(event.getServer()); // after the two above, which give a world its setup
             WorldRules.started(event.getServer());
             WorldStart.started(event.getServer());
             Countdowns.started(event.getServer());
@@ -65,6 +79,7 @@ public class HiveCraft {
             }
         });
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+            Teams.stopped();
             WorldRules.stopped();
             WorldStart.stopped();
             Countdowns.stopped();
@@ -85,5 +100,8 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener(Countdowns::commands);
         NeoForge.EVENT_BUS.addListener(LiveSettings::commands);
         NeoForge.EVENT_BUS.addListener(WorldStart::commands);
+        NeoForge.EVENT_BUS.addListener(Teams::commands);
+        NeoForge.EVENT_BUS.addListener(Teams::joined);
+        NeoForge.EVENT_BUS.addListener(Teams::tick);
     }
 }

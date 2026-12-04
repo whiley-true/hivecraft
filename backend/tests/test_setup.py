@@ -139,10 +139,12 @@ def test_the_pages_are_in_the_order_they_are_filled_in_and_every_setting_is_desc
 
 def test_a_setup_saved_before_the_settings_changed_still_opens():
     old = setup.defaults() | {"whitelist": True, "whitelisted": ["Bob"], "after_win": "end", "difficulty": "easy", "spectators": True,
+                              "defeated_players": "reassign", "defeated_players_join": "victor",
                               "teams": [{"name": "Reds", "colour": "red", "leader": "", "reserved_for": [], "hive": True, "alliance": 0}]}
     values = setup.known(old)
     assert "whitelist" not in values and "after_win" not in values and values["difficulty"] == "normal"
     assert values["teams"][0]["name"] == "Reds" and values["teams"][0]["flag"] is None
+    assert values["defeated_players_join"] == "losing"  # joining the team that beat them is no longer a choice
     assert setup.checked(values)["world_name"] == "HiveCraft"
 
 
@@ -167,6 +169,18 @@ def test_a_way_to_win_brings_its_own_settings_and_no_others(client):
     assert (win["regicide_rule"], win["regent_headcount"], win["flags_for_victory"], win["players_carry_flags"]) == ("headcount", 2, 5, False)
     assert not {"score_goal", "complete_kill", "length_days", "wonder_random_build", "stalemate"} & set(win)
     assert game["hivecraft"]["mob_difficulty_cap"] == "unlimited"
+    # 0 lifts a limit, and is written so: scanners, raiders, potions of trespass
+    free = setup.game_json(setup.defaults() | {"geo_scanners_per_team": 0, "environment_detectors_per_team": 0, "max_raiders": 0,
+                                               "enemy_colony_entry": "off", "potion_of_trespass": True, "trespass_potions_per_team": 0})
+    assert free["system"]["team_limits"]["geo_scanners_per_team"] == free["system"]["team_limits"]["environment_detectors_per_team"] == "unlimited"
+    assert free["hivecraft"]["raids"]["max_raiders"] == free["hivecraft"]["colony"]["trespass_potions_per_team"] == "unlimited"
+    assert client.put("/api/game/setup", json={"max_raiders": 3}).status_code == 422  # MineColonies takes 6 at least
+    assert client.put("/api/game/setup", json={"max_raiders": 6}).status_code == 200
+    # how a limited switch of teams is limited reaches the game only while switching is limited; the host has no commands unless given them
+    plain = setup.game_json(setup.defaults())
+    assert "team_switching_limit" not in plain["teams"] and plain["world"]["host_commands"] is False
+    limited = setup.game_json(setup.defaults() | {"team_switching": "limited", "team_switching_limit": "host", "host_commands": True})
+    assert limited["teams"]["team_switching_limit"] == "host" and limited["world"]["host_commands"] is True
     assert client.put("/api/game/setup", json={"conditions": ["exodus"]}).status_code == 422
     assert client.put("/api/game/setup", json={"raid_nights_minimum": 20, "raid_nights_average": 14}).status_code == 422
     # raids off: none of their settings reach the game; alliances off: nor whether they can change

@@ -38,6 +38,7 @@ public final class SystemSettings {
     // These are written inside "team_limits".
     public static final Num TEAM_COMPUTERS = new Num("computers_per_team", 5, 200, 5, 50);
     public static final Num TEAM_TURTLES = new Num("turtles_per_team", 5, 200, 5, 50);
+    /** Geo scanners and environment detectors: 0 is no limit on how many, their scans a minute still hold. */
     public static final Num TEAM_GEO = new Num("geo_scanners_per_team", 0, 32, 1, 8, 1, true);
     public static final Num TEAM_ENVIRONMENT = new Num("environment_detectors_per_team", 0, 32, 1, 8, 1, true);
     /** Block scans a minute, by all of a team's geo scanners together. */

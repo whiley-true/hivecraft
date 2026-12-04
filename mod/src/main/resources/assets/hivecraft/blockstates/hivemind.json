@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "active=false": {
+      "model": "hivecraft:block/hivemind"
+    },
+    "active=true": {
+      "model": "hivecraft:block/hivemind_active"
+    }
+  }
+}

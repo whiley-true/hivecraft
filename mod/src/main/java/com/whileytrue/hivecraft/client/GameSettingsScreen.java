@@ -99,7 +99,7 @@ class GameSettingsScreen extends Screen {
         int steps = (setting.max() - setting.min()) / setting.step();
         IntSlider slider = new IntSlider(SettingsList.WIDE, 0, steps, (setting.nearest(value) - setting.min()) / setting.step(), step -> {
             int at = setting.min() + step * setting.step();
-            return setting.zeroOff() && at == 0 ? Component.translatable(key + ".off") : Component.translatable(key, worded(setting, at));
+            return setting.zeroUnlimited() && at == 0 ? Component.translatable(key + ".off") : Component.translatable(key, worded(setting, at));
         }, step -> this.moved.put(setting.id(), setting.min() + step * setting.step()), Component.translatable(key + ".info"));
         slider.active = from.host() && !fixed;
         this.list.add(slider);

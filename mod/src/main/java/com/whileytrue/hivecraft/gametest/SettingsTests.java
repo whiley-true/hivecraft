@@ -44,7 +44,7 @@ public class SettingsTests {
         helper.assertTrue(system.get(SystemSettings.VIEW.id()).getAsInt() == 12, "the view distance is written into the setup");
 
         run(server, console, "hivecraft set geo_scanners_per_team 0");
-        helper.assertTrue(value(server, SystemSettings.TEAM_GEO.id()) == 0, "a setting that can be off is set to off");
+        helper.assertTrue(value(server, SystemSettings.TEAM_GEO.id()) == 0, "a limit that can be lifted is set to no limit");
 
         run(server, console, "hivecraft set max_active_citizens 113");
         helper.assertTrue(value(server, SystemSettings.ACTIVE_CITIZENS.id()) == 125, "a value between two steps goes to the nearest");

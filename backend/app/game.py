@@ -10,16 +10,20 @@ Making a new key replaces the old one and lets go of the world, so the world tha
 until the host types the new key into it. That is how the app is pointed at another world, and what to do
 when a key is lost. An app that has never made a key accepts no game.
 
-GET /api/game is for anyone logged in to the app; POST /api/game/key is for the host alone (auth.py).
+A world with teams sends them with each heartbeat: every team of the game and the players on it, as the game
+has them. The app keeps the last it was sent (GET /api/game/teams) and lets go of it with the world.
+
+GET /api/game and GET /api/game/teams are for anyone logged in to the app; POST /api/game/key is for the host alone (auth.py).
 """
 
 import hashlib
+import json
 import secrets
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import DateTime, String
+from sqlalchemy import DateTime, String, Text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -47,6 +51,7 @@ class GameLink(Base):
     world_name: Mapped[str | None] = mapped_column(String(200))
     paired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_heard_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    roster: Mapped[str | None] = mapped_column(Text)  # the teams as the game last sent them, as JSON; null = it never has
 
 
 def new_key() -> str:
@@ -108,9 +113,28 @@ class Pairing(BaseModel):
     world_name: str | None = Field(description="The name of the world it is paired with, or null.")
 
 
+class RosterPlayer(BaseModel):
+    id: str = Field(max_length=36, description="The player's Minecraft id (a UUID).")
+    name: str = Field(max_length=40, description="Their Minecraft name, as the game last saw it.")
+
+
+class RosterTeam(BaseModel):
+    team: int = Field(ge=0, le=5, description="The team's number: 1 to 5 as the host listed them in the setup, 0 for the team of the defeated.")
+    id: str = Field(max_length=36, description="The team's id in the game (a UUID), made from its number: the same from before the team has a player.")
+    name: str = Field(max_length=100, description="What the team is called.")
+    colour: str = Field(max_length=20, description='Its colour, as the setup names it ("red", "light_purple").')
+    hive: bool = Field(description="Whether the team may have a hive.")
+    players: list[RosterPlayer] = Field(max_length=200, description="The players on the team, by name.")
+
+
+class Roster(BaseModel):
+    teams: list[RosterTeam] | None = Field(description="The game's teams, in the order of their numbers, each with its players; null while the game has sent none: no world is paired, or its world has no teams.")
+
+
 class Heartbeat(BaseModel):
     world_id: str = Field(min_length=8, max_length=64, description="The world's own id.")
     world_name: str = Field(default="", max_length=200, description="The world's name, to show the host.")
+    teams: list[RosterTeam] | None = Field(default=None, max_length=6, description="The game's teams and who is on which. Left out by a world with no teams, and what the app has is then kept.")
 
 
 class Accepted(BaseModel):
@@ -135,6 +159,17 @@ def game(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Gam
     return game_of(link_of(db))
 
 
+@router.get("/teams", response_model=Roster, summary="The game's teams and who is on which",
+            responses={401: {"description": "Nobody is logged in."}, 503: {"description": "The database is not answering."}})
+def teams(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Roster:
+    """For anyone logged in, player or host: the teams of the paired world and the players on each, as the
+    game last sent them with its heartbeat (POST /api/game/heartbeat). The game decides who is on which
+    team; nothing is changed from here. Null while the game has sent none, and again once the world is let
+    go of (a new key, or DELETE /api/game/world)."""
+    link = link_of(db)
+    return Roster(teams=json.loads(link.roster) if link.roster else None)
+
+
 @router.post("/key", response_model=NewKey, summary="Make a new pairing key and let go of the world",
              responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 503: {"description": "The database is not answering."}})
 def make_key(db: Session = Depends(session), who: Login = Depends(host)) -> NewKey:
@@ -145,7 +180,7 @@ def make_key(db: Session = Depends(session), who: Login = Depends(host)) -> NewK
     link = link_of(db)
     key = new_key()
     link.key_hash = hashed(key)
-    link.world_id = link.world_name = link.paired_at = link.last_heard_at = None
+    link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = None
     db.commit()
     return NewKey(pairing_key=key)
 
@@ -158,7 +193,7 @@ def delete_world(db: Session = Depends(session), who: Login = Depends(host)) -> 
     machine it is played on, are not touched: the app cannot reach them. A new key (POST /api/game/key)
     typed into that world pairs it again. Needs the host's login."""
     link = link_of(db)
-    link.key_hash = link.world_id = link.world_name = link.paired_at = link.last_heard_at = None
+    link.key_hash = link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = None
     db.commit()
     return game_of(link)
 
@@ -179,7 +214,8 @@ def pairing(link: GameLink = Depends(keyed)) -> Pairing:
 def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = Depends(session)) -> Accepted:
     """For the game, every five seconds, with the pairing key as "Authorization: Bearer <key>". The first
     world to send one is paired with the app. The game runs only while this answers 200; on any other
-    answer, or none, it freezes."""
+    answer, or none, it freezes. A world with teams sends them along, each with its players, and the app
+    keeps the last it was sent (GET /api/game/teams)."""
     if link.world_id is None:
         link.world_id = beat.world_id
         link.paired_at = now()
@@ -187,6 +223,8 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
         raise HTTPException(status_code=409, detail=f'This app is paired with another world, "{link.world_name}".')
     link.world_name = beat.world_name
     link.last_heard_at = now()
+    if beat.teams is not None:
+        link.roster = json.dumps([team.model_dump() for team in beat.teams])
     try:
         db.commit()
     except SQLAlchemyError as problem:

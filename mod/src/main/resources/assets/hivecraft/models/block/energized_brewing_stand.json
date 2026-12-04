@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "hivecraft:block/energized_brewing_stand_front",
+    "north": "hivecraft:block/energized_brewing_stand_front",
+    "south": "hivecraft:block/energized_brewing_stand_back",
+    "east": "hivecraft:block/energized_brewing_stand_left",
+    "west": "hivecraft:block/energized_brewing_stand_right",
+    "up": "hivecraft:block/energized_brewing_stand_top",
+    "down": "hivecraft:block/energized_brewing_stand_bottom"
+  }
+}

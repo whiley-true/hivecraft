@@ -1,0 +1,27 @@
+{
+  "type": "hivecraft:trespass_potion",
+  "category": "misc",
+  "pattern": [
+    "EDE",
+    "GBG",
+    "EDE"
+  ],
+  "key": {
+    "E": {
+      "item": "minecraft:ender_eye"
+    },
+    "D": {
+      "tag": "c:gems/diamond"
+    },
+    "G": {
+      "tag": "c:storage_blocks/gold"
+    },
+    "B": {
+      "item": "minecraft:glass_bottle"
+    }
+  },
+  "result": {
+    "id": "hivecraft:potion_of_trespass",
+    "count": 1
+  }
+}

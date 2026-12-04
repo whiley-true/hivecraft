@@ -1,0 +1,43 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "computercraft"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
+  "key": {
+    "A": {
+      "item": "hivecraft:reinforced_glass"
+    },
+    "B": {
+      "item": "mekanism:elite_control_circuit"
+    },
+    "C": {
+      "item": "computercraft:wired_modem_full"
+    },
+    "D": {
+      "item": "computercraft:monitor_advanced"
+    },
+    "E": {
+      "item": "computercraft:pocket_computer_advanced"
+    },
+    "F": {
+      "item": "computercraft:computer_advanced"
+    }
+  },
+  "result": {
+    "id": "hivecraft:hivemind_computer_component",
+    "count": 1
+  }
+}

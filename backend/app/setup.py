@@ -57,6 +57,7 @@ MOST_LISTED = 100
 # fails when the two disagree)
 RAID_TYPES = {"shamble": "Shamble", "crawl": "Crawl", "volley": "Volley", "patrol": "Patrol", "sappers": "Sappers", "horde": "Horde"}
 # the mods whose blocks a base cannot work without: raiders leave them standing until the host says otherwise
+FEWEST_RAIDERS = 6  # the fewest MineColonies takes as the most raiders in a raid; 0 here is no limit
 PROTECTED_MODS = ["hivecraft", "computercraft", "advancedperipherals", "cc_battery", "mekanism", "mekanismgenerators", "create", "refinedstorage", "mffs"]
 
 
@@ -136,6 +137,7 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         number("world.sleeping_percentage", "Players asleep to skip the night (%)", 1, 100, 1, 50),
         choice("world.commands", "Voting on commands", {"off": "Off", "online_vote": "By vote of the players online", "player_vote": "By vote of all players"}, "online_vote"),
         number("world.command_vote_percent", "Votes needed for a command (%)", 1, 100, 1, 51, when=when("commands", "online_vote", "player_vote")),
+        flag("world.host_commands", "Host may use commands", False),
         number("world.player_lives", "Player lives (0 = unlimited)", 0, 20, 1, 0, off="unlimited"),
         number("world.team_lives", "Team lives stockpile (0 = none)", 0, 100, 1, 0, off="none"),
         choice("world.lives_drain", "Lives are taken", {"team_first": "From the team first", "team_last": "From the team last"}, "team_last"),
@@ -148,11 +150,13 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         number("teams.max_players_per_team", "Max Players on one team", 1, MOST_PEOPLE, 1, 4),
         choice("teams.new_players", "When a new player joins", JOINS, "smallest"),
         choice("teams.team_switching", "Switching teams", {"off": "Off", "limited": "Limited", "on": "On"}, "off"),
+        choice("teams.team_switching_limit", "A player may switch", {"losing_team": "To a losing team", "host": "When the host decides"}, "losing_team",
+               when=when("team_switching", "limited")),
         flag("teams.alliances", "Alliances", False),
         flag("teams.alliance_changing", "Alliances can change", True, when=when("alliances", True)),
         flag("teams.friendly_fire", "Friendly fire", False),
         choice("teams.defeated_players", "Players of a defeated team", {"defeated_team": "Go to the Defeated team", "reassign": "Join a team still playing"}, "defeated_team"),
-        choice("teams.defeated_players_join", "They join", {"victor": "The team that beat them"} | JOINS, "victor", when=when("defeated_players", "reassign")),
+        choice("teams.defeated_players_join", "They join", {"losing": "The losing team"} | JOINS, "losing", when=when("defeated_players", "reassign")),
         Field("teams.defeated_team.name", "text", "The Defeated team's name", "Defeated", when=when("defeated_players", "defeated_team")),
         choice("teams.defeated_team.players", "The Defeated team's players", {"spectate": "Watch", "play": "Play on"}, "spectate", when=when("defeated_players", "defeated_team")),
         number("teams.claimed_chunks_per_team", "Claimed chunks per team", 100, 2000, 100, 2000),
@@ -191,7 +195,8 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         number("hivecraft.raid_difficulty", "Raid difficulty (x)", 0.5, 3, 0.1, 1.5, when=when("raids", True)),
         number("hivecraft.raids.raid_nights_average", "Nights between raids, on average", 1, 50, 1, 14, when=when("raids", True)),
         number("hivecraft.raids.raid_nights_minimum", "Nights between raids, at least", 1, 30, 1, 10, when=when("raids", True)),
-        number("hivecraft.raids.max_raiders", "Most raiders in a raid", 6, 400, 1, 80, when=when("raids", True)),
+        number("hivecraft.raids.max_raiders", "Most raiders in a raid (0 = no limit)", 0, 400, 1, 80, off="unlimited", when=when("raids", True),
+               help=f"Otherwise {FEWEST_RAIDERS} at least."),
         flag("hivecraft.raids.raiders_break_blocks", "Raiders break blocks", True, when=when("raids", True)),
         flag("hivecraft.raids.raiders_break_doors", "Raiders break doors", True, when=when("raids", True)),
         Field("hivecraft.raids.raid_protected_mods", "list", "Mods raiders cannot break", PROTECTED_MODS, when=when("raids", True), pattern=MOD_ID),
@@ -203,7 +208,7 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         choice("hivecraft.colony.enemy_colony_entry", "Entering a non-allied team's colony", {"on": "Allowed", "drain": "Allowed, with a drain", "off": "Not allowed"}, "on"),
         number("hivecraft.colony.colony_drain", "Drain (1 to 10)", 1, 10, 1, 3, when=when("enemy_colony_entry", "drain")),
         flag("hivecraft.colony.potion_of_trespass", "Potion of Trespass", False, when=when("enemy_colony_entry", "drain", "off")),
-        number("hivecraft.colony.trespass_potions_per_team", "Potions of Trespass a team may hold", 1, 64, 1, 4, when=when("potion_of_trespass", True)),
+        number("hivecraft.colony.trespass_potions_per_team", "Potions of Trespass a team may hold (0 = unlimited)", 0, 64, 1, 4, off="unlimited", when=when("potion_of_trespass", True)),
     ]),
     ("config", "Config", [
         number("system.view_distance", "View distance (chunks)", 4, 24, 1, 10),
@@ -218,8 +223,8 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         number("system.scan_max_radius", "Scanner max radius (blocks)", 8, 64, 4, 24),
         number("system.team_limits.computers_per_team", "Computers per team", 5, 200, 5, 50),
         number("system.team_limits.turtles_per_team", "Turtles per team", 5, 200, 5, 50),
-        number("system.team_limits.geo_scanners_per_team", "Geo scanners per team (0 = off)", 0, 32, 1, 8, off="off"),
-        number("system.team_limits.environment_detectors_per_team", "Environment detectors per team (0 = off)", 0, 32, 1, 8, off="off"),
+        number("system.team_limits.geo_scanners_per_team", "Geo scanners per team (0 = unlimited)", 0, 32, 1, 8, off="unlimited"),
+        number("system.team_limits.environment_detectors_per_team", "Environment detectors per team (0 = unlimited)", 0, 32, 1, 8, off="unlimited"),
         number("system.team_limits.geo_scans_per_minute_per_team", "Geo scans per minute per team", 10, 600, 10, 60),
         number("system.team_limits.environment_scans_per_minute_per_team", "Environment scans per minute per team", 10, 600, 10, 60),
         # 0 = not allowed: the game is told so in its own words ("chunk_loading_turtles": false), see game_json
@@ -262,11 +267,11 @@ LAYOUT: list[tuple[str, str, list[str]]] = [
         "environment_detectors_per_team", "environment_scans_per_minute_per_team", "entity_scan_cooldown",
         "scan_free_radius", "scan_max_radius"]),
     ("teams", "Teams", [
-        "alliances", "alliance_changing", "max_players_per_team", "new_players", "team_switching", "friendly_fire",
+        "alliances", "alliance_changing", "max_players_per_team", "new_players", "team_switching", "team_switching_limit", "friendly_fire",
         "defeated_players", "defeated_players_join", "name", "players", "claimed_chunks_per_team"]),
     ("world", "World", [
         "world_name", "seed", "difficulty", "starving_to_death", "player_starting_resources", "spawning", "team_spawn_distance",
-        "pregeneration_radius", "player_start_type", "insomnia_days", "sleeping_percentage", "commands", "command_vote_percent"]),
+        "pregeneration_radius", "player_start_type", "insomnia_days", "sleeping_percentage", "commands", "command_vote_percent", "host_commands"]),
     ("victory", "Victory", [
         "conditions", "length_days", "tiebreak", "score_goal", "complete_kill", "wonder_random_build", "wonder_hold_days",
         "flags_for_victory", "flag_return_seconds", "players_carry_flags", "regicide_rule", "regent_headcount",
@@ -331,6 +336,7 @@ DESCRIPTIONS: dict[str, str] = {
     "max_players_per_team": "The most players one team may have.",
     "new_players": "Which team someone joining for the first time is put in, unless a place is kept for them.",
     "team_switching": "Whether players may move to another team during the game.",
+    "team_switching_limit": "What limits a switch.",
     "alliances": "Whether teams may be allied.",
     "alliance_changing": "Whether alliances can be made and broken during the game.",
     "friendly_fire": "Whether players can hurt others of their own team.",
@@ -346,8 +352,9 @@ DESCRIPTIONS: dict[str, str] = {
     "spawning": "Where players first appear.",
     "team_spawn_distance": "How far apart the teams' own zones are.",
     "player_starting_resources": "What each player starts the game holding.",
-    "commands": "Whether commands may be run in the game, and who must agree to one.",
+    "commands": "Whether players may vote to have a command run in the game, and who must agree to one.",
     "command_vote_percent": "The share of votes a command needs to be run.",
+    "host_commands": "Whether the host may run commands in the game alone, with no vote.",
     "starving_to_death": "Whether hunger can take a player's last health.",
     "insomnia_days": "How long a player can go without sleeping before phantoms come for them.",
     "sleeping_percentage": "The share of players who must be in bed for the night to pass.",
@@ -423,8 +430,8 @@ assert set(DESCRIPTIONS) == set(FIELDS), "every setting has a description"
 SAYS: dict[str, dict[str, str]] = {
     "max_starting_spectators": {"0": "Now 0: spectators are not allowed."},
     "chunk_loading_turtles_per_team": {"0": "Now 0: turtles may not load chunks."},
-    "geo_scanners_per_team": {"0": "Now 0: geo scanners are not allowed."},
-    "environment_detectors_per_team": {"0": "Now 0: environment detectors are not allowed."},
+    "geo_scanners_per_team": {"0": "Now 0: a team may have any number of geo scanners. Its scans a minute still hold."},
+    "environment_detectors_per_team": {"0": "Now 0: a team may have any number of environment detectors. Its scans a minute still hold."},
     "difficulty": {"normal": "Normal: mobs hit as hard as usual.", "hard": "Hard: mobs hit harder, and zombies break down doors."},
     "starving_to_death": {"true": "On: a player with no food left dies of hunger.", "false": "Off: hunger stops at half a heart."},
     "player_starting_resources": {
@@ -436,18 +443,21 @@ SAYS: dict[str, dict[str, str]] = {
         "equal": "Equal: nobody can move until the spawn zones are generated and every starting player has been online, so all start together. Starting players are ticked on the Teams page.",
         "any": "Any: players can move as soon as the spawn zones are generated. Whoever joins later starts behind."},
     "insomnia_days": {"0": "Now 0: phantoms never come."},
-    "commands": {"off": "Off: no commands can be run in the game.",
+    "commands": {"off": "Off: players cannot vote for a command.",
                  "online_vote": "A command runs once enough of the players online vote for it.",
                  "player_vote": "A command runs once enough of all the game's players vote for it, online or not."},
+    "host_commands": {"true": "On: the host can run any command, whenever they like.", "false": "Off: the host has no commands of their own."},
     "new_players": {"smallest": "They are put in the team with the fewest players.", "choose": "They pick their own team.",
                     "host": "They wait until the host picks a team for them.", "random": "They are put in a team at random."},
-    "team_switching": {"off": "Off: a player stays in their team all game.", "limited": "Limited: a player may switch, but not freely.",
+    "team_switching": {"off": "Off: a player stays in their team all game.", "limited": "Limited: a player may switch, but only as the setting below allows.",
                        "on": "On: a player may switch whenever they like."},
+    "team_switching_limit": {"losing_team": "To a losing team: a player may move only to a team that is behind their own.",
+                             "host": "When the host decides: a player moves only when the host moves them."},
     "alliance_changing": {"true": "On: teams can ally, and break alliances, as the game goes.",
                           "false": "Off: the starting alliances stand all game, and no new ones can be made."},
     "friendly_fire": {"true": "On: teammates can hurt each other.", "false": "Off: teammates cannot hurt each other."},
     "defeated_players": {"defeated_team": "They are moved to one team of all the defeated.", "reassign": "They are moved to a team still in the game."},
-    "defeated_players_join": {"victor": "They join the team that beat theirs.", "smallest": "They join the team with the fewest players.",
+    "defeated_players_join": {"losing": "They join the team that is furthest behind of those still in the game.", "smallest": "They join the team with the fewest players.",
                               "choose": "They pick their own team.", "host": "They wait until the host picks a team for them.",
                               "random": "They join a team at random."},
     "players": {"spectate": "Watch: they can only look on.", "play": "Play on: they keep playing, with no team to win for."},
@@ -458,6 +468,8 @@ SAYS: dict[str, dict[str, str]] = {
     "buying_lives": {"true": "On: lives can be traded.", "false": "Off: lives stay with whoever started the game with them."},
     "forfeit_days": {"0": "Now 0: there is no limit."},
     "mob_difficulty_cap": {"0": "Now 0: no cap, so it can rise to 80."},
+    "max_raiders": {"0": "Now 0: no limit: a raid is as big as the colony makes it."},
+    "trespass_potions_per_team": {"0": "Now 0: a team may hold any number."},
     "conditions": {
         "time_limit": "The game ends after a set number of days; the tiebreakers decide who has won.",
         "score": "The first team to reach the score set wins.",
@@ -669,6 +681,8 @@ def checked(sent: dict) -> dict:
         problems.append("World name: the world needs a name.")
     if values["raid_nights_minimum"] > values["raid_nights_average"]:
         problems.append("Nights between raids: the least cannot be more than the average.")
+    if 0 < values["max_raiders"] < FEWEST_RAIDERS:
+        problems.append(f"Most raiders in a raid: 0 for no limit, or {FEWEST_RAIDERS} at least.")
 
     alliances = sent.get("alliance_names", values["alliance_names"])
     if not isinstance(alliances, list) or len(alliances) > MAX_ALLIANCES or not all(isinstance(a, str) and len(a) <= 40 for a in alliances):

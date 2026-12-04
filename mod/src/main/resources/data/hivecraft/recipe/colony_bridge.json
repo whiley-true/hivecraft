@@ -1,0 +1,48 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "advancedperipherals"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "computercraft"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "minecolonies"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "DMD",
+    "CIC",
+    "DBD"
+  ],
+  "key": {
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "M": {
+      "item": "computercraft:wireless_modem_advanced"
+    },
+    "C": {
+      "item": "mekanism:ultimate_control_circuit"
+    },
+    "I": {
+      "item": "advancedperipherals:colony_integrator"
+    },
+    "B": {
+      "item": "minecolonies:clipboard"
+    }
+  },
+  "result": {
+    "id": "hivecraft:colony_bridge",
+    "count": 1
+  }
+}

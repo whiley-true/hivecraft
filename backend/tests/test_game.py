@@ -106,3 +106,38 @@ def test_deleting_the_world_forgets_it_and_its_key(client):
     assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).status_code == 401
     client.post("/api/auth/logout")
     assert client.delete("/api/game/world").status_code == 401
+
+
+TEAMS = [
+    {"team": 0, "id": "00000000-0000-3000-8000-000000000000", "name": "Defeated", "colour": "black", "hive": False, "players": []},
+    {"team": 1, "id": "00000000-0000-3000-8000-000000000001", "name": "Reds", "colour": "red", "hive": True,
+     "players": [{"id": "11111111-2222-4333-8444-555555555555", "name": "Alex"}]},
+]
+
+
+def test_the_game_tells_the_app_its_teams(client):
+    headers = key(client)
+    assert client.get("/api/game/teams").json() == {"teams": None}
+    assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).status_code == 200
+    assert client.get("/api/game/teams").json() == {"teams": None}
+
+    assert client.post("/api/game/heartbeat", json=WORLD | {"teams": TEAMS}, headers=headers).status_code == 200
+    assert client.get("/api/game/teams").json() == {"teams": TEAMS}
+    # a heartbeat without them changes nothing; one with a player moved does
+    assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).status_code == 200
+    assert client.get("/api/game/teams").json() == {"teams": TEAMS}
+    moved = [TEAMS[0] | {"players": TEAMS[1]["players"]}, TEAMS[1] | {"players": []}]
+    assert client.post("/api/game/heartbeat", json=WORLD | {"teams": moved}, headers=headers).status_code == 200
+    assert client.get("/api/game/teams").json() == {"teams": moved}
+
+
+def test_the_teams_go_with_the_world_and_need_a_login(client):
+    client.post("/api/game/heartbeat", json=WORLD | {"teams": TEAMS}, headers=key(client))
+    key(client)
+    assert client.get("/api/game/teams").json() == {"teams": None}
+    client.post("/api/game/heartbeat", json=WORLD | {"teams": TEAMS}, headers=key(client))
+    client.delete("/api/game/world")
+    assert client.get("/api/game/teams").json() == {"teams": None}
+    assert client.post("/api/game/heartbeat", json=WORLD | {"teams": [TEAMS[1] | {"team": 9}]}, headers=key(client)).status_code == 422
+    client.post("/api/auth/logout")
+    assert client.get("/api/game/teams").status_code == 401

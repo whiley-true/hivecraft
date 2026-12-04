@@ -1,0 +1,1 @@
+{"parent": "minecraft:block/cube_bottom_top", "textures": {"top": "hivecraft:block/crate_top", "bottom": "hivecraft:block/crate_bottom", "side": "hivecraft:block/crate_side"}}

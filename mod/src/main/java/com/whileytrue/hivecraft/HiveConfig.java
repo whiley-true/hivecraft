@@ -31,6 +31,19 @@ public final class HiveConfig {
     /** Whether hoppers and other machines may put items into a team chest. They can never take any out. */
     public static final ModConfigSpec.BooleanValue MACHINES_FILL_CHESTS;
 
+    /** Bytes a normal and an advanced ComputerCraft computer may store. 0: CC: Tweaked's own limit. */
+    public static final ModConfigSpec.IntValue COMPUTER_SPACE_NORMAL;
+    public static final ModConfigSpec.IntValue COMPUTER_SPACE_ADVANCED;
+    /** What the energized blocks charge for their work. */
+    public static final ModConfigSpec.IntValue ENERGIZED_FE_PER_LEVEL;
+    public static final ModConfigSpec.IntValue ENERGIZED_XP_MB_PER_POINT;
+    public static final ModConfigSpec.IntValue ENERGIZED_FE_PER_BREW;
+
+    /** FE an awake HiveMind makes each tick. */
+    public static final ModConfigSpec.IntValue HIVEMIND_POWER;
+    /** FE a HiveMind holds before it stops making more. */
+    public static final ModConfigSpec.IntValue HIVEMIND_BUFFER;
+
     /** Where the HiveCraft app answers for a game hosted from this computer. Read it with appAddress(). */
     public static final ModConfigSpec.ConfigValue<String> APP_ADDRESS;
 
@@ -100,6 +113,32 @@ public final class HiveConfig {
                         "rule is that items do not travel without being carried, and anyone's hopper could fill a team's store.",
                         "Read when a chest is first looked at by a machine: restart the server after changing it.")
                 .define("machines_can_fill", false);
+        builder.pop();
+        builder.comment("How many bytes a ComputerCraft computer (or turtle) may store, by its kind.",
+                "CC: Tweaked has one limit for all of them (computer_space_limit); 0 here leaves a kind on that.",
+                "A computer whose item carries its own capacity keeps it.").push("computers");
+        COMPUTER_SPACE_NORMAL = builder.comment("Normal computers and turtles.")
+                .defineInRange("space_normal", 500_000, 0, Integer.MAX_VALUE);
+        COMPUTER_SPACE_ADVANCED = builder.comment("Advanced (and command) computers and turtles.")
+                .defineInRange("space_advanced", 1_000_000, 0, Integer.MAX_VALUE);
+        builder.pop();
+        builder.comment("What the Energized Anvil, the Energized Enchanting Table and the Energized Brewing Stand charge for their work.",
+                "An anvil's or a table's work is worth so many levels: an anvil's vanilla price, or the level a table enchants at.").push("energized");
+        ENERGIZED_FE_PER_LEVEL = builder.comment("FE for every level the work is worth.")
+                .defineInRange("fe_per_level", 1_000, 0, 100_000);
+        ENERGIZED_XP_MB_PER_POINT = builder.comment("Millibuckets of liquid experience for one point of experience (Mob Grinding Utils: 20).")
+                .defineInRange("xp_mb_per_point", 20, 0, 1_000);
+        ENERGIZED_FE_PER_BREW = builder.comment("FE for one brew on the Energized Brewing Stand: one ingredient into up to three bottles (blaze powder is burnt besides, one for 20 brews).")
+                .defineInRange("fe_per_brew", 2_000, 0, 100_000);
+        builder.pop();
+        builder.comment("The HiveMind: once woken it powers itself, and gives what is left over to the cables beside it.")
+                .push("hivemind");
+        HIVEMIND_POWER = builder
+                .comment("FE an awake HiveMind makes each tick. Weak on purpose: it is no generator. 0: none.")
+                .defineInRange("power_per_tick", 20, 0, 100_000);
+        HIVEMIND_BUFFER = builder
+                .comment("FE a HiveMind holds. It stops making power when it is full.")
+                .defineInRange("power_buffer", 4_000, 0, 10_000_000);
         builder.pop();
         SPEC = builder.build();
     }

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "hivecraft:block/backpack_manager_top",
+    "bottom": "hivecraft:block/backpack_manager_bottom",
+    "side": "hivecraft:block/backpack_manager_side"
+  }
+}

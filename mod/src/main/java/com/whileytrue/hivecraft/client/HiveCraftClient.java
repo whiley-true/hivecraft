@@ -5,6 +5,7 @@ import com.whileytrue.hivecraft.chest.TeamChest;
 import com.whileytrue.hivecraft.chest.TeamChestBlockEntity;
 import com.whileytrue.hivecraft.net.HudPayload;
 import com.whileytrue.hivecraft.net.SettingsPayload;
+import com.whileytrue.hivecraft.potion.Trespass;
 import com.whileytrue.hivecraft.world.WorldRules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -48,6 +49,9 @@ public class HiveCraftClient {
                         ? chest.colour() : TeamChestBlockEntity.GOLD, TeamChest.BLOCK.get()));
         modBus.addListener((RegisterColorHandlersEvent.Item event) -> event.register((stack, tint) ->
                 tint != 0 ? -1 : 0xFF000000 | TeamChestBlockEntity.GOLD, TeamChest.ITEM.get()));
+        // the Potion of Trespass is the game's own bottle, filled with its own purple
+        modBus.addListener((RegisterColorHandlersEvent.Item event) -> event.register((stack, tint) ->
+                tint != 0 ? -1 : 0xFF000000 | Trespass.COLOUR, Trespass.ITEM.get()));
         // the counters are a world's: none is left on the screen for the next one
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             HudPayload.setLatest(HudPayload.NOTHING);

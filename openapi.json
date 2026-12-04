@@ -836,6 +836,62 @@
         }
       }
     },
+    "/api/game/teams": {
+      "get": {
+        "tags": [
+          "game"
+        ],
+        "summary": "The game's teams and who is on which",
+        "description": "For anyone logged in, player or host: the teams of the paired world and the players on each, as the\ngame last sent them with its heartbeat (POST /api/game/heartbeat). The game decides who is on which\nteam; nothing is changed from here. Null while the game has sent none, and again once the world is let\ngo of (a new key, or DELETE /api/game/world).",
+        "operationId": "teams_api_game_teams_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roster"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/game/key": {
       "post": {
         "tags": [
@@ -1016,7 +1072,7 @@
           "game"
         ],
         "summary": "The game says its world is running",
-        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes.",
+        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams).",
         "operationId": "heartbeat_api_game_heartbeat_post",
         "parameters": [
           {
@@ -1464,7 +1520,7 @@
           "game setup"
         ],
         "summary": "Upload a team's flag, anthem or war cry",
-        "description": "For the host: keeps a file for a team. Send the file itself as the request's body, nothing around it.\nThe answer's id and name go into the team in the setup, as its \"flag\", \"anthem\" or \"war_cry\" (PUT\n/api/game/setup); uploading alone changes no setup. Needs the host's login.",
+        "description": "For the host: keeps a file for a team. Send the file itself as the request's body, nothing around it.\nA flag has to be the size of a Minecraft banner's face already, 20 pixels across and 40 down: the Set up\ngame page cuts and sizes the host's picture to that before it sends it. The answer's id and name go into the team in the setup, as its \"flag\", \"anthem\" or \"war_cry\" (PUT\n/api/game/setup); uploading alone changes no setup. Needs the host's login.",
         "operationId": "upload_api_game_setup_files_put",
         "parameters": [
           {
@@ -1473,10 +1529,10 @@
             "required": true,
             "schema": {
               "type": "string",
-              "description": "\"flag\" (a PNG picture, 512 KB at most), \"anthem\" (OGG sound, 4 MB at most) or \"war_cry\" (OGG sound, 1 MB at most).",
+              "description": "\"flag\" (a PNG picture of 20 by 40 pixels, the face of a Minecraft banner; 512 KB at most), \"anthem\" (OGG sound, 4 MB at most) or \"war_cry\" (OGG sound, 1 MB at most).",
               "title": "Kind"
             },
-            "description": "\"flag\" (a PNG picture, 512 KB at most), \"anthem\" (OGG sound, 4 MB at most) or \"war_cry\" (OGG sound, 1 MB at most)."
+            "description": "\"flag\" (a PNG picture of 20 by 40 pixels, the face of a Minecraft banner; 512 KB at most), \"anthem\" (OGG sound, 4 MB at most) or \"war_cry\" (OGG sound, 1 MB at most)."
           },
           {
             "name": "name",
@@ -1531,7 +1587,7 @@
             "description": "The file is larger than its kind may be."
           },
           "422": {
-            "description": "The kind is not one there is, the name is empty, or the file is not a PNG picture (flag) or an OGG sound (anthem, war cry)."
+            "description": "The kind is not one there is, the name is empty, or the file is not a PNG picture (flag) or an OGG sound (anthem, war cry), or a flag is not 20 by 40 pixels."
           }
         }
       }
@@ -2723,6 +2779,22 @@
             "title": "World Name",
             "description": "The world's name, to show the host.",
             "default": ""
+          },
+          "teams": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RosterTeam"
+                },
+                "type": "array",
+                "maxItems": 6
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teams",
+            "description": "The game's teams and who is on which. Left out by a world with no teams, and what the app has is then kept."
           }
         },
         "type": "object",
@@ -3168,6 +3240,105 @@
         ],
         "title": "Removed"
       },
+      "Roster": {
+        "properties": {
+          "teams": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RosterTeam"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teams",
+            "description": "The game's teams, in the order of their numbers, each with its players; null while the game has sent none: no world is paired, or its world has no teams."
+          }
+        },
+        "type": "object",
+        "required": [
+          "teams"
+        ],
+        "title": "Roster"
+      },
+      "RosterPlayer": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 36,
+            "title": "Id",
+            "description": "The player's Minecraft id (a UUID)."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Name",
+            "description": "Their Minecraft name, as the game last saw it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RosterPlayer"
+      },
+      "RosterTeam": {
+        "properties": {
+          "team": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Team",
+            "description": "The team's number: 1 to 5 as the host listed them in the setup, 0 for the team of the defeated."
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 36,
+            "title": "Id",
+            "description": "The team's id in the game (a UUID), made from its number: the same from before the team has a player."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Name",
+            "description": "What the team is called."
+          },
+          "colour": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Colour",
+            "description": "Its colour, as the setup names it (\"red\", \"light_purple\")."
+          },
+          "hive": {
+            "type": "boolean",
+            "title": "Hive",
+            "description": "Whether the team may have a hive."
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/RosterPlayer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Players",
+            "description": "The players on the team, by name."
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "id",
+          "name",
+          "colour",
+          "hive",
+          "players"
+        ],
+        "title": "RosterTeam"
+      },
       "Saved": {
         "properties": {
           "saved": {
@@ -3537,7 +3708,7 @@
             "maximum": 32.0,
             "minimum": 0.0,
             "title": "Geo Scanners Per Team",
-            "description": "Geo scanners per team; 0 is off.",
+            "description": "Geo scanners per team; 0 is no limit, and is priced as the most the setting goes to.",
             "default": 8
           },
           "geo_scans_per_minute_per_team": {
@@ -3561,7 +3732,7 @@
             "maximum": 32.0,
             "minimum": 0.0,
             "title": "Environment Detectors Per Team",
-            "description": "Environment detectors per team; 0 is off.",
+            "description": "Environment detectors per team; 0 is no limit, and is priced as the most the setting goes to.",
             "default": 8
           },
           "environment_scans_per_minute_per_team": {

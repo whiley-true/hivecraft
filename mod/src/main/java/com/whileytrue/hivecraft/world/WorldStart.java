@@ -193,7 +193,10 @@ public final class WorldStart {
         MinecraftServer server = event.getServer();
         HiveWorldData data = HiveWorldData.get(server);
         ticks++;
-        if (app != null && ticks % CHECK_EVERY == 0) app.check();
+        if (app != null && ticks % CHECK_EVERY == 0) {
+            if (!Teams.all().isEmpty()) app.tell(Teams.roster(server));
+            app.check();
+        }
         if (applies && !data.pregenerated() && !begun && ticks >= BEGIN_AFTER) {
             begun = true;
             boolean running = radius > 0 && Pregeneration.begin(server, radius, data.pregenerationBegun(), percent -> progress = percent, () -> {
@@ -217,7 +220,6 @@ public final class WorldStart {
             // the game's own count of how long a chunk has been asked for, which stops with the world
             for (ServerLevel level : server.getAllLevels()) level.getChunkSource().distanceManager.purgeStaleTickets();
         }
-        if (hold == Hold.NONE && places.isEmpty()) return;
         Component waiting = switch (hold) {
             case APP -> Component.translatable("hivecraft.hold.app." + app.state().name().toLowerCase(Locale.ROOT));
             case PREGENERATION -> Component.translatable("hivecraft.hold.pregeneration", progress);
@@ -225,16 +227,19 @@ public final class WorldStart {
             case NONE -> null;
         };
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (hold == Hold.NONE || player.isSpectator()) {
-                release(player);
+            // with the game running, a player with neither a team nor a spectator's place is still held (Teams)
+            boolean teamless = hold == Hold.NONE && Teams.unplaced(player);
+            if (hold == Hold.NONE && !teamless || player.isSpectator()) {
+                if (places.containsKey(player.getUUID())) release(player);
             } else {
                 hold(player);
-                if (ticks % SAY_EVERY == 0) player.displayClientMessage(waiting, true);
+                if (ticks % SAY_EVERY == 0) player.displayClientMessage(teamless ? Teams.waiting(player) : waiting, true);
             }
         }
     }
 
-    private static boolean host(CommandSourceStack source) {
+    /** Whether a command comes from the host: the player whose own game is the server, an operator of level 4, or the console. */
+    static boolean host(CommandSourceStack source) {
         if (source.hasPermission(HOST_LEVEL)) return true;
         ServerPlayer player = source.getPlayer();
         return player != null && source.getServer().isSingleplayerOwner(player.getGameProfile());
@@ -317,12 +322,14 @@ public final class WorldStart {
 
     /** A player who cannot move cannot run or fight back, so nothing hurts them while the game is held. */
     public static void protect(LivingIncomingDamageEvent event) {
-        if (hold != Hold.NONE && event.getEntity() instanceof ServerPlayer player && !player.isSpectator()) event.setCanceled(true);
+        if (event.getEntity() instanceof ServerPlayer player && held(player)) event.setCanceled(true);
     }
 
-    /** Whether this player is one the game is holding. */
+    /** Whether this player is one the game is holding: everyone while the game is held, and at any time a
+     *  player with neither a team nor a spectator's place. Only where the game is one that is ever held. */
     private static boolean held(Player player) {
-        return hold != Hold.NONE && player instanceof ServerPlayer && !player.isSpectator();
+        if (!applies && app == null || !(player instanceof ServerPlayer) || player.isSpectator()) return false;
+        return hold != Hold.NONE || Teams.unplaced(player);
     }
 
     // A held player has no reach, so their own game asks for none of these. The server refuses them all

@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "hivecraft:small_crate",
+      "required": false
+    },
+    {
+      "id": "hivecraft:crate",
+      "required": false
+    }
+  ]
+}

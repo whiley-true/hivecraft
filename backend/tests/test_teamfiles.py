@@ -1,6 +1,11 @@
 from test_game import client, key  # noqa: F401  (client is the fixture: it is logged in as the host)
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+def png(width: int, height: int) -> bytes:
+    """The start of a PNG picture of this size: all the app reads of one."""
+    return b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR" + width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"0" * 9
+
+
+PNG = png(20, 40)  # a banner's face
 OGG = b"OggS" + b"0" * 20
 
 
@@ -26,6 +31,7 @@ def test_a_file_is_kept_and_given_back_to_the_host_and_the_game(client):
 def test_what_is_not_the_right_kind_of_file_is_refused(client):
     assert client.put("/api/game/setup/files", params={"kind": "flag", "name": "a.png"}, content=OGG).status_code == 422
     assert client.put("/api/game/setup/files", params={"kind": "anthem", "name": "a.ogg"}, content=PNG).status_code == 422
+    assert client.put("/api/game/setup/files", params={"kind": "flag", "name": "a.png"}, content=png(64, 64)).status_code == 422  # not a banner's size
     assert client.put("/api/game/setup/files", params={"kind": "banner", "name": "a.png"}, content=PNG).status_code == 422
     assert client.put("/api/game/setup/files", params={"kind": "flag", "name": "a.png"}, content=PNG + b"0" * 600_000).status_code == 413
     client.post("/api/auth/logout")

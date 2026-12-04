@@ -1,0 +1,49 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "advancedperipherals"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ABA",
+    "CDE",
+    "FGH"
+  ],
+  "key": {
+    "A": {
+      "item": "hivecraft:reinforced_glass"
+    },
+    "B": {
+      "item": "mekanism:elite_control_circuit"
+    },
+    "C": {
+      "item": "advancedperipherals:block_reader"
+    },
+    "D": {
+      "item": "advancedperipherals:player_detector"
+    },
+    "E": {
+      "item": "advancedperipherals:nbt_storage"
+    },
+    "F": {
+      "item": "advancedperipherals:geo_scanner"
+    },
+    "G": {
+      "item": "advancedperipherals:colony_integrator"
+    },
+    "H": {
+      "item": "advancedperipherals:environment_detector"
+    }
+  },
+  "result": {
+    "id": "hivecraft:hivemind_peripheral_component",
+    "count": 1
+  }
+}

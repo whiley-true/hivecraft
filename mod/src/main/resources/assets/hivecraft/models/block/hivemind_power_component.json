@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable_with_bottom",
+  "textures": {
+    "top": "hivecraft:block/hivemind_component_top",
+    "bottom": "hivecraft:block/hivemind_component_bottom",
+    "side": "hivecraft:block/hivemind_component_side",
+    "front": "hivecraft:block/hivemind_power_component_front"
+  }
+}

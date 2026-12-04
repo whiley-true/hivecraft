@@ -40,8 +40,10 @@ def test_the_impact_is_the_measured_sum(client):
     # the limits are per team, and work past the computer time waits instead of slowing the tick
     teams = client.post("/api/game/setup/impact", json=sent | {"teams": 5, "turtles_per_team": 200}).json()
     assert teams["computer_percent"] == round(5 * (work + 150 * 0.0068) / 10 * 100) and teams["tick_percent"] == round((2461 * 0.003 + 10) / 50 * 100)
-    off = client.post("/api/game/setup/impact", json=sent | {"geo_scanners_per_team": 0, "chunk_loading_turtles_per_team": 0}).json()
-    assert off["ticking_chunks"] == 2437 and off["computer_percent"] == round((work - 1.65) / 10 * 100)
+    # 0 geo scanners is no limit on them: their scans a minute still hold, and their memory is priced as 32 of them
+    free = client.post("/api/game/setup/impact", json=sent | {"geo_scanners_per_team": 0, "chunk_loading_turtles_per_team": 0}).json()
+    assert free["ticking_chunks"] == 2437 and free["computer_percent"] == impact["computer_percent"]
+    assert free["memory_gb"] == round(1 + (8 * 21 * 21 + 125) * 0.00015 + 50 * 0.0009 + 32 * 0.028 + 8 * 0.0013, 1)
 
     heavy = client.post("/api/game/setup/impact", json=GAME | {"teams": 5, "players": 50, "view_distance": 24, "simulation_distance": 24,
                                                                 "max_hives": 5, "active_chunks_per_team": 500}).json()
@@ -63,7 +65,7 @@ def test_a_geo_scan_costs_about_the_volume_it_scans():
     assert performance.geo_ms_per_scan(8) == 0.105 and performance.geo_ms_per_scan(24) == 1.65
     assert 0.105 < performance.geo_ms_per_scan(12) < 0.58 < performance.geo_ms_per_scan(20) < 1.65
     assert round(performance.geo_ms_per_scan(48), 1) == round(1.65 * (97 / 49) ** 3, 1)
-    assert performance.scans_a_second(8, 1, 60) == 1 and performance.scans_a_second(2, 2, 600) == 1 and performance.scans_a_second(0, 1, 60) == 0
+    assert performance.scans_a_second(8, 1, 60) == 1 and performance.scans_a_second(2, 2, 600) == 1 and performance.scans_a_second(0, 1, 60) == 1  # 0 scanners is no limit on them
 
 
 def test_a_recommendation_fits_every_range_and_rates_the_load_asked_for(client):

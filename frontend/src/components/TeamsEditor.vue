@@ -2,9 +2,11 @@
 // The top of the Set up game page's Teams page: the players added to the app (so the host sees which names
 // there are to place), whether teams may be allied and the alliances the game starts with, and the teams
 // themselves: name, colour, leader, the players a place is kept for, alliance, flag, anthem and war cry.
+// A flag is made from the PNG the host picks in BannerEditor, which cuts and sizes it to a banner.
 // It changes the page's own draft in place and says so ("touched"); how many teams there are is the
 // page's, above its pages.
 import { computed, ref } from "vue";
+import BannerEditor from "./BannerEditor.vue";
 import NameInput from "./NameInput.vue";
 
 type TeamFile = { id: number; name: string } | null;
@@ -34,6 +36,8 @@ const FILES = [
 
 const problem = ref("");
 const playing = ref<HTMLAudioElement | null>(null);
+// the picture being made into a flag, whose it is, and how the finished flag is given to them
+const cutting = ref<{ file: File; owner: string; give: (file: TeamFile) => void } | null>(null);
 
 function colourName(colour: string) {
   return colour.replace("_", " ");
@@ -78,33 +82,37 @@ function toggleAlliances() {
   emit("touched");
 }
 
-/** Uploads a file and gives it to its owner: a team, or the Defeated team's own two. */
-async function upload(team: { name: string } & Record<string, any>, kind: "flag" | "anthem" | "war_cry", event: Event) {
+/** The file the host picked for a team (or the Defeated team): a sound is uploaded as it is, a picture is
+ *  first cut and sized to a banner by the host. `give` puts the uploaded file where its owner keeps it. */
+function chosen(owner: string, kind: "flag" | "anthem" | "war_cry", event: Event, give: (file: TeamFile) => void) {
   problem.value = "";
   const box = event.target as HTMLInputElement;
   const file = box.files?.[0];
   box.value = ""; // the same file can be chosen again
   if (!file) return;
+  if (kind === "flag") cutting.value = { file, owner, give };
+  else upload(owner, kind, file, file.name, give);
+}
+
+function cut(flag: Blob) {
+  const { file, owner, give } = cutting.value!;
+  cutting.value = null;
+  upload(owner, "flag", flag, file.name, give);
+}
+
+async function upload(owner: string, kind: "flag" | "anthem" | "war_cry", body: Blob, name: string, give: (file: TeamFile) => void) {
   try {
-    const response = await fetch(`/api/game/setup/files?kind=${kind}&name=${encodeURIComponent(file.name)}`, { method: "PUT", body: file });
+    const response = await fetch(`/api/game/setup/files?kind=${kind}&name=${encodeURIComponent(name)}`, { method: "PUT", body });
     const answer = await response.json().catch(() => null);
     if (!response.ok) {
-      problem.value = `${team.name}: ${typeof answer?.detail === "string" ? answer.detail : "the file was not taken."}`;
+      problem.value = `${owner}: ${typeof answer?.detail === "string" ? answer.detail : "the file was not taken."}`;
       return;
     }
-    team[kind] = { id: answer.id, name: answer.name };
+    give({ id: answer.id, name: answer.name });
     emit("touched");
   } catch {
     problem.value = "The file was not uploaded: the app is not answering. Try again.";
   }
-}
-
-function uploadDefeated(kind: "flag" | "anthem" | "war_cry", event: Event) {
-  // the Defeated team's files are kept beside its name, not in a team of the list
-  const owner = { name: props.choices.name, ...props.choices.defeated_team } as { name: string } & Record<string, any>;
-  return upload(owner, kind, event).then(() => {
-    if (owner[kind]) props.choices.defeated_team[kind as "flag" | "war_cry"] = owner[kind];
-  });
 }
 
 function play(file: { id: number }) {
@@ -201,7 +209,7 @@ function play(file: { id: number }) {
           </template>
           <label v-else class="secondary small choose">
             {{ file.choose }}
-            <input type="file" :accept="file.accept" :aria-label="`${file.label} of ${team.name}`" @change="upload(team, file.kind, $event)" />
+            <input type="file" :accept="file.accept" :aria-label="`${file.label} of ${team.name}`" @change="chosen(team.name, file.kind, $event, (given) => (team[file.kind] = given))" />
           </label>
         </div>
       </div>
@@ -245,14 +253,18 @@ function play(file: { id: number }) {
           </template>
           <label v-else class="secondary small choose">
             {{ file.choose }}
-            <input type="file" :accept="file.accept" :aria-label="`${file.label} of the Defeated team`" @change="uploadDefeated(file.kind, $event)" />
+            <input type="file" :accept="file.accept" :aria-label="`${file.label} of the Defeated team`" @change="chosen(choices.name, file.kind, $event, (given) => (choices.defeated_team[file.kind as 'flag' | 'war_cry'] = given))" />
           </label>
         </div>
         <span class="hint">No anthem: the defeated have none.</span>
       </div>
     </div>
   </div>
-  <p class="hint">How many teams there are is set above the pages, with the size of the game. A flag is a PNG picture; an anthem and a war cry are OGG sounds.</p>
+  <p class="hint">
+    How many teams there are is set above the pages, with the size of the game. A flag is made from a PNG picture, which you cut and size to a banner (20 by 40 pixels) when you
+    choose it; an anthem and a war cry are OGG sounds.
+  </p>
+  <BannerEditor v-if="cutting" :file="cutting.file" :owner="cutting.owner" @done="cut" @cancel="cutting = null" />
 </template>
 
 <style scoped>
@@ -457,9 +469,10 @@ h3 {
 }
 .file img {
   flex: 0 0 auto;
-  width: 28px;
+  width: 14px; /* a banner: half as wide as it is tall */
   height: 28px;
   object-fit: contain;
+  image-rendering: pixelated;
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--panel);

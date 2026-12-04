@@ -1,5 +1,6 @@
 package com.whileytrue.hivecraft.world;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
@@ -15,6 +16,8 @@ import org.slf4j.Logger;
 /**
  * The world's link to the HiveCraft app. A game runs only while the app is running and paired with this
  * world (WorldStart freezes it otherwise).
+ *
+ * A world with teams tells the app who is on which with every heartbeat ("teams": Teams.roster).
  *
  * The host has the app make a pairing key on its Set up game page, where it is shown once, and types it into the
  * game: on the Host Game screen, or with /hivecraft pair. Every five seconds the world sends the app a heartbeat,
@@ -69,7 +72,8 @@ public final class AppLink {
 
     private final URI heartbeat; // null = the address is not one
     private final String key;
-    private final String body;
+    private final JsonObject beat; // what every heartbeat says of the world
+    private volatile String body;
     private final AtomicInteger missed = new AtomicInteger();
     private volatile State state;
 
@@ -83,10 +87,10 @@ public final class AppLink {
         }
         this.heartbeat = at;
         this.key = key.trim();
-        JsonObject beat = new JsonObject();
-        beat.addProperty("world_id", worldId);
-        beat.addProperty("world_name", worldName);
-        this.body = beat.toString();
+        this.beat = new JsonObject();
+        this.beat.addProperty("world_id", worldId);
+        this.beat.addProperty("world_name", worldName);
+        this.body = this.beat.toString();
         this.state = at == null ? State.INVALID : this.key.isEmpty() ? State.UNPAIRED : State.SILENT;
     }
 
@@ -124,6 +128,13 @@ public final class AppLink {
 
     boolean up() {
         return this.state == State.UP;
+    }
+
+    /** The game's teams and their players (Teams.roster), which every heartbeat from now on carries. */
+    void tell(JsonArray teams) {
+        JsonObject told = this.beat.deepCopy();
+        told.add("teams", teams);
+        this.body = told.toString();
     }
 
     /** Sends a heartbeat. The answer comes in on a thread of its own; nothing waits for it. */

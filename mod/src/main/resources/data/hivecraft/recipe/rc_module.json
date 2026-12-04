@@ -1,0 +1,29 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "computercraft"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " A ",
+    "BCB"
+  ],
+  "key": {
+    "A": {
+      "item": "computercraft:turtle_advanced"
+    },
+    "B": {
+      "item": "computercraft:wireless_modem_normal"
+    },
+    "C": {
+      "item": "hivecraft:module_casing"
+    }
+  },
+  "result": {
+    "id": "hivecraft:rc_module",
+    "count": 1
+  }
+}

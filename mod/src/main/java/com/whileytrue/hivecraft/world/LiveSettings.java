@@ -120,7 +120,7 @@ public final class LiveSettings {
             into = child(system, TEAM_LIMITS);
             system.add(TEAM_LIMITS, into);
         }
-        if (setting.zeroOff() && kept == 0) into.addProperty(setting.id(), "off");
+        if (setting.zeroUnlimited() && kept == 0) into.addProperty(setting.id(), "unlimited");
         else if (setting.divisor() > 1) into.addProperty(setting.id(), kept / (double) setting.divisor());
         else into.addProperty(setting.id(), kept);
         data.setSetup(new GsonBuilder().setPrettyPrinting().create().toJson(setup));
@@ -166,14 +166,14 @@ public final class LiveSettings {
     }
 
     private static String shown(Num setting, int value) {
-        if (setting.zeroOff() && value == 0) return "off";
+        if (setting.zeroUnlimited() && value == 0) return "unlimited";
         return setting.divisor() > 1 ? String.format(Locale.ROOT, "%.1f", value / (double) setting.divisor()) : Integer.toString(value);
     }
 
     private static int read(JsonObject from, Num setting) {
         JsonElement value = from.get(setting.id());
         if (value == null || !value.isJsonPrimitive()) return setting.start();
-        if (!value.getAsJsonPrimitive().isNumber()) return setting.zeroOff() ? 0 : setting.start(); // "off"
+        if (!value.getAsJsonPrimitive().isNumber()) return setting.zeroUnlimited() ? 0 : setting.start(); // "unlimited"
         return (int) Math.round(value.getAsDouble() * setting.divisor());
     }
 

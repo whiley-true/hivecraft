@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "hivecraft:block/energized_enchanting_table_front",
+    "north": "hivecraft:block/energized_enchanting_table_front",
+    "south": "hivecraft:block/energized_enchanting_table_back",
+    "east": "hivecraft:block/energized_enchanting_table_left",
+    "west": "hivecraft:block/energized_enchanting_table_right",
+    "up": "hivecraft:block/energized_enchanting_table_top",
+    "down": "hivecraft:block/energized_enchanting_table_bottom"
+  }
+}

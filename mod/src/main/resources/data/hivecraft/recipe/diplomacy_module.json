@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " A ",
+    "BCB"
+  ],
+  "key": {
+    "A": {
+      "item": "minecraft:lectern"
+    },
+    "B": {
+      "item": "minecraft:emerald"
+    },
+    "C": {
+      "item": "hivecraft:advanced_module_casing"
+    }
+  },
+  "result": {
+    "id": "hivecraft:diplomacy_module",
+    "count": 1
+  }
+}
