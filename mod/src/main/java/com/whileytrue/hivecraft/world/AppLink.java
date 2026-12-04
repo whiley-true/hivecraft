@@ -9,6 +9,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Queue;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
@@ -17,7 +23,10 @@ import org.slf4j.Logger;
  * The world's link to the HiveCraft app. A game runs only while the app is running and paired with this
  * world (WorldStart freezes it otherwise).
  *
- * A world with teams tells the app who is on which with every heartbeat ("teams": Teams.roster).
+ * A world with teams tells the app who is on which with every heartbeat ("teams": Teams.roster). The app's
+ * answer hands over the changes to the teams asked for in it ("orders"), which AppOrders carries out, and
+ * the next heartbeats say how each went ("results") until one of them is answered. An order is taken once,
+ * however often the app hands it over.
  *
  * The host has the app make a pairing key on its Set up game page, where it is shown once, and types it into the
  * game: on the Host Game screen, or with /hivecraft pair. Every five seconds the world sends the app a heartbeat,
@@ -29,6 +38,11 @@ import org.slf4j.Logger;
  * another world) takes it down at once. No answer, or an app that is unwell, takes it down on the second
  * miss in a row, so one slow answer does not freeze the game. A link not heard from yet is down, and so is
  * one with no key or no address: there is no way to run a game without the app.
+ *
+ * Each heartbeat also carries the stamp of the setup the world runs (HiveWorldData.setupStamp), as the app
+ * gave it with that setup. When the host has submitted another setup in the app since, the app's answer
+ * says so ("setup_current": false) and the link is down, SETUP_CHANGED, until the world is restarted:
+ * a world takes the app's setup each time it starts (SetupSync).
  *
  * The Host Game screen asks once, before there is a world, whether an address and a key are right (ask())
  * and for the setup the host saved in the app (setup()): a world is created from that setup and no other.
@@ -48,7 +62,9 @@ public final class AppLink {
         /** The app does not take this world's key: it is mistyped, or the app has made a new one since. */
         WRONG_KEY,
         /** The app takes the key but is paired with another world. */
-        OTHER_WORLD
+        OTHER_WORLD,
+        /** The setup was changed in the app since this world last started: it takes the new one when it is restarted. */
+        SETUP_CHANGED
     }
 
     /** What an app said when the Host Game screen asked it once. */
@@ -73,12 +89,20 @@ public final class AppLink {
     private final URI heartbeat; // null = the address is not one
     private final String key;
     private final JsonObject beat; // what every heartbeat says of the world
-    private volatile String body;
+    private volatile JsonArray teams; // the game's teams, as each heartbeat says them; null = it has none
+    private final List<JsonObject> results = new ArrayList<>(); // how orders went, each said until a heartbeat with it is answered
+    private final Queue<JsonObject> orders = new ConcurrentLinkedQueue<>(); // handed over by the app and not yet carried out
+    private final Set<Long> taken = ConcurrentHashMap.newKeySet(); // the ids of every order handed over: each is carried out once
     private final AtomicInteger missed = new AtomicInteger();
     private volatile State state;
 
     /** @param address where the app answers, as the host typed it: http:// is assumed where no scheme is given */
     AppLink(String address, String key, String worldId, String worldName) {
+        this(address, key, worldId, worldName, "");
+    }
+
+    /** @param setupStamp the stamp of the setup the world runs; blank = it keeps none, and the app checks nothing */
+    AppLink(String address, String key, String worldId, String worldName, String setupStamp) {
         URI at = null;
         try {
             at = at(address, "/api/game/heartbeat");
@@ -90,7 +114,7 @@ public final class AppLink {
         this.beat = new JsonObject();
         this.beat.addProperty("world_id", worldId);
         this.beat.addProperty("world_name", worldName);
-        this.body = this.beat.toString();
+        if (!setupStamp.isBlank()) this.beat.addProperty("setup_stamp", setupStamp);
         this.state = at == null ? State.INVALID : this.key.isEmpty() ? State.UNPAIRED : State.SILENT;
     }
 
@@ -132,22 +156,66 @@ public final class AppLink {
 
     /** The game's teams and their players (Teams.roster), which every heartbeat from now on carries. */
     void tell(JsonArray teams) {
-        JsonObject told = this.beat.deepCopy();
-        told.add("teams", teams);
-        this.body = told.toString();
+        this.teams = teams;
+    }
+
+    /** The next order the app has handed over (AppOrders), or null: there is none waiting. */
+    JsonObject order() {
+        return this.orders.poll();
+    }
+
+    /** How an order went ("id", "ok", "message"): said with every heartbeat from now until one of them is answered. */
+    void report(JsonObject result) {
+        synchronized (this.results) {
+            this.results.add(result);
+        }
+    }
+
+    /** The orders in an accepted heartbeat's answer ("orders"); none in an answer without them, or one that cannot be read. */
+    public static List<JsonObject> orders(String answer) {
+        List<JsonObject> found = new ArrayList<>();
+        try {
+            JsonObject said = JsonParser.parseString(answer).getAsJsonObject();
+            if (said.has("orders") && said.get("orders").isJsonArray()) {
+                said.getAsJsonArray("orders").forEach(order -> {
+                    if (order.isJsonObject() && order.getAsJsonObject().has("id")) found.add(order.getAsJsonObject());
+                });
+            }
+        } catch (RuntimeException e) {
+            found.clear();
+        }
+        return found;
     }
 
     /** Sends a heartbeat. The answer comes in on a thread of its own; nothing waits for it. */
     void check() {
         if (this.heartbeat == null || this.key.isEmpty()) return;
+        JsonObject told = this.beat.deepCopy();
+        JsonArray teams = this.teams;
+        if (teams != null) told.add("teams", teams);
+        List<JsonObject> said;
+        synchronized (this.results) {
+            said = List.copyOf(this.results);
+        }
+        if (!said.isEmpty()) {
+            JsonArray results = new JsonArray();
+            said.forEach(results::add);
+            told.add("results", results);
+        }
         HttpRequest request = HttpRequest.newBuilder(this.heartbeat).timeout(PATIENCE)
                 .header("Authorization", "Bearer " + this.key).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(this.body)).build();
-        client().sendAsync(request, HttpResponse.BodyHandlers.discarding()).whenComplete((response, problem) -> {
+                .POST(HttpRequest.BodyPublishers.ofString(told.toString())).build();
+        client().sendAsync(request, HttpResponse.BodyHandlers.ofString()).whenComplete((response, problem) -> {
             int status = problem != null ? 0 : response.statusCode();
             if (status == 200) {
                 this.missed.set(0);
-                this.become(State.UP);
+                synchronized (this.results) {
+                    this.results.removeAll(said); // the app has them
+                }
+                for (JsonObject order : orders(response.body())) {
+                    if (this.taken.add(order.get("id").getAsLong())) this.orders.add(order);
+                }
+                this.become(setupCurrent(response.body()) ? State.UP : State.SETUP_CHANGED);
             } else if (status == 401) {
                 this.become(State.WRONG_KEY);
             } else if (status == 409) {
@@ -156,6 +224,17 @@ public final class AppLink {
                 this.become(status == 0 ? State.SILENT : State.UNHEALTHY);
             }
         });
+    }
+
+    /** Whether an accepted heartbeat's answer says the world runs the setup submitted in the app. An app from
+     *  before it said either way, or an answer that cannot be read, is taken as yes. */
+    public static boolean setupCurrent(String answer) {
+        try {
+            JsonObject said = JsonParser.parseString(answer).getAsJsonObject();
+            return !said.has("setup_current") || said.get("setup_current").getAsBoolean();
+        } catch (RuntimeException e) {
+            return true;
+        }
     }
 
     private void become(State next) {
@@ -167,6 +246,7 @@ public final class AppLink {
             case UNHEALTHY -> "answering, but not well: is its database up?";
             case WRONG_KEY -> "refusing this world's pairing key: make a new one on the app's Set up game page, then /hivecraft pair <key>";
             case OTHER_WORLD -> "paired with another world: make a new key on the app's Set up game page, then /hivecraft pair <key>";
+            case SETUP_CHANGED -> "holding a setup that was changed since this world started: restart the world and it takes the new one";
             case UNPAIRED, INVALID -> next.name();
         });
     }
@@ -174,8 +254,13 @@ public final class AppLink {
     /** What the app answered when asked for the setup saved in it.
      *  @param answer READY when the key was taken; else why there is nothing
      *  @param setup  the setup, as a world keeps it; null where the answer is not READY, or the host has
-     *                saved none in the app */
-    public record Loaded(Answer answer, JsonObject setup) {
+     *                saved none in the app
+     *  @param stamp  the setup's stamp, which the heartbeat sends back; null with no setup, or from an app
+     *                that gives none */
+    public record Loaded(Answer answer, JsonObject setup, String stamp) {
+        public Loaded(Answer answer, JsonObject setup) {
+            this(answer, setup, null);
+        }
     }
 
     /** Asks the app at an address for the setup the host saved on its Set up game page (GET
@@ -198,7 +283,8 @@ public final class AppLink {
             try {
                 JsonObject answer = JsonParser.parseString(response.body()).getAsJsonObject();
                 boolean saved = answer.get("saved").getAsBoolean();
-                return new Loaded(Answer.READY, saved ? answer.getAsJsonObject("setup") : null);
+                String stamp = saved && answer.has("stamp") && answer.get("stamp").isJsonPrimitive() ? answer.get("stamp").getAsString() : null;
+                return new Loaded(Answer.READY, saved ? answer.getAsJsonObject("setup") : null, stamp);
             } catch (RuntimeException e) { // something else lives at that address
                 return new Loaded(Answer.UNHEALTHY, null);
             }

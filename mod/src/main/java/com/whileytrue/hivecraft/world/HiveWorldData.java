@@ -36,6 +36,7 @@ public class HiveWorldData extends SavedData {
     private int insomniaDays = HostSettings.VANILLA_INSOMNIA_DAYS;
     private int simulationDistance; // 0 = not set: the game's own
     private String setup = "";
+    private String setupStamp = ""; // the app's stamp of the setup this world runs; blank = it has none (SetupSync)
     private String app = ""; // where the app answers; blank = the address in the mod's settings file (HiveConfig.appAddress)
     private String appKey = ""; // the app's pairing key, as the host typed it; blank = not paired
     private String worldId = ""; // made the first time it is asked for
@@ -55,6 +56,7 @@ public class HiveWorldData extends SavedData {
         if (tag.contains("insomniaDays")) data.insomniaDays = tag.getInt("insomniaDays");
         data.simulationDistance = tag.getInt("simulationDistance");
         data.setup = tag.getString("setup");
+        data.setupStamp = tag.getString("setupStamp");
         data.app = tag.getString("app");
         data.appKey = tag.getString("appKey");
         data.worldId = tag.getString("worldId");
@@ -72,6 +74,7 @@ public class HiveWorldData extends SavedData {
         tag.putInt("insomniaDays", this.insomniaDays);
         tag.putInt("simulationDistance", this.simulationDistance);
         tag.putString("setup", this.setup);
+        tag.putString("setupStamp", this.setupStamp);
         tag.putString("app", this.app);
         tag.putString("appKey", this.appKey);
         tag.putString("worldId", this.worldId);
@@ -136,6 +139,25 @@ public class HiveWorldData extends SavedData {
 
     public void setSetup(String setup) {
         this.setup = setup;
+        this.setDirty();
+    }
+
+    /** The app's stamp of the setup this world runs, sent back with every heartbeat; blank = none. */
+    public String setupStamp() {
+        return this.setupStamp;
+    }
+
+    void setSetupStamp(String stamp) {
+        this.setupStamp = stamp;
+        this.setDirty();
+    }
+
+    /** Takes another setup in place of the one the world has, with the rules that are fields of their own. */
+    void takeSetup(String setup, boolean starvingKills, int insomniaDays, int simulationDistance) {
+        this.setup = setup;
+        this.starvingKills = starvingKills;
+        this.insomniaDays = insomniaDays;
+        if (simulationDistance > 0) this.simulationDistance = simulationDistance;
         this.setDirty();
     }
 

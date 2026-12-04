@@ -1,10 +1,14 @@
 <script setup lang="ts">
 // The host's list of players: who may log in to the app on its Player tab (backend/app/players.py). A
-// player is added by Minecraft name and given a temporary password, shown here for the host to send them
-// until they have chosen their own; after that the host can only reset it.
+// player is added by Minecraft name and given an invite link, shown here for the host to send them until
+// they have used it to choose their password; after that the host can only invite them again, which ends
+// the password they chose. The host never sees a password. The link is written with the address in App
+// config (AppConfig.vue, which says when that changes); with none set, with the one this browser is on.
 import { onMounted, ref } from "vue";
 
-type Player = { username: string; is_host: boolean; temporary_password: string | null; added_at: string };
+type Player = { username: string; is_host: boolean; invite_link: string | null; invite_expires_at: string | null; invite_expired: boolean; spectator: boolean; added_at: string };
+
+defineExpose({ load });
 
 const players = ref<Player[] | null>(null);
 const problem = ref("");
@@ -51,13 +55,23 @@ async function rename(player: Player) {
   await load();
 }
 
-async function reset(player: Player) {
-  const warning = player.temporary_password
-    ? `Make a new temporary password for ${player.username}? The one shown now stops working.`
-    : `Reset ${player.username}'s password? The one they chose stops working and they are logged out; you get a new temporary password to send them.`;
+async function invite(player: Player) {
+  const warning = player.invite_link
+    ? `Make a new invite link for ${player.username}? The one shown now stops working.`
+    : `Invite ${player.username} again? The password they chose stops working and they are logged out; you get a new invite link to send them.`;
   if (!confirm(warning)) return;
-  await ask(`/${player.username}/password`, "POST");
+  await ask(`/${player.username}/invite`, "POST");
   await load();
+}
+
+/** The link as it is sent: a whole address, the app's own put before a path. */
+function link(player: Player) {
+  return player.invite_link!.startsWith("/") ? location.origin + player.invite_link : player.invite_link!;
+}
+
+function runsOut(player: Player) {
+  if (player.invite_expired) return "run out: make a new one";
+  return player.invite_expires_at ? `until ${new Date(player.invite_expires_at).toLocaleDateString()}` : "does not run out";
 }
 
 async function remove(player: Player) {
@@ -68,12 +82,12 @@ async function remove(player: Player) {
 
 async function copy(player: Player) {
   try {
-    await navigator.clipboard.writeText(player.temporary_password!);
+    await navigator.clipboard.writeText(link(player));
     copied.value = player.username;
     setTimeout(() => (copied.value = ""), 2000);
   } catch {
     // no clipboard on a page that is not https or this machine's own
-    problem.value = "It could not be copied from here: select the password and copy it yourself.";
+    problem.value = "It could not be copied from here: select the link and copy it yourself.";
   }
 }
 
@@ -95,7 +109,7 @@ onMounted(load);
         <thead>
           <tr>
             <th>Minecraft name</th>
-            <th>Password</th>
+            <th>Invite link</th>
             <th>Added</th>
             <th></th>
           </tr>
@@ -111,20 +125,21 @@ onMounted(load);
               <template v-else>
                 {{ player.username }}
                 <span v-if="player.is_host" class="badge warn" title="For playing, on the Player tab. This is not your host login's password.">you, the host</span>
+                <span v-if="player.spectator" class="badge" title="They said, logging in, that they will join the game as a spectator">spectator</span>
               </template>
             </td>
             <td>
-              <template v-if="player.temporary_password">
-                <code class="temporary" :title="`Temporary: ${player.is_host ? 'you choose your own' : 'they choose their own'} at first login`">{{ player.temporary_password }}</code>
-                <button type="button" class="secondary small" @click="copy(player)">{{ copied === player.username ? "Copied" : "Copy" }}</button>
-                <span class="hint">temporary</span>
-              </template>
-              <span v-else class="muted">{{ player.is_host ? "chosen by you" : "chosen by the player" }}</span>
+              <div v-if="player.invite_link" class="invite">
+                <code class="link" :class="{ out: player.invite_expired }" :title="link(player)">{{ link(player) }}</code>
+                <button type="button" class="secondary small" :disabled="player.invite_expired" @click="copy(player)">{{ copied === player.username ? "Copied" : "Copy" }}</button>
+                <span class="hint" :class="{ err: player.invite_expired }">{{ runsOut(player) }}</span>
+              </div>
+              <span v-else class="muted">accepted: password chosen by {{ player.is_host ? "you" : "the player" }}</span>
             </td>
             <td class="muted">{{ new Date(player.added_at).toLocaleDateString() }}</td>
             <td class="actions">
               <button v-if="!player.is_host" type="button" class="secondary small" @click="renaming = player.username; newName = player.username">Rename</button>
-              <button type="button" class="secondary small" @click="reset(player)">Reset password</button>
+              <button type="button" class="secondary small" @click="invite(player)">{{ player.invite_link ? "New link" : "Invite again" }}</button>
               <button v-if="!player.is_host" type="button" class="secondary small danger" @click="remove(player)">Remove</button>
             </td>
           </tr>
@@ -133,15 +148,15 @@ onMounted(load);
     </div>
     <p v-else-if="!problem" class="muted">Loading…</p>
     <p class="hint">
-      Only the players here can log in to this app, on its Player tab. Send each their temporary password; they choose their own
-      the first time they log in, and you cannot see it after that. Your own entry is for playing: its password is not your host
-      login's.
+      Only the players here can log in to this app, on its Player tab. Send each their invite link: they open it and choose their
+      password, which you never see. A link works once; make a new one whenever you like, and the old one stops working. Your own
+      entry is for playing: its password is not your host login's.
     </p>
   </section>
 </template>
 
 <style scoped>
-/* every player is one line: the name, the password and its Copy, the date, the buttons. What more there is
+/* every player is one line: the name, the invite link and its Copy, the date, the buttons. What more there is
    to say about a password is under the table, once, and in the tips of what it is about */
 table.list td {
   white-space: nowrap;
@@ -151,11 +166,29 @@ table.list td {
 td .hint {
   margin-left: 8px;
 }
-.temporary {
-  margin-right: 8px;
+/* the link takes the room the table has left and is cut short where it does not fit: Copy has all of it */
+.invite {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.link {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 46ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 2px 8px;
   font-size: 13px;
   user-select: all;
+}
+.link.out {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+.invite .hint {
+  margin-left: 0;
 }
 .small {
   padding: 3px 9px;

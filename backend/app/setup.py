@@ -23,6 +23,7 @@ GET and PUT /api/game/setup are the host's: they need the host's login (auth.py)
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass, field as dataclass_field
@@ -56,6 +57,21 @@ MOST_LISTED = 100
 # the raids the pack's custom raids mod can send (pack/config/mccustomraids-raids.json: tests/test_setup.py
 # fails when the two disagree)
 RAID_TYPES = {"shamble": "Shamble", "crawl": "Crawl", "volley": "Volley", "patrol": "Patrol", "sappers": "Sappers", "horde": "Horde"}
+# each raid as the pack sends it, which is where its own settings start: the mobs in its waves, the colony
+# raid level it comes from, and its weight in the draw (how often it is the one sent)
+RAID_DEFAULTS: dict[str, tuple[list[str], int, int]] = {
+    "shamble": (["minecraft:zombie", "minecraft:husk"], 1, 10),
+    "crawl": (["minecraft:spider", "minecraft:cave_spider"], 3, 7),
+    "volley": (["minecraft:skeleton", "minecraft:stray"], 6, 8),
+    "patrol": (["minecraft:pillager", "minecraft:vindicator"], 10, 6),
+    "sappers": (["minecraft:creeper", "minecraft:zombie"], 15, 4),
+    "horde": (["minecraft:zombie", "minecraft:skeleton", "minecraft:spider", "minecraft:witch", "minecraft:vindicator"], 25, 3),
+}
+RAID_RULES = ["mobs", "level", "weight", "by_day"]  # a raid's own settings: each is the setting "<raid>_<rule>"
+
+
+def mob_name(entity: str) -> str:
+    return entity.split(":", 1)[1].replace("_", " ").capitalize()
 # the mods whose blocks a base cannot work without: raiders leave them standing until the host says otherwise
 FEWEST_RAIDERS = 6  # the fewest MineColonies takes as the most raiders in a raid; 0 here is no limit
 PROTECTED_MODS = ["hivecraft", "computercraft", "advancedperipherals", "cc_battery", "mekanism", "mekanismgenerators", "create", "refinedstorage", "mffs"]
@@ -118,6 +134,20 @@ def when(field_id: str, *values) -> tuple[str, tuple]:
     return (field_id, values)
 
 
+def raid_fields() -> list[Field]:
+    """Each raid's own settings, set beside it in its row of the page."""
+    fields = []
+    for raid, (mobs, level, weight) in RAID_DEFAULTS.items():
+        on = when("raid_types", raid)
+        fields += [
+            Field(f"hivecraft.raids.raid_rules.{raid}_mobs", "picks", "Mobs", list(mobs), options={mob: mob_name(mob) for mob in mobs}, when=on),
+            number(f"hivecraft.raids.raid_rules.{raid}_level", "From colony raid level", 1, 100, 1, level, when=on),
+            number(f"hivecraft.raids.raid_rules.{raid}_weight", "Weight", 1, 20, 1, weight, when=on),
+            flag(f"hivecraft.raids.raid_rules.{raid}_by_day", "By day too", False, when=on),
+        ]
+    return fields
+
+
 JOINS = {"smallest": "The smallest team", "choose": "A team of their choice", "host": "The team the host picks", "random": "A team at random"}
 
 GROUPS: list[tuple[str, str, list[Field]]] = [
@@ -135,14 +165,15 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         number("world.insomnia_days", "Days without sleep before phantoms (0 = never)", 0, 20, 1, 5, off="never",
                help="The game never sends phantoms before 3 days: 1 and 2 count as 3."),
         number("world.sleeping_percentage", "Players asleep to skip the night (%)", 1, 100, 1, 50),
-        choice("world.commands", "Voting on commands", {"off": "Off", "online_vote": "By vote of the players online", "player_vote": "By vote of all players"}, "online_vote"),
-        number("world.command_vote_percent", "Votes needed for a command (%)", 1, 100, 1, 51, when=when("commands", "online_vote", "player_vote")),
+        choice("world.commands", "Voting on commands", {"off": "Off", "online_vote": "By vote of the players online", "player_vote": "By vote of all players",
+                                                         "starting_vote": "By vote of all starting players"}, "online_vote"),
+        number("world.command_vote_percent", "Votes needed for a command (%)", 1, 100, 1, 51, when=when("commands", "online_vote", "player_vote", "starting_vote")),
         flag("world.host_commands", "Host may use commands", False),
         number("world.player_lives", "Player lives (0 = unlimited)", 0, 20, 1, 0, off="unlimited"),
         number("world.team_lives", "Team lives stockpile (0 = none)", 0, 100, 1, 0, off="none"),
         choice("world.lives_drain", "Lives are taken", {"team_first": "From the team first", "team_last": "From the team last"}, "team_last"),
         flag("world.buying_lives", "Lives can be traded", False),
-        number("world.forfeit_days", "Found a colony within (days, 0 = no limit)", 0, 30, 1, 5, off="off"),
+        number("world.forfeit_days", "Found a colony within (days, 0 = no limit)", 0, 30, 1, 21, off="off"),
     ]),
     ("teams", "Teams", [
         number("teams.max_players", "Max Players in the Game", 1, MOST_PEOPLE, 1, 8),
@@ -201,14 +232,18 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         flag("hivecraft.raids.raiders_break_doors", "Raiders break doors", True, when=when("raids", True)),
         Field("hivecraft.raids.raid_protected_mods", "list", "Mods raiders cannot break", PROTECTED_MODS, when=when("raids", True), pattern=MOD_ID),
         Field("hivecraft.raids.raid_protected_blocks", "list", "Blocks and doors raiders cannot break", [], when=when("raids", True), pattern=BLOCK_ID),
-        Field("hivecraft.raids.raid_types", "picks", "Raid types", list(RAID_TYPES), options=RAID_TYPES, when=when("raids", True)),
+        Field("hivecraft.raids.raid_types", "many", "Raid types", list(RAID_TYPES), options=RAID_TYPES, when=when("raids", True)),
+        *raid_fields(),
         flag("hivecraft.colony.no_colony_explosions", "No explosions in colonies", True),
         flag("hivecraft.colony.mob_explosions", "Mob explosions in colonies", True, when=when("no_colony_explosions", False)),
         flag("hivecraft.colony.players_harm_colonists", "Players may harm colonists", True),
         choice("hivecraft.colony.enemy_colony_entry", "Entering a non-allied team's colony", {"on": "Allowed", "drain": "Allowed, with a drain", "off": "Not allowed"}, "on"),
         number("hivecraft.colony.colony_drain", "Drain (1 to 10)", 1, 10, 1, 3, when=when("enemy_colony_entry", "drain")),
+        flag("hivecraft.colony.colony_drain_kills", "The drain can kill", True, when=when("enemy_colony_entry", "drain")),
         flag("hivecraft.colony.potion_of_trespass", "Potion of Trespass", False, when=when("enemy_colony_entry", "drain", "off")),
         number("hivecraft.colony.trespass_potions_per_team", "Potions of Trespass a team may hold (0 = unlimited)", 0, 64, 1, 4, off="unlimited", when=when("potion_of_trespass", True)),
+        number("hivecraft.offices.hive_officers", "Officers per team", 0, 50, 1, 10),
+        flag("hivecraft.offices.officers_enchant_equipment", "Officers' equipment can be enchanted", True),
     ]),
     ("config", "Config", [
         number("system.view_distance", "View distance (chunks)", 4, 24, 1, 10),
@@ -223,6 +258,7 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         number("system.scan_max_radius", "Scanner max radius (blocks)", 8, 64, 4, 24),
         number("system.team_limits.computers_per_team", "Computers per team", 5, 200, 5, 50),
         number("system.team_limits.turtles_per_team", "Turtles per team", 5, 200, 5, 50),
+        number("system.team_limits.pocket_computers_per_team", "Pocket computers per team (0 = unlimited)", 0, 100, 1, 10, off="unlimited"),
         number("system.team_limits.geo_scanners_per_team", "Geo scanners per team (0 = unlimited)", 0, 32, 1, 8, off="unlimited"),
         number("system.team_limits.environment_detectors_per_team", "Environment detectors per team (0 = unlimited)", 0, 32, 1, 8, off="unlimited"),
         number("system.team_limits.geo_scans_per_minute_per_team", "Geo scans per minute per team", 10, 600, 10, 60),
@@ -262,7 +298,7 @@ SIZE = ["max_hives", "max_players", "max_starting_spectators"]
 LAYOUT: list[tuple[str, str, list[str]]] = [
     ("performance", "Performance", [
         "view_distance", "simulation_distance", "active_chunks_per_team", "max_active_citizens", "chunk_loading_turtles_per_team",
-        "computer_ms_per_tick", "computers_per_team", "turtles_per_team",
+        "computer_ms_per_tick", "computers_per_team", "turtles_per_team", "pocket_computers_per_team",
         "geo_scanners_per_team", "geo_scans_per_minute_per_team", "block_scan_cooldown",
         "environment_detectors_per_team", "environment_scans_per_minute_per_team", "entity_scan_cooldown",
         "scan_free_radius", "scan_max_radius"]),
@@ -281,10 +317,12 @@ LAYOUT: list[tuple[str, str, list[str]]] = [
     ("mod", "Mod", [
         "turtle_fuel_limit", "advanced_turtle_fuel_limit", "computer_disk_kb", "advanced_computer_disk_kb", "capturable_turtles",
         "colonies_for_difficulty", "mob_difficulty_cap", "difficulty_per_day",
-        "no_colony_explosions", "mob_explosions", "players_harm_colonists", "enemy_colony_entry", "colony_drain",
+        "no_colony_explosions", "mob_explosions", "players_harm_colonists", "enemy_colony_entry", "colony_drain", "colony_drain_kills",
         "potion_of_trespass", "trespass_potions_per_team",
-        "raids", "raid_types", "raid_difficulty", "raid_nights_average", "raid_nights_minimum", "max_raiders",
-        "raiders_break_blocks", "raiders_break_doors", "raid_protected_mods", "raid_protected_blocks"]),
+        "hive_officers", "officers_enchant_equipment",
+        "raids", "raid_difficulty", "raid_nights_average", "raid_nights_minimum", "max_raiders",
+        "raiders_break_blocks", "raiders_break_doors", "raid_protected_mods", "raid_protected_blocks",
+        "raid_types", *(f"{raid}_{rule}" for raid in RAID_DEFAULTS for rule in RAID_RULES)]),
     ("network", "Network and upkeep", [
         "port", "api_requests_per_minute_per_team", "api_requests_per_minute_per_computer", "api_storage_mb_per_team",
         "websocket_connections_per_team", "websockets_per_computer", "websocket_messages_per_second", "websocket_message_kb",
@@ -300,7 +338,7 @@ HEADINGS = {"view_distance": "World and chunks", "computer_ms_per_tick": "Comput
             "world_name": "The world", "spawning": "Spawning", "insomnia_days": "Sleep", "commands": "Commands",
             "conditions": "Ways to win", "allied_victory": "Allied victory", "forfeit_days": "Forfeit", "player_lives": "Lives",
             "turtle_fuel_limit": "Computers and Turtles", "colonies_for_difficulty": "Colony difficulty",
-            "no_colony_explosions": "Colony protection", "raids": "Raids",
+            "no_colony_explosions": "Colony protection", "hive_officers": "Hive Offices", "raids": "Raids", "raid_types": "Raid types",
             "port": "Joining the game", "api_requests_per_minute_per_team": "Computers asking this app",
             "websocket_connections_per_team": "Computers staying connected to this app",
             "backups": "Backups", "map_pull": "The map", "scheduled_downtime": "Daily downtime"}
@@ -318,7 +356,7 @@ DESCRIPTIONS: dict[str, str] = {
     "view_distance": "How far each player is sent the world, in chunks. Costs memory for every player online.",
     "simulation_distance": "How far around each player the world keeps running: crops, mobs, machines. Costs tick time for every player online.",
     "max_hives": "How many hives the game may have at once. Never fewer than the teams that may have one.",
-    "active_chunks_per_team": "Claimed chunks a team may keep running while none of its players is near.",
+    "active_chunks_per_team": "Claimed chunks a team may keep running while none of its players is near. Only a team's leader can claim chunks and keep them loaded.",
     "max_active_citizens": "How many of a hive's citizens work at once; the rest wait their turn.",
     "computer_ms_per_tick": "The share of each 50 ms tick that all computers and turtles together may use.",
     "block_scan_cooldown": "How long a geo scanner waits between scans.",
@@ -327,11 +365,12 @@ DESCRIPTIONS: dict[str, str] = {
     "scan_max_radius": "The farthest a scanner can reach at all.",
     "computers_per_team": "How many computers one team may have placed.",
     "turtles_per_team": "How many turtles one team may have.",
+    "pocket_computers_per_team": "How many pocket computers one team may hold, in its players' inventories and backpacks and its team chest together. A team at the limit picks up no more, and one it crafts or takes from a chest past the limit is dropped at the player's feet.",
     "geo_scanners_per_team": "How many geo scanners (they scan for blocks) one team may have.",
     "environment_detectors_per_team": "How many environment detectors (they scan for entities) one team may have.",
     "geo_scans_per_minute_per_team": "How many block scans a team's geo scanners may make a minute, all together.",
     "environment_scans_per_minute_per_team": "How many entity scans a team's environment detectors may make a minute, all together.",
-    "chunk_loading_turtles_per_team": "How many of a team's turtles may keep the chunk they are in running. Counted on top of a team's active chunks.",
+    "chunk_loading_turtles_per_team": "How many of a team's turtles may keep the chunk they are in running. Counted on top of a team's active chunks. A team at the limit can craft no more. A chunk-loading turtle captured by another team still counts for the team it was taken from. To capture an enemy turtle it has to be mined, then placed in the capturing team's HiveMind with an RC Module installed.",
     "pregeneration_radius": "How far around each spawn the world is made before play starts, so exploring there does not slow the game. Nobody can move until it is done.",
     "max_players_per_team": "The most players one team may have.",
     "new_players": "Which team someone joining for the first time is put in, unless a place is kept for them.",
@@ -344,7 +383,7 @@ DESCRIPTIONS: dict[str, str] = {
     "defeated_players_join": "Which team a defeated player is moved to.",
     "name": "What the team of defeated players is called.",
     "players": "What the Defeated team's players may do.",
-    "claimed_chunks_per_team": "How many chunks one team may claim as its own. Claiming costs the server nothing.",
+    "claimed_chunks_per_team": "How many chunks one team may claim as its own. Only its leader can claim. Claiming costs the server nothing.",
     "world_name": "The world's name, as the game and this app show it.",
     "seed": "The seed the world is made from.",
     "difficulty": "Minecraft's own difficulty.",
@@ -362,7 +401,7 @@ DESCRIPTIONS: dict[str, str] = {
     "team_lives": "Lives a team keeps in a stockpile, shared among its players.",
     "lives_drain": "Which lives a death takes first.",
     "buying_lives": "Whether lives can be traded during the game.",
-    "forfeit_days": "How long a team has to found its colony. A team must found its hive first: a colony can only be placed once the team has a hive. A team with no colony by then forfeits.",
+    "forfeit_days": "How long a team has to found its colony. A team must found its hive first: a woken HiveMind gives the team land, and its colony can only be founded on that land. A team with no colony by then forfeits.",
     "conditions": "What wins the game: more than one can be on, and none is a game with no winner. Once it is won the world stays open, so players can keep a copy.",
     "length_days": "How many days the game lasts under a time limit.",
     "tiebreak": "What decides between teams level when time runs out.",
@@ -397,12 +436,19 @@ DESCRIPTIONS: dict[str, str] = {
     "raiders_break_doors": "Whether raiders can break down doors.",
     "raid_protected_mods": "Raiders never break a block or door from one of these mods, whatever the two settings above say: the machines and computers a base cannot work without. Mod ids, separated by commas.",
     "raid_protected_blocks": "Single blocks and doors raiders never break, beside the mods above. Block ids, separated by commas, as in minecraft:iron_door.",
-    "raid_types": "Which kinds of raid can come. Untick one and it is never sent; with none ticked there are no raids.",
+    "raid_types": "Which kinds of raid can come, each with its own rules beside it, starting as the pack sends it. Untick one and it is never sent; with none ticked there are no raids.",
+    **{f"{raid}_mobs": f"The mobs a {RAID_TYPES[raid]} raid is made of. Untick one and its place in the raid is left empty." for raid in RAID_DEFAULTS},
+    **{f"{raid}_level": f"The colony raid level from which a {RAID_TYPES[raid]} raid can be sent. A colony's raid level rises as it grows." for raid in RAID_DEFAULTS},
+    **{f"{raid}_weight": f"How often a {RAID_TYPES[raid]} raid is the one sent, against the other raids a colony is ready for: twice the weight, twice as often." for raid in RAID_DEFAULTS},
+    **{f"{raid}_by_day": f"Whether a {RAID_TYPES[raid]} raid can come by day as well as by night." for raid in RAID_DEFAULTS},
+    "hive_officers": "Hive Offices: how many of a team's MineColonies citizens may be upgraded to Officers. Officers are advanced citizens; they count among the hive's active citizens.",
+    "officers_enchant_equipment": "Whether the equipment Officers carry can be enchanted.",
     "no_colony_explosions": "Whether explosions are stopped inside a colony's borders.",
     "mob_explosions": "Whether mobs that explode, such as creepers, can still do so inside a colony.",
     "players_harm_colonists": "Whether players can hurt and kill colonists.",
     "enemy_colony_entry": "What happens to a player who walks into the colony of a team theirs is not allied with.",
     "colony_drain": "How fast health and experience drain from a player inside an enemy colony: 1 is slow, 10 is quick.",
+    "colony_drain_kills": "Whether the drain can take a player's last health.",
     "potion_of_trespass": "Whether the Potion of Trespass is in the game. A player who drinks one can enter an enemy colony for a while, without being drained or sent out.",
     "trespass_potions_per_team": "The most Potions of Trespass a team may hold in its inventories at once, all its players together.",
     "port": "The number at the end of the address players join on, as in my.server.address:25565. At 25565, Minecraft's own, they need not type it. Change it only if something else on this machine already uses that number; your router has to let it through for players outside your home.",
@@ -435,17 +481,21 @@ SAYS: dict[str, dict[str, str]] = {
     "difficulty": {"normal": "Normal: mobs hit as hard as usual.", "hard": "Hard: mobs hit harder, and zombies break down doors."},
     "starving_to_death": {"true": "On: a player with no food left dies of hunger.", "false": "Off: hunger stops at half a heart."},
     "player_starting_resources": {
-        "minimal": "Minimal: the least a player can start with.", "standard": "Standard: the usual kit.",
-        "generous": "Generous: a fuller kit, for a quicker start.", "quickstart": "Quickstart: enough to found a hive straight away."},
-    "spawning": {"teams": "Each team starts in a zone of its own, the zones set apart.", "shared": "Everyone starts together, in one zone.",
-                 "random": "Every player starts somewhere of their own, at random."},
+        "minimal": "Minimal: nothing at all.",
+        "standard": "Standard: a backpack, 3 iron ingots, a stone pickaxe and a stone sword, and a few each, at random, of torches, planks, logs, apples and bread.",
+        "generous": "Generous: a fuller kit, for a quicker start. Not written yet: the standard kit is given.",
+        "quickstart": "Quickstart: enough to found a hive straight away. Not written yet: the standard kit is given."},
+    "spawning": {"teams": "Each team starts in a zone of its own, the zones evenly round the world's spawn, and its players come back to life there until they sleep in a bed.",
+                 "shared": "Everyone starts together, at the world's spawn.",
+                 "random": "Every player starts somewhere of their own, at random, within 1,500 blocks of the world's spawn."},
     "player_start_type": {
         "equal": "Equal: nobody can move until the spawn zones are generated and every starting player has been online, so all start together. Starting players are ticked on the Teams page.",
         "any": "Any: players can move as soon as the spawn zones are generated. Whoever joins later starts behind."},
     "insomnia_days": {"0": "Now 0: phantoms never come."},
     "commands": {"off": "Off: players cannot vote for a command.",
                  "online_vote": "A command runs once enough of the players online vote for it.",
-                 "player_vote": "A command runs once enough of all the game's players vote for it, online or not."},
+                 "player_vote": "A command runs once enough of all the game's players vote for it, online or not.",
+                 "starting_vote": "A command runs once enough of the starting players vote for it, online or not. Starting players are ticked on the Teams page; whoever joined later has no vote."},
     "host_commands": {"true": "On: the host can run any command, whenever they like.", "false": "Off: the host has no commands of their own."},
     "new_players": {"smallest": "They are put in the team with the fewest players.", "choose": "They pick their own team.",
                     "host": "They wait until the host picks a team for them.", "random": "They are put in a team at random."},
@@ -491,6 +541,17 @@ SAYS: dict[str, dict[str, str]] = {
     "enemy_colony_entry": {"on": "Allowed: players can walk into any colony.",
                            "drain": "Allowed, with a drain: a player inside an enemy colony loses health and experience while there.",
                            "off": "Not allowed: a player who enters an enemy colony is teleported out."},
+    "colony_drain_kills": {"true": "On: a player who stays is drained to death.", "false": "Off: the drain stops at half a heart."},
+    "officers_enchant_equipment": {"true": "On: Officers' equipment can be enchanted.", "false": "Off: Officers' equipment cannot be enchanted."},
+    "pocket_computers_per_team": {"0": "Now 0: a team may hold any number of pocket computers."},
+    "raid_types": {
+        "shamble": "Zombies, joined by husks in a second wave. The first raid a young colony sees.",
+        "crawl": "Spiders and cave spiders, in one wave: they come over walls.",
+        "volley": "Skeletons, joined by strays in a second wave: archers, from range.",
+        "patrol": "Pillagers, joined by vindicators in a second wave.",
+        "sappers": "Creepers, then creepers and zombies: they blow their way in where explosions are allowed.",
+        "horde": "Three waves of everything: zombies, skeletons, spiders, witches and vindicators. For a grown colony."},
+    **{f"{raid}_by_day": {"true": "On: it can come by day as well.", "false": "Off: it comes at night only."} for raid in RAID_DEFAULTS},
     "potion_of_trespass": {"true": "On: the potion can be made and used.", "false": "Off: there is no way round the rule above."},
     "complete_kill": {"true": "On: a team is out only once its hive is destroyed and every one of its colonists is dead.",
                       "false": "Off: a team is out as soon as its hive is destroyed."},
@@ -526,7 +587,7 @@ def described(f: Field) -> str:
 # the console: the mod's numbers (world/SystemSettings.java) less the ones it locks once the game has
 # started. tests/test_setup.py reads the mod's source and fails when this disagrees with it.
 LIVE = {"view_distance", "simulation_distance", "active_chunks_per_team", "max_active_citizens", "computer_ms_per_tick",
-        "computers_per_team", "turtles_per_team", "geo_scanners_per_team", "environment_detectors_per_team",
+        "computers_per_team", "turtles_per_team", "pocket_computers_per_team", "geo_scanners_per_team", "environment_detectors_per_team",
         "geo_scans_per_minute_per_team", "environment_scans_per_minute_per_team"}
 # The settings a host is meant to be able to change once the world is created: the Changeable column of the
 # Set up game page. The rule: what teams and players build, plan or program against is fixed (who is in the
@@ -537,7 +598,7 @@ CHANGEABLE = LIVE | {
     "max_players", "max_starting_spectators", "new_players",
     "difficulty", "starving_to_death", "insomnia_days", "sleeping_percentage",
     "mob_difficulty_cap", "difficulty_per_day", "raid_difficulty",
-    "raids", "raid_types", "raid_nights_average", "raid_nights_minimum", "max_raiders", "raiders_break_blocks", "raiders_break_doors",
+    "raids", "raid_types", *(f"{raid}_{rule}" for raid in RAID_DEFAULTS for rule in RAID_RULES), "raid_nights_average", "raid_nights_minimum", "max_raiders", "raiders_break_blocks", "raiders_break_doors",
     "port", "api_requests_per_minute_per_team", "api_requests_per_minute_per_computer", "api_storage_mb_per_team",
     "websocket_connections_per_team", "websockets_per_computer", "websocket_messages_per_second", "websocket_message_kb",
     "backups", "backup_hours", "backups_per_day", "backup_at", "map_pull", "map_pull_hours",
@@ -764,6 +825,11 @@ def game_json(values: dict) -> dict:
         system["backup_times"] = [CLOCK[(first + n * 48 // per_day) % 48] for n in range(per_day)]
     if applies(FIELDS["tiebreak"], values):
         win["tiebreakers"] = values["tiebreak"].split("_")
+    raids = setup["hivecraft"].get("raids", {})
+    rules = raids.pop("raid_rules", {})  # each raid's own settings, by the raid: only the raids that can come
+    if "raid_types" in raids:
+        raids["raid_rules"] = {raid: {"mobs": rules[f"{raid}_mobs"], "min_colony_level": rules[f"{raid}_level"],
+                                      "weight": rules[f"{raid}_weight"], "by_day": rules[f"{raid}_by_day"]} for raid in raids["raid_types"]}
     win["after_win"] = "continue"  # not a setting: a world that is won stays open, so its players can keep it
 
     # the game is told in its own words whether turtles may load chunks, and spectators join: here 0 is no
@@ -802,12 +868,24 @@ def game_json(values: dict) -> dict:
     return setup
 
 
+def stamp_of(values: dict) -> str:
+    """A setup's stamp: a short word that is the same for the same setup and changes when any of it does.
+    The game keeps the stamp of the setup it runs and sends it with its heartbeat (game.py)."""
+    return hashlib.sha256(json.dumps(game_json(values), sort_keys=True).encode()).hexdigest()[:16]
+
+
+def submitted_stamp(db: Session) -> str | None:
+    """The stamp of the setup the host has submitted, or None while there is none."""
+    row = db.get(GameSetup, 1)
+    return stamp_of(known(json.loads(row.submitted))) if row is not None and row.submitted else None
+
+
 # ---------------------------------------------------------------- the routes
 
 
 class FormField(BaseModel):
     id: str = Described(description="The setting's name, as it is sent and saved.")
-    kind: str = Described(description='"number", "choice" (one of options), "many" or "picks" (a list from options; picks are shown as tick boxes in one row), "flag" (true or false), "text", or "list" (a list of ids, which may be sent as text separated by commas).')
+    kind: str = Described(description='"number", "choice" (one of options), "many" (a list from options, each shown in a row of its own with the settings that hang on it beside it) or "picks" (a list from options, shown as tick boxes in one row), "flag" (true or false), "text", or "list" (a list of ids, which may be sent as text separated by commas).')
     label: str
     help: str = Described(description="What the setting is, in a line or two: the page's Description column.")
     says: dict[str, str] = Described(description='What a value of it means, by the value as text ("true", "0", a choice\'s own word): added to the description while the setting has that value. For a "many", what each option is. Empty where there is nothing to add.')
@@ -994,6 +1072,7 @@ def delete_submitted(db: Session = Depends(session), who: Login = Depends(host))
 class ForGame(BaseModel):
     saved: bool = Described(description="Whether the host has submitted a setup in the app. False = setup is null.")
     setup: dict | None = Described(description="The setup as the game keeps it in a world: system, teams, network, world, win_conditions, hivecraft.")
+    stamp: str | None = Described(description="The setup's stamp: a short word that changes whenever the setup does. The game keeps it with the setup it runs and sends it with each heartbeat (POST /api/game/heartbeat), which is how a change made in the app since is noticed. Null with no setup.")
 
 
 @router.get("/pairing/setup", response_model=ForGame, summary="The saved setup, as the game reads it",
@@ -1003,9 +1082,12 @@ def setup_for_game(link: GameLink = Depends(keyed), db: Session = Depends(sessio
     """For whoever holds the pairing key ("Authorization: Bearer <key>"): the setup the host submitted in the
     app (never the draft), in the JSON the game keeps in a world. A world is created from it and from nothing else: cli.py
     server-setup asks for it to set a dedicated server up, and the game's Host Game screen to create a
-    world on the host's own PC. A team's flag, anthem and war cry are named in it by id and file name:
+    world on the host's own PC. A world that is running asks again each time it starts, and takes the
+    setup given as its own: that is how a setup changed in the app reaches a world (its "stamp" is what the
+    heartbeat is checked against). A team's flag, anthem and war cry are named in it by id and file name:
     each is fetched with GET /api/game/pairing/files/{id}. Nothing is changed by asking."""
     row = row_of(db)
     if row is None or not row.submitted:
-        return ForGame(saved=False, setup=None)
-    return ForGame(saved=True, setup=game_json(known(json.loads(row.submitted))))
+        return ForGame(saved=False, setup=None, stamp=None)
+    values = known(json.loads(row.submitted))
+    return ForGame(saved=True, setup=game_json(values), stamp=stamp_of(values))

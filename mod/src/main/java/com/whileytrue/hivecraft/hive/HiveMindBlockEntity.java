@@ -57,6 +57,10 @@ public class HiveMindBlockEntity extends BlockEntity {
         @Override
         protected void onContentsChanged(int slot) {
             setChanged();
+            // a turtle put into a hive with an RC Module fitted is captured: it is the hive's team's from now on
+            if (HiveMind.NETWORKED && level instanceof net.minecraft.server.level.ServerLevel server && !getStackInSlot(slot).isEmpty()) {
+                com.whileytrue.hivecraft.turtle.TurtleOwners.offered(server, getBlockPos(), modules.contains(HiveModule.RC), getStackInSlot(slot));
+            }
         }
     };
     private final IEnergyStorage power = new IEnergyStorage() {

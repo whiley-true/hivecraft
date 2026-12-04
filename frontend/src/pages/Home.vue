@@ -7,6 +7,7 @@
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { auth } from "../auth";
+import AppConfig from "../components/AppConfig.vue";
 import Players from "../components/Players.vue";
 import { look, status } from "../status";
 
@@ -14,6 +15,7 @@ type Row = { key: string; name: string; badge: string; state: string; paired: st
 
 const router = useRouter();
 const problem = ref("");
+const players = ref<InstanceType<typeof Players> | null>(null); // asked again when App config changes what links are written with
 
 // what deleting a row does, by the row: asked of the host first, in these words
 const DELETES: Record<string, { path: string; ask: (name: string) => string }> = {
@@ -53,8 +55,8 @@ const worlds = computed<Row[]>(() => {
     rows.push({
       key: world.id,
       name: world.name || "a world with no name",
-      badge: world.online ? "ok" : "",
-      state: world.online ? "running" : "not running",
+      badge: !world.online ? "" : world.setup_current ? "ok" : "warn",
+      state: !world.online ? "not running" : world.setup_current ? "running" : "held: restart it",
       paired: world.paired_at,
       heard: world.last_heard_at,
       note: "",
@@ -88,6 +90,7 @@ const worlds = computed<Row[]>(() => {
 const game = computed(() => {
   const world = status.game?.world;
   if (!world) return { led: "dim", words: "No world is paired" };
+  if (world.online && !world.setup_current) return { led: "", words: "Held: setup changed" };
   return world.online ? { led: "on", words: "Running" } : { led: "dim", words: "Not running" };
 });
 </script>
@@ -115,9 +118,15 @@ const game = computed(() => {
           <dd><span class="led" :class="game.led" /> {{ game.words }}</dd>
         </div>
       </dl>
+      <p v-if="status.game?.world?.online && !status.game.world.setup_current" class="err held" role="alert">
+        The setup was changed in this app since the world last started. The game is holding every player still: restart the world
+        and it takes the new setup.
+      </p>
     </section>
 
-    <Players v-if="auth.me?.role === 'host'" />
+    <AppConfig v-if="isHost" @saved="players?.load()" />
+
+    <Players v-if="isHost" ref="players" />
 
     <section class="card">
       <div class="card-head row-between">
@@ -164,6 +173,9 @@ const game = computed(() => {
 </template>
 
 <style scoped>
+.held {
+  margin: 12px 0 0;
+}
 /* a setup that can still be changed is chosen by its row */
 tr.pick {
   cursor: pointer;

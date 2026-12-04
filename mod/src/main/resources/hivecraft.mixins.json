@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "BasePeripheralMixin",
+    "CraftedLoaderMixin",
     "CreativeTurtlesMixin",
     "ForceFieldMachineMixin",
     "ProjectorTickMixin",
@@ -14,6 +15,7 @@
     "ServerComputerMixin",
     "TurtleDockMixin",
     "TurtleEquipCommandMixin",
+    "TurtleMoveMixin",
     "UpgradeManagerMixin",
     "UpgradeRecipeGeneratorMixin",
     "UpgradeSlotMixin"

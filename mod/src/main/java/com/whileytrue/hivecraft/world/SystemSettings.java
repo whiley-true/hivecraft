@@ -38,6 +38,8 @@ public final class SystemSettings {
     // These are written inside "team_limits".
     public static final Num TEAM_COMPUTERS = new Num("computers_per_team", 5, 200, 5, 50);
     public static final Num TEAM_TURTLES = new Num("turtles_per_team", 5, 200, 5, 50);
+    /** Pocket computers a team may hold, in its players' hands and its team chest together (PocketLimit): 0 is no limit. */
+    public static final Num TEAM_POCKETS = new Num("pocket_computers_per_team", 0, 100, 1, 10, 1, true);
     /** Geo scanners and environment detectors: 0 is no limit on how many, their scans a minute still hold. */
     public static final Num TEAM_GEO = new Num("geo_scanners_per_team", 0, 32, 1, 8, 1, true);
     public static final Num TEAM_ENVIRONMENT = new Num("environment_detectors_per_team", 0, 32, 1, 8, 1, true);
@@ -45,7 +47,7 @@ public final class SystemSettings {
     public static final Num GEO_SCANS = new Num("geo_scans_per_minute_per_team", 10, 600, 10, 60);
     /** Entity scans a minute, by all of a team's environment detectors together. */
     public static final Num ENVIRONMENT_SCANS = new Num("environment_scans_per_minute_per_team", 10, 600, 10, 60);
-    public static final List<Num> TEAM_LIMITS = List.of(TEAM_COMPUTERS, TEAM_TURTLES, TEAM_GEO, TEAM_ENVIRONMENT, GEO_SCANS, ENVIRONMENT_SCANS);
+    public static final List<Num> TEAM_LIMITS = List.of(TEAM_COMPUTERS, TEAM_TURTLES, TEAM_POCKETS, TEAM_GEO, TEAM_ENVIRONMENT, GEO_SCANS, ENVIRONMENT_SCANS);
     /** Beside TEAM_LIMITS, and only while chunk-loading turtles are on at all ("chunk_loading_turtles"). */
     public static final Num TURTLES_LOADING = new Num("chunk_loading_turtles_per_team", 1, 50, 1, 4);
     /** Whether turtles may load chunks at all: beside TURTLES_LOADING, and fixed with it. */

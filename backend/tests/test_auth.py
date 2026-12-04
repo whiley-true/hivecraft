@@ -34,8 +34,8 @@ def test_the_host_is_made_once(no_host, stranger):
     assert no_host.post("/api/auth/host/setup", json={"username": "Alice", "password": "short"}).status_code == 422
     assert no_host.post("/api/auth/host/setup", json={"username": "not a name", "password": "long enough"}).status_code == 422
     made = no_host.post("/api/auth/host/setup", json={"username": "Alice", "password": "long enough"})
-    assert made.json() == {"role": "host", "username": "Alice", "temporary": False}
-    assert no_host.get("/api/auth").json() == {"me": {"role": "host", "username": "Alice", "temporary": False}, "host_exists": True, "host_names": []}
+    assert made.json() == {"role": "host", "username": "Alice"}
+    assert no_host.get("/api/auth").json() == {"me": {"role": "host", "username": "Alice"}, "host_exists": True, "host_names": []}
     assert stranger.post("/api/auth/host/setup", json={"username": "Mallory", "password": "long enough"}).status_code == 409
 
 
@@ -43,7 +43,7 @@ def test_only_the_hosts_name_and_password_log_in_as_the_host(stranger):
     assert stranger.post("/api/auth/host", json={"username": "Hosty", "password": "wrong"}).status_code == 401
     assert stranger.post("/api/auth/host", json={"username": "Other", "password": HOST["password"]}).status_code == 401
     assert stranger.get("/api/auth").json()["me"] is None
-    assert stranger.post("/api/auth/host", json={"username": "hosty", "password": HOST["password"]}).json() == {"role": "host", "username": "Hosty", "temporary": False}
+    assert stranger.post("/api/auth/host", json={"username": "hosty", "password": HOST["password"]}).json() == {"role": "host", "username": "Hosty"}
     assert stranger.get("/api/game/setup").status_code == 200
 
 
@@ -56,9 +56,11 @@ def test_the_password_is_kept_as_a_hash(client):
 def test_a_player_the_host_added_logs_in_and_is_not_the_host(client, stranger):
     assert stranger.get("/api/game").status_code == 401
     assert stranger.post("/api/auth/player", json={"username": "Steve", "password": "anything"}).status_code == 401
-    password = client.post("/api/players", json={"username": "Steve"}).json()["temporary_password"]
+    token = client.post("/api/players", json={"username": "Steve"}).json()["invite_link"].removeprefix("/invite/")
+    password = "steve's password"
+    assert TestClient(app).post(f"/api/auth/invite/{token}", json={"password": password}).status_code == 200
     assert stranger.post("/api/auth/player", json={"username": "Steve", "password": "wrong"}).status_code == 401
-    assert stranger.post("/api/auth/player", json={"username": "steve", "password": password}).json() == {"role": "player", "username": "Steve", "temporary": True}
+    assert stranger.post("/api/auth/player", json={"username": "steve", "password": password}).json() == {"role": "player", "username": "Steve"}
     assert stranger.get("/api/players").status_code == 403
     assert stranger.get("/api/game").status_code == 200
     assert stranger.get("/api/game/setup").status_code == 403
@@ -92,7 +94,7 @@ def test_a_ticket_logs_one_browser_in_as_the_host_once(stranger):
     ticket = stranger.post("/api/auth/host/ticket", json=HOST).json()
     assert stranger.get("/api/auth").json()["me"] is None  # asking for one logs nobody in
     assert stranger.post("/api/auth/host/ticket/login", json={"ticket": "made up"}).status_code == 401
-    assert stranger.post("/api/auth/host/ticket/login", json=ticket).json() == {"role": "host", "username": "Hosty", "temporary": False}
+    assert stranger.post("/api/auth/host/ticket/login", json=ticket).json() == {"role": "host", "username": "Hosty"}
     assert TestClient(app).post("/api/auth/host/ticket/login", json=ticket).status_code == 401
 
 

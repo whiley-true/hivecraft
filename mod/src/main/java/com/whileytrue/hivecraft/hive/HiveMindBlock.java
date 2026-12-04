@@ -103,6 +103,7 @@ public class HiveMindBlock extends BaseEntityBlock {
             level.setBlock(pos, state.setValue(ACTIVE, true), Block.UPDATE_ALL);
             level.playSound(null, pos, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.0f, 1.0f);
             player.displayClientMessage(Component.translatable("hivecraft.hivemind.woken"), true);
+            if (level instanceof net.minecraft.server.level.ServerLevel server) HiveLands.woken(server, pos, player); // it becomes its team's hive, with land
         } else if (level.getBlockEntity(pos) instanceof HiveMindBlockEntity mind) {
             player.displayClientMessage(Component.translatable("hivecraft.hivemind.modules", mind.modules().size(), HiveModule.values().length), true);
         }

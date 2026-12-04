@@ -171,10 +171,14 @@ What differs is outside the containers:
 ## Logging in
 
 The app opens on a login page with two tabs. A **player** gives their Minecraft name and a password. The
-host adds players by name under **Players** on the host's home page, which makes each a temporary password
-to send them; a player chooses their own at their first login, and from then on the host cannot see it,
-only reset it to a new temporary one. The host has an entry there too, for playing: its password is not
-the host login's. Only players in that list can log in (`backend/app/players.py`). The
+host adds players by name under **Players** on the host's home page, which makes each an invite link to
+send them: a page of the app where they choose their password. The host never sees a password. Until a link
+is used the host can read it again or make a new one, which ends the old; after that the host can only
+invite the player again, which ends the password they chose. A link runs out after the days set under
+**App config** on the same page, where the host also says at what address people outside reach the app
+(domain, https, path prefix), so the links are written for it (`backend/app/appconfig.py`). A player
+logging in can tick that they will join the game as a spectator, which the host sees in the list. The host
+has an entry there too, for playing: its password is not the host login's. Only players in that list can log in (`backend/app/players.py`). The
 **host** has a name and a password, chosen once: `run_cli` asks for them the first time it starts the app,
 offering the names found in Prism Launcher on the host's machine, and if that is skipped the Host tab asks
 instead (`run_cli start` passes the names to the app as `HOST_NAMES`). From then on only that name and

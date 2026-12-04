@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The shell every page sits in. There are three:
-//  - nobody logged in: the login page alone (and a player's first login: choosing their password, alone);
+//  - nobody logged in: the login page alone (and an invite link's page, alone, whoever is logged in);
 //  - a player: a sidebar on the left that folds to a strip of icons (the HiveCraft name, the way home; at
 //    its foot the wiki with its pages, Settings, Log out, and the world the app is paired with), the page
 //    on the right;
@@ -79,7 +79,7 @@ watch(
   () => auth.me,
   (me) => {
     stop();
-    stop = me && !me.temporary ? watchStatus() : () => {};
+    stop = me ? watchStatus() : () => {};
   },
   { immediate: true },
 );
@@ -88,7 +88,7 @@ onUnmounted(() => stop());
 </script>
 
 <template>
-  <RouterView v-if="!auth.me || auth.me.temporary" />
+  <RouterView v-if="!auth.me || route.path.startsWith('/invite/')" />
 
   <div v-else-if="isHost" class="host-shell">
     <header class="topbar">

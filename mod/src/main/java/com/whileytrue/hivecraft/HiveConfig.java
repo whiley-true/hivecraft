@@ -38,11 +38,16 @@ public final class HiveConfig {
     public static final ModConfigSpec.IntValue ENERGIZED_FE_PER_LEVEL;
     public static final ModConfigSpec.IntValue ENERGIZED_XP_MB_PER_POINT;
     public static final ModConfigSpec.IntValue ENERGIZED_FE_PER_BREW;
+    /** Energized Enchanting Tables and Energized Brewing Stands one team may have placed. 0: no limit. */
+    public static final ModConfigSpec.IntValue ENCHANTING_TABLES_PER_TEAM;
+    public static final ModConfigSpec.IntValue BREWING_STANDS_PER_TEAM;
 
     /** FE an awake HiveMind makes each tick. */
     public static final ModConfigSpec.IntValue HIVEMIND_POWER;
     /** FE a HiveMind holds before it stops making more. */
     public static final ModConfigSpec.IntValue HIVEMIND_BUFFER;
+    /** Chunks each way from a hive's own chunk that are its land (hive/HiveLands). */
+    public static final ModConfigSpec.IntValue HIVE_LAND_CHUNKS;
 
     /** Where the HiveCraft app answers for a game hosted from this computer. Read it with appAddress(). */
     public static final ModConfigSpec.ConfigValue<String> APP_ADDRESS;
@@ -130,6 +135,12 @@ public final class HiveConfig {
                 .defineInRange("xp_mb_per_point", 20, 0, 1_000);
         ENERGIZED_FE_PER_BREW = builder.comment("FE for one brew on the Energized Brewing Stand: one ingredient into up to three bottles (blaze powder is burnt besides, one for 20 brews).")
                 .defineInRange("fe_per_brew", 2_000, 0, 100_000);
+        ENCHANTING_TABLES_PER_TEAM = builder
+                .comment("How many Energized Enchanting Tables one team may have placed. Only a player can place one. 0: no limit.")
+                .defineInRange("enchanting_tables_per_team", 1, 0, 1000);
+        BREWING_STANDS_PER_TEAM = builder
+                .comment("How many Energized Brewing Stands one team may have placed. Only a player can place one. 0: no limit.")
+                .defineInRange("brewing_stands_per_team", 1, 0, 1000);
         builder.pop();
         builder.comment("The HiveMind: once woken it powers itself, and gives what is left over to the cables beside it.")
                 .push("hivemind");
@@ -139,6 +150,10 @@ public final class HiveConfig {
         HIVEMIND_BUFFER = builder
                 .comment("FE a HiveMind holds. It stops making power when it is full.")
                 .defineInRange("power_buffer", 4_000, 0, 10_000_000);
+        HIVE_LAND_CHUNKS = builder
+                .comment("How many chunks each way from its own chunk a team's hive has as land, where its colony can be founded.",
+                        "Keep it in step with MineColonies' initialColonySize, which is what a new colony gets: 4 in the pack.")
+                .defineInRange("land_chunks", 4, 1, 15);
         builder.pop();
         SPEC = builder.build();
     }

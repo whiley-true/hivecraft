@@ -94,7 +94,9 @@ The server decides who the host is and refuses what is fixed (`world/LiveSetting
 game asks. A change is written into the world's setup. View distance and simulation distance take effect
 at once: a dedicated server is told them, and at each start too; a host's own game has them put into its
 video settings, where the simulation distance is held and the view distance is the host's to move again.
-The others are only recorded, like the rest of the setup, until the parts that enforce them are built. A
+How many computers, turtles, geo scanners and environment detectors a team may have is held to since 2.27.0
+(What a team may have, below), and a change takes effect at the next thing placed. The others are only
+recorded, like the rest of the setup, until the parts that enforce them are built. A
 world that was not set up on the Host Game screen shows the starting values, and gets a setup at its first
 change.
 
@@ -298,13 +300,13 @@ NOT patched. Look for that line after an update of MFFS.
 
 ## One projector to a team
 
-Since 2.14.0 (`compat/ForceFieldOwners`). `projectors_per_team` (1) is how many projectors a team may have
+Since 2.14.0, and counted by `world/TeamLimits` since 2.27.0 (What a team may have, below). `projectors_per_team` (1) is how many projectors a team may have
 placed. Placing one more is refused with a line above the hotbar, until one of the team's own is gone.
 While there is a limit only a player can place a projector, not a turtle or a machine, and a player in
 creative is not counted. With one projector to a team, two cannot take turns to keep a field up for ever.
 
 A team is the game's team the player is on, or failing that their FTB Teams team (The teams, below). The list is in the world's
-data folder as `hivecraft_force_fields.dat`. A projector that is gone is struck off the next time its
+data folder as `hivecraft_team_limits.dat` (`hivecraft_force_fields.dat` until 2.27.0, which is not read any more: a world from before starts its count again). A projector that is gone is struck off the next time its
 team places one, if its chunk is loaded then.
 
 ## The teams
@@ -353,12 +355,182 @@ A world with teams tells the app who is on which with every heartbeat (`teams` i
 /api/game/heartbeat`); the app keeps the last it was told and gives it to anyone logged in (`GET
 /api/game/teams`). Nothing in the app shows it yet.
 
-Not built: what a leader is beyond having a place kept, a screen to pick a team on (it is a command),
-picking from the app, the app being told who is a spectator, switching by the players themselves,
-alliances, friendly fire, and moving a defeated team's players. None of the joining has been played: the
-game tests cover where a player goes, not a real player coming online. FTB Teams is not told
-of the game's teams, so FTB Chunks' claims are still by FTB party. A player can still make and leave FTB
-parties, which changes nothing for a player who is on one of the game's teams.
+### What follows the teams
+
+Since 2.26.0. Two things are kept in step with the teams, every second and whenever a player changes
+teams. Neither leads: what is changed there is put back.
+
+**The scoreboard** (`world/TeamBoard`). Each team is a scoreboard team of the game's own, `hivecraft_` and
+its number, with the team's name and colour and its players in it. That colours a player's name over their
+head, in chat and in the player list, and with `friendly_fire` off in the setup team mates cannot hurt each
+other (a setup that does not say leaves it on). A spectator is in none. A player moved by hand with `/team`
+is put back; scoreboard teams of other names are left alone, and a world with no teams has ours taken away.
+
+**FTB Teams** (`compat/FtbParties`, only with FTB Teams installed), because FTB Chunks' claims and loaded
+chunks are a party's:
+
+| | |
+| --- | --- |
+| One party to a team | made for the team's first player FTB Teams has seen, with the team's name and colour, and marked with the team's number (`hivecraft_team` in the party's own data), which is how it is found again |
+| Its members | the team's players and no others. A spectator, and a player on no team, is in no party |
+| No parties of their own | making one is refused, from the command and from FTB Teams' screen alike, with a line saying the game has its own teams; one that exists all the same is disbanded |
+| Its allies | the players of the teams its team is allied with (Alliances, below), and nobody a player added. FTB Chunks lets a party's allies into its claims where the party's own settings say allies may |
+
+FTB Teams cannot be asked to refuse a player who leaves, joins, kicks, invites, renames or recolours: its
+screen sends those straight to the server (not as commands, so they cannot be caught as commands), and its
+events come after the fact. So nothing but making a party is refused: within a second whatever a player
+changed is undone. A party must have an owner, who cannot leave while it has other members, so before an
+owner is moved the party is handed to another member, one who is staying if there is one; the party stays
+the same party. A party whose last member goes is deleted by FTB Teams, and FTB Chunks' claims for it with
+it: a team keeps its claims only while it has a player. A world with no teams is left alone.
+
+`FtbParties` reaches into FTB Teams' own classes (`TeamManagerImpl`, `PartyTeam`), which its API does not
+cover, and is compiled against the pack's jars (`build.gradle`: FTB Teams, FTB Library and, in the
+development runs, Architectury, from their own Mavens). Check it after an update of FTB Teams: the game
+test below runs it against the real mod. FTB Teams' `max_party_size` and FTB Chunks' `ally_mode` are left
+as they were: with the parties kept by the mod, neither is needed.
+
+Not seen: any of this with a player online (the name colours, a team mate's blow, what FTB Teams' screen
+shows), and FTB Chunks' claims following a party, which the development runs do not have.
+
+Not built: a screen to pick a team on (it is a command),
+picking from the app, and the app being told who is a spectator. None of the joining has been played: the
+game tests cover where a player goes, not a real player coming online.
+
+### Alliances
+
+Since 2.28.0 (`world/TeamAlliances`). An alliance is a named group of teams; a team is in one or in none,
+and the team of the defeated never is. A world whose setup has `alliances` off has none at all. The game
+begins with the setup's `starting_alliances`, which are taken once, the first time the world starts with
+them; from then on what is kept with the world (`hivecraft_alliances.dat`) is what stands. Where the setup
+has `alliance_changing` on, the teams change them themselves, a team's leader for the team (since 2.30.0;
+The leader, below):
+
+| Command | Whose | Does |
+| --- | --- | --- |
+| `/hivecraft ally` | anyone | lists the alliances, and who has offered your team one |
+| `/hivecraft ally with <team>` | a team's leader | offers that team an alliance. When each has offered the other they are allied: the one in no alliance joins the other's, or the two start a new one (Alpha, Bravo, Charlie, Delta, Echo: the first not in use). Two teams in different alliances cannot ally: one has to leave its own first |
+| `/hivecraft ally leave` | a team's leader | the team leaves its alliance. A team left alone in an alliance is in none |
+| `/hivecraft ally set <team> <name>` | the host | puts a team in the alliance of that name, or with `none` in none, whatever the setup says of changing |
+
+Everyone is told in chat when an alliance is made or left; an offer is told to the two teams. The app is
+told each team's alliance with the heartbeat (`alliance` in a team's entry; the app does not keep it yet).
+
+What an alliance does so far is one thing: with FTB Teams installed, the players of a team's allies are its
+party's allies. Not built: the Diplomacy module as what lets a team's leader do this, entering an allied colony, allied victory, shared waypoints, and friendly fire between
+allies, which the game's own teams cannot express. All of them are to ask `TeamAlliances.allied`.
+
+### The leader
+
+Since 2.30.0 (`Teams.leader`). A team with players has one leader, kept with the roster: the player
+written down as it, while they are on the team; else the player the setup names (`leader`), if they are on
+it; else one of its players drawn at random, who leads until they leave. The player the setup names takes
+over when they are put on the team, and the host can name another of the team's players with `/hivecraft
+team leader <team> <player>`. `/hivecraft team` marks each team's leader, and the app is told who leads
+with the heartbeat (`leader`, the player's id, in a team's entry; the app does not keep it yet).
+
+What a leader is for so far: only they make and leave their team's alliances; anyone else is told who the
+leader is. Nobody is told when a leader is drawn at random.
+
+### Switching, and a defeated team
+
+Since 2.29.0 (`world/Teams`).
+
+**Switching.** `/hivecraft switch <team>` moves a player to another team, where the setup lets them
+(`team_switching`): `on`, to any team still playing that has room; `off`, never; `limited` to when the
+host decides, never by themselves (the host uses `/hivecraft team set`); `limited` to a losing team,
+not yet either: there is no score to tell which team is losing, and the player is told to ask the host.
+A spectator, a player on no team and a player on the team of the defeated have no team to switch from.
+What a player placed stays the team's they left (What a team may have, below).
+
+**Defeat.** `Teams.defeat` puts a team out of the game; only the host's command calls it so far, since
+what defeats a team (a regent killed, no hive in time) is not built:
+
+| Command | Does |
+| --- | --- |
+| `/hivecraft team defeat <team>` | puts the team out of the game |
+| `/hivecraft team restore <team>` | lets it back in; its players stay where they went |
+
+Its players go where the setup sends the defeated (`defeated_players`):
+
+| Setup | Where |
+| --- | --- |
+| The team of the defeated (`defeated_team`) | team 0. With `defeated_team.players` at `spectate` they are kept in spectator mode, as spectators are; at `play` they play on |
+| A team still playing (`reassign`), by `defeated_players_join`: `smallest` | the team with the fewest players that has room, each in turn |
+| `random` | one with room, at random |
+| `losing` | as `smallest`, until there is a score to lose by |
+| `choose` | none: each is held, as a new player with a team to pick is, until they pick with `/hivecraft join` |
+| `host` | none: each is held until the host places them |
+
+With no room on any team a defeated player becomes a spectator if the game has room for one, and is
+otherwise the host's to place. A defeated team leaves its alliance, takes no more players (new, switching
+or put there by the host, and a place kept on it is kept no longer), is listed as defeated, and is told to
+the app as defeated (`defeated` in the team's entry of the heartbeat; the app does not keep it yet). With
+FTB Teams, its party goes when its last player has left it, and FTB Chunks' claims with it.
+
+Not built: what defeats a team, the game ending when one team is left, what happens to a defeated team's
+hive, chests, computers and turtles, and switching to a losing team.
+
+### The teams, from the app
+
+Since 2.32.0 (`world/AppOrders`, `world/AppLink`). Everything the `/hivecraft` team and alliance commands
+do can be asked for in the app (the routes under `/api/game/teams`, `backend/app/teams.py`). The app
+cannot reach the game, so it keeps each change as an order and hands the orders over in its answer to the
+game's heartbeat (`orders`). The game carries each out once, on its own thread, by the rules the commands
+go by, and says how it went, with the line a command would have said, in the heartbeats after (`results`)
+until one of them is answered. So a change takes up to five seconds to happen and five more to show in
+the app.
+
+| Order | Carried out as |
+| --- | --- |
+| `move` (player, team, by) | by `host`: `/hivecraft team set`. by `player`: `/hivecraft join` for a player on no team, `/hivecraft switch` for one on a team |
+| `spectate` (player) | `/hivecraft team spectate` |
+| `leader` (team, player) | `/hivecraft team leader` |
+| `ally_offer` (team, to) | the team's leader's `/hivecraft ally with` |
+| `ally_leave` (team) | the team's leader's `/hivecraft ally leave` |
+| `ally_set` (team, alliance) | `/hivecraft ally set`; no alliance is `none` |
+| `defeat`, `restore` (team) | `/hivecraft team defeat`, `restore` |
+
+Who may ask for what is the app's to decide (the host anything; a player for themself, where the setup
+lets them pick or switch; a team's leader its alliances and who leads next). The game does not check who
+asked: it checks what only it knows, room on a team, a team that is out, who is on which. A player is
+named by Minecraft name: one online, one on the roster, or one the server knows. Each heartbeat now also
+says which teams have offered a team an alliance (`offers`).
+
+Not built: a page in the app that uses the routes, and telling the app who the spectators are and who
+waits for a team.
+
+## What a team may have
+
+Since 2.27.0 (`world/TeamLimits`): one count for everything a team may have placed only so many of. Each
+such thing a player places is written down against the player's team (`Teams.of`) by where it stands, in
+the world's data folder as `hivecraft_team_limits.dat`, and a team at its limit cannot place another until
+one of its own is gone; a line above the hotbar says so.
+
+| Kind | Limit | Blocks |
+| --- | --- | --- |
+| Team chests | `chests_per_team` in the mod's settings file, 0 = no limit | `hivecraft:team_chest` |
+| Force field projectors | `projectors_per_team` in the mod's settings file, 0 = no limit | `mffs:projector` |
+| Computers | `computers_per_team` in the setup | `computercraft:computer_normal`, `computer_advanced` |
+| Turtles | `turtles_per_team` in the setup | `computercraft:turtle_normal`, `turtle_advanced` |
+| Geo scanners | `geo_scanners_per_team` in the setup, 0 = no limit | `advancedperipherals:geo_scanner` |
+| Environment detectors | `environment_detectors_per_team` in the setup, 0 = no limit | `advancedperipherals:environment_detector` |
+
+The setup's four are the host's to change while the world runs (Settings while the game runs), and a world
+with no setup has none of them. A limit made smaller takes nothing away: the team places no more until it
+is under it. While a kind has a limit only a player can place one, not a turtle or a machine, whose block
+would be no team's: so a turtle cannot place a computer or another turtle. A player in creative is not
+held to a limit, and what they place is not counted.
+
+A thing that is gone is struck off the next time its team places one of its kind, if its chunk is loaded
+then; one in an unloaded chunk still counts. A turtle moves, so its place in the count is moved with it:
+`mixin/TurtleMoveMixin` patches `TurtleBrain.teleportTo`, which every move goes through in CC: Tweaked
+1.121.0, and fails at load should that method change.
+
+Not counted: a geo scanner or environment detector fitted to a turtle or a pocket computer, which is no
+block; pocket computers; and a turtle or computer that was standing before 2.27.0. Not built: the scans a
+minute a team's scanners may make, how many of a team's turtles may load chunks, and what happens to a
+team's count when a player changes teams (what they placed stays the team's they were on).
 
 ## The team chest
 
@@ -398,6 +570,99 @@ Not built: the chest does not open to everyone when its team forfeits (there is 
 team's flag is not drawn on the lid. The chest's look has not been seen in game yet: the model and
 pictures load without complaint in the development client, and no more is known.
 
+## A setup changed in the app
+
+Since 2.31.0 (`world/SetupSync`, `world/AppLink`). A game's settings are changed in the app and nowhere
+else. The app gives a stamp with the setup it hands out, a short word that changes when the setup does; a
+world keeps the stamp of the setup it took and sends it with every heartbeat. When the host has submitted
+another setup since, the app's answer says so (`"setup_current": false`): the link is then down, as
+`SETUP_CHANGED`, so the game is held and the world frozen like for any other break in the link, with a
+line above the hotbar telling the host to restart the world. `/hivecraft app` says the same.
+
+A world takes the app's setup each time it starts, before anything reads it: where the app's stamp is not
+the world's, the setup is replaced, with the rules kept as fields of their own (starving, insomnia,
+simulation distance, the sleeping percentage). A world whose stamp is the app's takes nothing, so what the
+host changed in the game since stays. Nothing is taken with no pairing key, no answer within five seconds,
+or no setup submitted. Not done: the things read once when a world is made (its seed, the pregeneration)
+do not change for a world that already exists, whatever the new setup says.
+
+## A player's first start
+
+Since 2.31.0 (`world/FirstStart`, kept as `hivecraft_first_start.dat`). The first time a player is in the
+game on a team they are put in their place and given their kit, once; a spectator or a player waiting for
+a team gets neither until they play.
+
+| `spawning` | Where |
+| --- | --- |
+| `teams` | each team has a zone: the zones' middles stand evenly on a ring round the world's spawn, each `team_spawn_distance` blocks from the next (two teams either side of spawn, one team at it). A player is put on dry ground near the middle and comes back to life there until they sleep in a bed |
+| `shared` | the world's spawn, as the game does it |
+| `random` | somewhere of their own within 1,500 blocks of spawn, where they also come back to life |
+
+The standard kit: a Sophisticated Backpacks backpack (where that mod is installed), 3 iron ingots, a stone
+pickaxe, a stone sword, and at random 4 to 8 torches, 4 to 12 oak planks, 2 to 6 oak logs, 1 to 4 apples
+and 1 to 4 bread. `minimal` gives nothing; `generous` and `quickstart` are not written and give the
+standard kit. Not done: the pregeneration is still made round the world's spawn alone, not round each
+team's zone.
+
+## Hive land, and where a colony goes
+
+Since 2.31.0 (`hive/HiveLands`, kept as `hivecraft_hive_lands.dat`; `colony/ColonyRules`). A HiveMind that
+is placed and woken becomes the hive of the team of the player who woke it, and has land: `land_chunks`
+chunks each way from its own (`hivemind` in the mod's settings file; 4, MineColonies' `initialColonySize`
+in the pack, so the land is what a new colony gets). A team has one hive: a second HiveMind it wakes works
+and has no land.
+
+A colony can only be founded on its team's hive land. A town hall block is refused anywhere else, and for
+a team with no hive; a colony made another way (a supply camp or ship) off the land is taken down the
+moment MineColonies makes it. From then on the team's land is its colony's, as MineColonies draws its
+borders. The Energized Enchanting Table and the Energized Brewing Stand can only be placed at home: inside
+the team's colony, or on its hive land where no colony stands; and a team may have one of each
+(`enchanting_tables_per_team`, `brewing_stands_per_team` under `energized` in the settings file, counted
+by `TeamLimits`). A world with no teams is left alone. Not done: the land shown to the players, the hive
+not being broken, and how the land grows.
+
+## Entering another team's colony
+
+Since 2.31.0 (`colony/ColonyRules`, only with MineColonies). A colony is its owner's team's. Once a second,
+a player standing in the colony of a team that is neither theirs nor allied with theirs is dealt with as
+the setup's `enemy_colony_entry` says: `on` nothing; `drain` they lose `colony_drain` (1 to 10)
+quarter-hearts of health and as many points of experience a second, armour no help, and with
+`colony_drain_kills` off the drain stops at half a heart (on, which it is unless the setup says otherwise,
+it kills); `off` they are put back where they last stood outside. A player with the Trespass effect is
+left alone under either rule: the Potion of Trespass now does what it was made for. So is a spectator, a
+player in creative, a player on no team, and everyone while the game is held.
+
+## Claims, and chunks kept loaded
+
+Since 2.31.0 (`compat/FtbClaims`, only with FTB Chunks and FTB Teams). Only a team's leader can claim a
+chunk for the team or have one kept loaded; anyone on it can give one up. A team may claim
+`claimed_chunks_per_team` chunks and keep `active_chunks_per_team` of them loaded, and FTB Chunks' own
+numbers for the team are set to those every few seconds so its screen says the same. A refusal is said in
+FTB Chunks' own way. A claim with no player behind it (the console) is let through.
+
+## Whose a turtle is, and chunk-loading turtles
+
+Since 2.31.0 (`turtle/TurtleOwners`, kept as `hivecraft_turtle_owners.dat`; only with CC: Tweaked). A
+turtle is known by its computer's id, which it keeps when mined. It is the team's that first placed it
+and stays that team's whoever puts it down afterwards, counting against its own team's turtles. To capture
+one, a team puts the mined turtle into its hive, a HiveMind with an RC Module fitted, where the setup has
+`capturable_turtles` on: it is that team's from then on.
+
+A chunk-loading turtle is one fitted with Advanced Peripherals' chunk controller. A team may have
+`chunk_loading_turtles_per_team` of them, none with `chunk_loading_turtles` off. They are counted where
+they stand, for the team that first placed each: a captured one goes on counting for the team it was
+taken from. A team at its number can make no more: one cannot be placed, taken from a crafting grid
+(`mixin/CraftedLoaderMixin`: the turtle stays in the result slot), or made by a turtle fitting the
+controller to itself. Not done: a loader over the number that already stands is left to load.
+
+## Pocket computers
+
+Since 2.31.0 (`world/PocketLimit`, kept as `hivecraft_pockets.dat`). A team may hold
+`pocket_computers_per_team` pocket computers (0 = no limit; the host can change it while the world runs),
+counted as the Potion of Trespass is: in its players' inventories and backpacks and its team chest, an
+offline player holding what they left with. A team at the limit picks up no more, and what its players
+carry over it is dropped at their feet within a second.
+
 ## The Potion of Trespass
 
 Since 2.23.0 (`potion/`). A drink that gives the Trespass effect for three minutes and leaves its bottle;
@@ -411,8 +676,24 @@ screen included, the same ingredients make nothing. The recipe is its own type, 
 whether it matches, so a crafter, a turtle and any mod's machine are held to it as a crafting table is.
 A recipe viewer still lists it.
 
-The effect is only a mark so far. The rule that keeps enemies out of a colony is not built, and neither
-is the number of potions a team may hold: both will read what is here. The effect's picture is drawn by
+The effect is only a mark so far: the rule that keeps enemies out of a colony is not built, and will read
+what is here.
+
+Since 2.27.0 a team may hold only so many (`potion/TrespassLimit`): `trespass_potions_per_team` in the
+setup, all the team's players together; `unlimited`, or a setup with the potion off, is no limit, and a
+player on none of the game's teams is held to nothing. What a team holds is what its players have on them
+(inventory, armour, offhand, the stack on the cursor, and inside the Sophisticated Backpacks they wear or
+carry) and what is in its team chest. A player who is offline holds what they had when they left
+(`hivecraft_trespass.dat` in the world's data folder). A potion in any other chest, in a machine or on the
+ground is nobody's and is not counted.
+
+A player whose team would go over its limit cannot pick a potion up: it stays on the ground, and a line
+above the hotbar says why. Crafting is not refused: the recipe cannot tell who is crafting. Instead every
+team is looked at each second, however a potion reached it (crafted, taken from a chest, handed over by a
+pipe), and what its players carry over the limit is dropped at their feet, the last player's first. Only
+what is in a player's own inventory or on their cursor is dropped: a backpack and the team chest are left
+as they are, so a team over its limit through those alone stays over it and picks up no more. A dropped
+potion can be picked up by anyone whose team has room, an enemy included. The effect's picture is drawn by
 `tools/trespass_icon.py`; the bottle is the game's own, tinted.
 
 ## The HiveMind
@@ -643,7 +924,63 @@ eight tests on a real projector with a cube field seven blocks across. On 2026-1
 | Run time | a projector out of run time goes off, cannot be switched on while it recharges, and comes back by itself after |
 | Team limit | a team's second projector is refused, and allowed once the first is gone (without FTB Teams, so a player alone) |
 
-`gametest/TeamTests` has two, which passed on 2026-12-04 with the 45 others. New players: a kept place is its
+`gametest/TeamTests` has a third since 2.28.0, for alliances: the game begins with the setup's; an offer
+allies nobody until the other team takes it up, and then the team in no alliance joins the other's; nobody
+allies with the defeated; a team leaves and the rest stay allied; two teams in none start a new alliance
+under the first name not in use; teams of two alliances cannot ally; a team left alone is in none; the
+starting alliances are taken once; where alliances cannot change the teams change none and the host still
+can; and a world with alliances off has none. `FtbPartyTests` checks that the players of an allied team
+are a party's allies, and are not once the alliance is over. The commands are not covered.
+
+`gametest/TeamTests` has a fourth since 2.29.0, for switching and defeat: with switching on a player may
+move to a team with room, not to a full one, their own or the defeated's; with it off, or limited either
+way, not at all; a defeated team's players go to the team of the defeated, the team leaves its alliance,
+is told to the app as defeated and takes nobody, a kept place included; sent to the smallest team the
+defeated are spread over the teams still playing; left to pick they are on no team, may pick, and are not
+placed by the rule for new players; left to the host they wait. Not covered: the commands, and the
+spectator mode of the defeated who watch.
+
+`gametest/TeamTests` has a sixth since 2.32.0, for the app's orders: each kind is carried out against a
+real roster, and refused where a command would be (a full team, a player not on the team they are to
+lead, a second spectator where one is allowed, a team defeated twice, an order of no known kind). The
+players are not online, and no app is asked: what is tested is `AppOrders.apply`, not the heartbeat.
+
+`gametest/TeamTests` has a fifth since 2.30.0, for the leader: a team with no players has none; the leader
+the setup names leads, however the name is typed; when they leave another of the team's players leads and
+goes on leading until the host names another; a leader drawn at random stays the leader; and who leads
+comes back from saving. That only a leader's alliance command is taken is not covered: it is in the
+command.
+
+`gametest/NewRulesTests` has seven since 2.31.0: a world takes the app's setup by its stamp and reads the
+heartbeat's answer; the team zones stand the setup's distance apart and the standard kit is what it should
+be; a hive has land, the Energized Enchanting Table goes only on it and only once, and a team with no hive
+places no town hall; the colony drain's rules are read and a drain that cannot kill stops at half a heart;
+only a leader claims and loads, and only so much; a turtle keeps its team until a hive captures it and a
+captured loader counts for the team it was taken from; and a team is held to its pocket computers. Not
+covered, for want of a colony and of a player who can join the test server: a colony taken down off hive
+land, a player drained or put out by standing in one, FTB Chunks refusing a claim on its own screen, a
+loader refused from a crafting grid or at placing, and a player put at their start.
+
+`gametest/TeamLimitTests` has two, which passed on 2026-12-04 with the 48 others, against the real CC:
+Tweaked. With five computers allowed a team's two players place five between them and a sixth is refused,
+another team places its own, a player in creative places past the limit uncounted, and with one gone the
+team places another; a turtle is counted apart, and after a real move is counted where it stands; the
+count comes back from saving. Potions: a player holds what is in their inventory and on their cursor, the
+team chest's and an offline player's count too; seven held with four allowed has three taken from the last
+player; `unlimited` and a setup with the potion off are no limit. Not covered: the look every second, the
+pick-up rule and a real player leaving, which need a player online; backpacks; scanners and detectors,
+which go by the computers' code.
+
+`gametest/FtbPartyTests` has one, which passed on 2026-12-04 against FTB Teams 2101.1.12 with the 47 others,
+on four players FTB Teams was told had logged in: a team's players are in one party with its name and
+colour; one who leaves, or joins another team's party, is put back; a party of a player's own making is
+disbanded; an ally is taken off, and a renamed, recoloured party is the team's again; an owner moved to
+another team leaves the same party behind, handed to a player who stayed; a party whose last player goes
+is gone, and the team gets a new one when it has a player again.
+
+`gametest/TeamTests` has two, which passed on 2026-12-04 with the others. The scoreboard: a team is there
+in its colour and under its name with its players, a player moved by hand is put back, a spectator has no
+team, friendly fire is off where the setup has it off, and a world with no teams has none of ours. New players: a kept place is its
 player's however the name is typed, and the leader's is kept too; others go to the smallest team, the lowest
 number first; a team is full at its two players counting the places it keeps, and the game at its most; with
 no team to go to the next comer watches, and the one after waits once the spectators' places are taken; at

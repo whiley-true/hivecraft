@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The first page: one box with two tabs. A player gives their Minecraft name and their password: the host
-// adds players, and gives each a temporary one to start with. The host gives theirs and a password; while the app has no host, the Host tab makes the host's login instead, offering the names
+// adds players and sends each an invite link, where they chose it (Invite.vue). They may tick that they
+// mean to watch the game as a spectator, which the host sees among the players. The host gives theirs and a password; while the app has no host, the Host tab makes the host's login instead, offering the names
 // found in Prism Launcher on the host's machine (backend/app/auth.py).
 //
 // The HiveCraft menu (cli.py), having just made the host's login, opens this page as
@@ -8,13 +9,14 @@
 // ticket, which stands in for the password the host typed in the menu (good once, for five minutes).
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { auth, loadAuth, logIn, loginTab as tab } from "../auth";
+import { auth, loadAuth, logIn, supportLink, loginTab as tab } from "../auth";
 
 const OTHER = "\0other"; // "another name" in the list of names found: no Minecraft name can be this
 
 const router = useRouter();
 const player = ref("");
 const playerPassword = ref("");
+const spectator = ref(false);
 const host = ref("");
 const picked = ref(OTHER);
 const password = ref("");
@@ -56,7 +58,7 @@ async function submit() {
     return;
   }
   busy.value = true;
-  if (tab.value === "player") problem.value = await logIn("player", { username: player.value.trim(), password: playerPassword.value });
+  if (tab.value === "player") problem.value = await logIn("player", { username: player.value.trim(), password: playerPassword.value, spectator: spectator.value });
   else if (ticket.value && !making.value) {
     problem.value = await logIn("host/ticket/login", { ticket: ticket.value });
     ticket.value = ""; // used up, whatever the answer: what is left is typing the password
@@ -84,11 +86,15 @@ async function submit() {
       </div>
 
       <form v-else-if="tab === 'player'" @submit.prevent="submit">
-        <p class="muted">Log in with your Minecraft name and the password your host gave you, or the one you chose since.</p>
+        <p class="muted">Log in with your Minecraft name and the password you chose from your host's invite link.</p>
         <label>Minecraft name <input v-model="player" required maxlength="16" pattern="[A-Za-z0-9_]{1,16}" title="Letters, numbers and _, 16 at most" autocomplete="username" autofocus /></label>
         <label>Password <input v-model="playerPassword" type="password" required maxlength="200" autocomplete="current-password" /></label>
+        <label class="tick" title="Your host sees this among the players. You can change it the next time you log in.">
+          <input v-model="spectator" type="checkbox" /> I will be joining the game as a spectator
+        </label>
         <p v-if="problem" class="err" role="alert">{{ problem }}</p>
         <button type="submit" class="primary" :disabled="busy">Log in</button>
+        <p class="hint">No password yet, or forgotten it? Ask your host for an invite link.</p>
       </form>
 
       <form v-else @submit.prevent="submit">
@@ -125,6 +131,7 @@ async function submit() {
         <button type="submit" class="primary" :disabled="busy">{{ making ? "Make the host's login" : "Log in as host" }}</button>
       </form>
     </section>
+    <a v-if="supportLink" class="help" :href="supportLink" target="_blank" rel="noopener noreferrer">Need help? Ask your host</a>
   </main>
 </template>
 
@@ -203,6 +210,23 @@ label input,
 label select {
   width: 100%;
   font-size: 14px;
+}
+label.tick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+label.tick input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.help {
+  font-size: 13px;
+  color: var(--muted);
 }
 button.primary {
   padding: 9px;

@@ -62,7 +62,9 @@ import org.slf4j.Logger;
  * The game is also held, at any time and not only at its start, while the HiveCraft app is not running and
  * paired with this world (AppLink). That goes for every world set up on the Host Game screen, whenever it
  * was made, and for every world on a server that runs on its own: one with no pairing key is held until it
- * has one. Only a world with no setup in a player's own game, and the test server, are left alone. The
+ * has one. It is held too once the host has submitted another setup in the app than the one this world
+ * took when it started: restarting the world takes the new one (SetupSync), and until then nothing in it
+ * moves. Only a world with no setup in a player's own game, and the test server, are left alone. The
  * host has two commands for it, and is the player whose own game is the server, an operator of level 4, or
  * the console:
  *
@@ -160,7 +162,7 @@ public final class WorldStart {
     /** Makes the link from what the world holds: at the start, and again when the host changes either half. */
     private static void link(MinecraftServer server) {
         HiveWorldData data = HiveWorldData.get(server);
-        app = new AppLink(data.app(), data.appKey(), data.worldId(), server.getWorldData().getLevelName());
+        app = new AppLink(data.app(), data.appKey(), data.worldId(), server.getWorldData().getLevelName(), data.setupStamp());
         if (app.state() == AppLink.State.UNPAIRED) {
             LOGGER.warn("HiveCraft: this world is not paired with the app, so it is frozen: /hivecraft pair <key>, with a key made on the app's Set up game page");
         }
@@ -194,6 +196,7 @@ public final class WorldStart {
         HiveWorldData data = HiveWorldData.get(server);
         ticks++;
         if (app != null && ticks % CHECK_EVERY == 0) {
+            AppOrders.carryOut(server, app); // what the app handed over with its last answer
             if (!Teams.all().isEmpty()) app.tell(Teams.roster(server));
             app.check();
         }

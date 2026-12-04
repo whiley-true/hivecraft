@@ -1,11 +1,13 @@
 """Who is using the app. Two kinds of login, both by Minecraft name:
 
 A player has a name and a password. The host adds them by name on the home page (players.py), which makes
-them a temporary password for the host to send them; the first time they log in with it they choose their
-own, and from then on the host cannot see it, only replace it with a new temporary one. The temporary one
-is kept as it is, so the host can read it again, until the player has chosen their own. Nobody the host has
-not added can log in as a player. The host has an entry among the players too, for playing: it is not the
-host's login, and its password is not the host's password.
+them an invite link for the host to send them: a page of this app, with a random word in its address, where
+they choose their password. The host never sees a password. Until the link is used the host can read it
+again, or replace it with a new one; once it is used it is gone, and the host can only invite the player
+again, which ends the password they chose. A link runs out after the days set in App config (appconfig.py).
+Nobody the host has not added can log in as a player. The host has an entry among the players too, for
+playing: it is not the host's login, and its password is not the host's password. A player logging in may
+say they mean to watch the game and not play it: that is kept with them, for the host to see.
 
 The host has a name and a password. The app starts with no host: the host's login is made once, with the
 name (the ones found in Prism Launcher on the host's machine are offered) and the password, either by
@@ -14,7 +16,7 @@ the host's routes (the game's setup, the pairing key) answer nobody else. Only a
 password is kept. A lost password has no way back yet short of emptying the host_account table.
 
 A login is a cookie, hc_session, holding a random token; the app keeps the token's hash, with the name and
-whether it is the host's. It lasts 30 days, or until Log out.
+whether it is the host's. It lasts the days set in App config (30 unless changed), or until Log out.
 
 cli.py, having just been typed the host's name and password, sends the host's browser to the login page
 already filled in. The password is not put in that address: cli.py asks for a ticket (POST
@@ -36,17 +38,17 @@ from pathlib import Path
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import DateTime, String, delete, func
+from sqlalchemy import Boolean, DateTime, String, delete, func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
+from .appconfig import config_of
 from .config import settings
 from .db import Base, aware, now, session
 
 router = APIRouter(prefix="/api/auth", tags=["login"])
 
 COOKIE = "hc_session"
-LASTS = timedelta(days=30)
 PLAYER_NAME = r"^[A-Za-z0-9_]{1,16}$"
 TICKET_LASTS = timedelta(minutes=5)
 TICKETS: dict[str, datetime] = {}  # a ticket's hash, and when it runs out
@@ -72,9 +74,11 @@ class PlayerAccount(Base):
 
     key: Mapped[str] = mapped_column(String(16), primary_key=True)  # the name in lower case: one player a name
     username: Mapped[str] = mapped_column(String(16))
-    password_hash: Mapped[str] = mapped_column(String(200))
-    # the password the host was given for them, until they choose their own; null from then on
-    temporary_password: Mapped[str | None] = mapped_column(String(20))
+    password_hash: Mapped[str] = mapped_column(String(200))  # empty while they have not chosen one
+    # the word in their invite link, until they use it to choose a password; null from then on
+    invite_token: Mapped[str | None] = mapped_column(String(64), unique=True)
+    invite_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # when that link was made
+    spectator: Mapped[bool] = mapped_column(Boolean, default=False)  # they said, logging in, that they mean to watch
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -102,6 +106,8 @@ def password_hash(password: str) -> str:
 
 
 def password_is(password: str, kept: str) -> bool:
+    if not kept:  # invited, and no password chosen yet
+        return False
     _, salt, wanted = kept.split("$")
     return secrets.compare_digest(scrypt(password, bytes.fromhex(salt)), wanted)
 
@@ -146,7 +152,6 @@ def host_names() -> list[str]:
 class Login(BaseModel):
     role: str = Field(description='"host" or "player".')
     username: str = Field(description="Their Minecraft name.")
-    temporary: bool = Field(default=False, description="For a player: whether they are still on the password the host gave them, and have to choose their own (POST /api/auth/password) before anything else.")
 
 
 def current(db: Session = Depends(session), hc_session: str | None = Cookie(default=None)) -> Login | None:
@@ -157,7 +162,7 @@ def current(db: Session = Depends(session), hc_session: str | None = Cookie(defa
         row = db.get(LoginRow, token_hash(hc_session))
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem
-    if row is None or now() - aware(row.created_at) > LASTS:
+    if row is None or now() - aware(row.created_at) > config_of(db).login_lasts:
         return None
     return Login(role=row.role, username=row.username)
 
@@ -174,17 +179,18 @@ def host(who: Login = Depends(signed_in)) -> Login:
     return who
 
 
-def log_in(db: Session, response: Response, role: str, username: str, temporary: bool = False) -> Login:
+def log_in(db: Session, response: Response, role: str, username: str) -> Login:
     token = secrets.token_urlsafe(32)
-    db.execute(delete(LoginRow).where(LoginRow.created_at < now() - LASTS))  # the ones that have run out
+    lasts = config_of(db).login_lasts
+    db.execute(delete(LoginRow).where(LoginRow.created_at < now() - lasts))  # the ones that have run out
     db.add(LoginRow(token_hash=token_hash(token), role=role, username=username, created_at=now()))
     db.commit()
-    response.set_cookie(COOKIE, token, max_age=int(LASTS.total_seconds()), httponly=True, samesite="lax")
-    return Login(role=role, username=username, temporary=temporary)
+    response.set_cookie(COOKIE, token, max_age=int(lasts.total_seconds()), httponly=True, samesite="lax")
+    return Login(role=role, username=username)
 
 
 def log_out_player(db: Session, key: str) -> None:
-    """Ends every login of one player (not committed): they were removed, renamed, or given a new password."""
+    """Ends every login of one player (not committed): they were removed, renamed, or invited again."""
     db.execute(delete(LoginRow).where(LoginRow.role == "player", func.lower(LoginRow.username) == key))
 
 
@@ -225,54 +231,125 @@ def state(db: Session = Depends(session), who: Login | None = Depends(current)) 
         exists = db.get(HostAccount, 1) is not None
         if who and who.role == "player":
             account = db.get(PlayerAccount, who.username.lower())
-            who = account and Login(role="player", username=account.username, temporary=account.temporary_password is not None)
+            who = account and Login(role="player", username=account.username)
     except SQLAlchemyError as problem:
         raise broken(problem) from problem
     return State(me=who, host_exists=exists, host_names=[] if exists else host_names())
 
 
+class PlayerLogin(NamePassword):
+    spectator: bool = Field(default=False, description="Whether they mean to join the game to watch it, in spectator mode, and not to play. Kept with the player, for the host to see.")
+
+
 @router.post("/player", response_model=Login, summary="Log in as a player",
              responses={401: {"description": "That is not the name and password of a player the host has added."}, **DOWN})
-def player_login(sent: NamePassword, response: Response, db: Session = Depends(session)) -> Login:
+def player_login(sent: PlayerLogin, response: Response, db: Session = Depends(session)) -> Login:
     """Logs this browser in as a player the host has added (POST /api/players), with their Minecraft name,
-    whatever its capitals, and their password. Sets the hc_session cookie. While the password is still the
-    temporary one the host gave them, "temporary" is true in the answer: the app's pages then ask them to
-    choose their own first (POST /api/auth/password). A player can read the wiki and see the paired world;
-    the game's setup, the pairing key and the players stay the host's."""
+    whatever its capitals, and the password they chose from their invite link (POST /api/auth/invite/{token}).
+    Sets the hc_session cookie. "spectator" says whether they mean to watch the game and not play it: it is
+    kept with the player, replacing what they said the time before, and the host sees it among the players.
+    A player who has not used their invite link yet has no password, and cannot log in here. A player can
+    read the wiki and see the paired world; the game's setup, the pairing key and the players stay the
+    host's."""
     try:
         account = db.get(PlayerAccount, sent.username.lower())
         if account is None or not password_is(sent.password, account.password_hash):
-            raise HTTPException(status_code=401, detail="That is not a player's name and password. The host adds players and gives each their first password.")
-        return log_in(db, response, "player", account.username, account.temporary_password is not None)
+            raise HTTPException(status_code=401, detail="That is not a player's name and password. The host adds players and sends each an invite link, where they choose their password.")
+        account.spectator = sent.spectator
+        return log_in(db, response, "player", account.username)
     except SQLAlchemyError as problem:
         raise broken(problem) from problem
 
 
 class NewPassword(BaseModel):
-    current: str = Field(default="", max_length=LONGEST_PASSWORD, description="The password they have now. Not needed while that is the temporary one the host gave them.")
+    current: str = Field(max_length=LONGEST_PASSWORD, description="The password they have now.")
     new: str = Field(min_length=SHORTEST_PASSWORD, max_length=LONGEST_PASSWORD, description="The password they want: 8 letters at least.")
 
 
-@router.post("/password", response_model=Login, summary="A player chooses their own password",
+@router.post("/password", response_model=Login, summary="A player changes their password",
              responses={401: {"description": "Nobody is logged in, or the current password sent is not theirs."},
                         403: {"description": "The host is logged in: this is for players."}, **DOWN})
 def choose_password(sent: NewPassword, db: Session = Depends(session), who: Login = Depends(signed_in)) -> Login:
-    """For the player logged in: replaces their password with one of their own, of which only a salted hash
-    is kept. While they are on the temporary password the host gave them nothing more is needed, and the
-    host can no longer read their password afterwards; later changes need their current password too.
-    They stay logged in. Not for the host's own login."""
+    """For the player logged in: replaces their password with another, of which only a salted hash is kept.
+    Needs the password they have now. They stay logged in. Not for the host's own login. A player who has
+    forgotten theirs asks the host to invite them again (POST /api/players/{username}/invite)."""
     if who.role != "player":
         raise HTTPException(status_code=403, detail="This is for players. The host's password cannot be changed here yet.")
     try:
         account = db.get(PlayerAccount, who.username.lower())
         if account is None:
             raise HTTPException(status_code=401, detail="Log in first.")
-        if account.temporary_password is None and not password_is(sent.current, account.password_hash):
+        if not password_is(sent.current, account.password_hash):
             raise HTTPException(status_code=401, detail="That is not your current password.")
         account.password_hash = password_hash(sent.new)
-        account.temporary_password = None
         db.commit()
         return Login(role="player", username=account.username)
+    except SQLAlchemyError as problem:
+        raise broken(problem) from problem
+
+
+# ---------------------------------------------------------------- invite links
+
+
+def new_invite(account: PlayerAccount) -> None:
+    """Gives a player a new invite link (not committed). The link before it, and any password, stop working."""
+    account.invite_token = secrets.token_urlsafe(24)
+    account.invite_at = now()
+    account.password_hash = ""
+
+
+def invite_runs_out(db: Session, account: PlayerAccount) -> datetime | None:
+    """When a player's invite link stops working; None for no link, or one that never does."""
+    lasts = config_of(db).invite_lasts
+    return aware(account.invite_at) + lasts if account.invite_token and account.invite_at and lasts else None
+
+
+def invited(db: Session, token: str) -> PlayerAccount:
+    """The player an invite link is for; 404 for a link that was never made, was used, was replaced, or has run out."""
+    account = db.scalars(select(PlayerAccount).where(PlayerAccount.invite_token == token)).first() if token else None
+    until = account and invite_runs_out(db, account)
+    if account is None or (until and until < now()):
+        raise HTTPException(status_code=404, detail="That invite link does not work: it was used already, was replaced by a newer one, or has run out. Ask your host for a new one.")
+    return account
+
+
+class Invite(BaseModel):
+    username: str = Field(description="The Minecraft name of the player the link is for.")
+    expires_at: datetime | None = Field(description="When the link stops working, or null: it never runs out.")
+
+
+class Accept(BaseModel):
+    password: str = Field(min_length=SHORTEST_PASSWORD, max_length=LONGEST_PASSWORD, description="The password they want: 8 letters at least.")
+    spectator: bool = Field(default=False, description="Whether they mean to join the game to watch it, in spectator mode, and not to play.")
+
+
+NO_INVITE = {404: {"description": "The link was never made, was used already, was replaced by a newer one, or has run out."}}
+
+
+@router.get("/invite/{token}", response_model=Invite, summary="Who an invite link is for", responses={**NO_INVITE, **DOWN})
+def read_invite(token: str, db: Session = Depends(session)) -> Invite:
+    """For the invite page, which a player opens from the link their host sent them: the Minecraft name the
+    link is for, and when it runs out. Nothing is changed by asking. Anyone holding the link may ask: the
+    random word in it is what lets them."""
+    try:
+        account = invited(db, token)
+        return Invite(username=account.username, expires_at=invite_runs_out(db, account))
+    except SQLAlchemyError as problem:
+        raise broken(problem) from problem
+
+
+@router.post("/invite/{token}", response_model=Login, summary="Accept an invite: choose a password and log in",
+             responses={**NO_INVITE, **DOWN})
+def accept_invite(token: str, sent: Accept, response: Response, db: Session = Depends(session)) -> Login:
+    """For a player holding an invite link: sets their password, of which only a salted hash is kept, and
+    logs this browser in as them (the hc_session cookie). The link is used up by it: it cannot be opened
+    again, and the host can no longer read it. The host never sees the password."""
+    try:
+        account = invited(db, token)
+        account.password_hash = password_hash(sent.password)
+        account.invite_token = account.invite_at = None
+        account.spectator = sent.spectator
+        return log_in(db, response, "player", account.username)
     except SQLAlchemyError as problem:
         raise broken(problem) from problem
 

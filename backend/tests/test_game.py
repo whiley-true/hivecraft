@@ -63,7 +63,7 @@ def test_the_first_world_with_the_key_is_paired_and_another_is_refused(client):
     headers = key(client)
     assert client.get("/api/game/pairing", headers=headers).json()["paired"] is False
 
-    assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).json() == {"status": "ok"}
+    assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).json() == {"status": "ok", "setup_current": True, "orders": []}
     assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).status_code == 200
     assert client.post("/api/game/heartbeat", json=OTHER, headers=headers).status_code == 409
 
@@ -108,10 +108,12 @@ def test_deleting_the_world_forgets_it_and_its_key(client):
     assert client.delete("/api/game/world").status_code == 401
 
 
+MORE = {"leader": None, "alliance": None, "defeated": False, "offers": []}  # what a game from before it said these is taken to say
 TEAMS = [
-    {"team": 0, "id": "00000000-0000-3000-8000-000000000000", "name": "Defeated", "colour": "black", "hive": False, "players": []},
+    {"team": 0, "id": "00000000-0000-3000-8000-000000000000", "name": "Defeated", "colour": "black", "hive": False, "players": []} | MORE,
     {"team": 1, "id": "00000000-0000-3000-8000-000000000001", "name": "Reds", "colour": "red", "hive": True,
-     "players": [{"id": "11111111-2222-4333-8444-555555555555", "name": "Alex"}]},
+     "players": [{"id": "11111111-2222-4333-8444-555555555555", "name": "Alex"}]} | MORE
+    | {"leader": "11111111-2222-4333-8444-555555555555", "alliance": "Alpha", "offers": [2]},
 ]
 
 

@@ -27,6 +27,11 @@ public abstract class TurtleEquipCommandMixin {
 
     @Inject(method = "execute", at = @At("HEAD"), cancellable = true, require = 1, remap = false)
     private void hivecraft$keepFixedUpgrades(ITurtleAccess turtle, CallbackInfoReturnable<TurtleCommandResult> result) {
+        String full = com.whileytrue.hivecraft.turtle.TurtleOwners.refusesEquip(turtle); // a chunk controller, for a team with as many loaders as it may
+        if (full != null) {
+            result.setReturnValue(TurtleCommandResult.failure(full));
+            return;
+        }
         ITurtleUpgrade tool = turtle.getUpgrade(side);
         if (tool == null) return;
         if (tool.getCraftingItem().is(HiveKit.SILK_PICKAXE.get())) {

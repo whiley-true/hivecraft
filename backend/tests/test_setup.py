@@ -28,7 +28,7 @@ def test_the_form_names_every_setting_once(client):
 
 def test_a_saved_setup_comes_back_and_reaches_the_game(client):
     headers = key(client)
-    assert client.get("/api/game/pairing/setup", headers=headers).json() == {"saved": False, "setup": None}
+    assert client.get("/api/game/pairing/setup", headers=headers).json() == {"saved": False, "setup": None, "stamp": None}
     teams = [{"name": "Reds", "colour": "red", "leader": "Alice", "reserved_for": "Bob, Carol", "alliance": 1,
               "flag": {"id": 7, "name": "reds.png", "size": 10}},
              {"name": "Blues", "colour": "blue", "hive": False}]
@@ -38,7 +38,7 @@ def test_a_saved_setup_comes_back_and_reaches_the_game(client):
                                                "backups_per_day": "2", "raid_difficulty": 2.5, "teams": teams})
     assert saved.status_code == 200 and saved.json()["saved"] is True
     # a draft reaches no game, and is not submitted until every page is approved
-    assert client.get("/api/game/pairing/setup", headers=headers).json() == {"saved": False, "setup": None}
+    assert client.get("/api/game/pairing/setup", headers=headers).json() == {"saved": False, "setup": None, "stamp": None}
     assert client.post("/api/game/setup/submit").status_code == 409
     approved = client.put("/api/game/setup", json=saved.json()["choices"] | {"approved": setup.SECTION_IDS}).json()
     assert approved["approved"] == setup.SECTION_IDS and approved["submitted_at"] is None
@@ -207,7 +207,7 @@ def test_a_draft_and_a_submitted_setup_can_be_deleted(client):
     client.put("/api/game/setup", json={"world_name": "Second"})
     left = client.delete("/api/game/setup/submitted").json()
     assert left["submitted_at"] is None and left["saved"] is True and left["choices"]["world_name"] == "Second"
-    assert client.get("/api/game/pairing/setup", headers=headers).json() == {"saved": False, "setup": None}
+    assert client.get("/api/game/pairing/setup", headers=headers).json() == {"saved": False, "setup": None, "stamp": None}
     # a draft that is the submitted setup goes with it
     client.put("/api/game/setup", json={"world_name": "Third", "approved": setup.SECTION_IDS})
     client.post("/api/game/setup/submit")
@@ -219,7 +219,11 @@ def test_raid_lists_and_colony_protection_reach_the_game(client):
     if pack.is_file():  # the raid types offered are the pack's
         import json
         assert {raid["id"]: raid["displayName"] for raid in json.loads(pack.read_text(encoding="utf-8"))["raidTypes"]} == setup.RAID_TYPES
+        for raid in json.loads(pack.read_text(encoding="utf-8"))["raidTypes"]:  # and each starts as the pack sends it
+            mobs = list(dict.fromkeys(entry["entityId"] for wave in raid["waves"] for entry in wave["spawnEntries"]))
+            assert (mobs, raid["minColonyRaidLevel"], raid["weight"]) == setup.RAID_DEFAULTS[raid["id"]]
     sent = {"raid_protected_mods": "Mekanism, computercraft,mekanism", "raid_protected_blocks": ["minecraft:iron_door"], "raid_types": ["horde", "shamble"],
+            "horde_mobs": ["minecraft:witch", "minecraft:zombie"], "horde_level": 30, "shamble_by_day": True, "crawl_weight": 20,
             "no_colony_explosions": False, "mob_explosions": False, "enemy_colony_entry": "off", "potion_of_trespass": True,
             "defeated_team": {"flag": {"id": 3, "name": "skull.png"}, "war_cry": None}}
     saved = client.put("/api/game/setup", json=sent)
@@ -237,3 +241,42 @@ def test_raid_lists_and_colony_protection_reach_the_game(client):
     for wrong in ({"raid_protected_mods": "not a mod!"}, {"raid_protected_blocks": "iron_door"}, {"raid_types": ["pirates"]}, {"defeated_team": {"flag": "x"}}):
         assert client.put("/api/game/setup", json=wrong).status_code == 422, wrong
     assert "hivecraft" in setup.defaults()["raid_protected_mods"]
+
+
+def test_each_raid_has_its_own_rules_and_the_rest_of_the_new_settings_reach_the_game(client):
+    sent = {"raid_types": ["horde", "shamble"], "horde_mobs": ["minecraft:witch", "minecraft:zombie"], "horde_level": 30, "shamble_by_day": True,
+            "crawl_weight": 20, "commands": "starting_vote", "enemy_colony_entry": "drain", "colony_drain_kills": False,
+            "hive_officers": 4, "officers_enchant_equipment": False, "pocket_computers_per_team": 0}
+    assert client.put("/api/game/setup", json=sent).status_code == 200
+    game = setup.game_json(client.get("/api/game/setup").json()["choices"])
+    rules = game["hivecraft"]["raids"]["raid_rules"]
+    assert list(rules) == ["shamble", "horde"]  # a raid that cannot come has no rules: crawl's weight is not sent
+    assert rules["horde"] == {"mobs": ["minecraft:zombie", "minecraft:witch"], "min_colony_level": 30, "weight": 3, "by_day": False}
+    assert rules["shamble"] == {"mobs": ["minecraft:zombie", "minecraft:husk"], "min_colony_level": 1, "weight": 10, "by_day": True}
+    assert game["world"]["commands"] == "starting_vote" and game["world"]["command_vote_percent"] == 51
+    assert game["hivecraft"]["colony"]["colony_drain_kills"] is False
+    assert game["hivecraft"]["offices"] == {"hive_officers": 4, "officers_enchant_equipment": False}
+    assert game["system"]["team_limits"]["pocket_computers_per_team"] == "unlimited"
+    start = setup.defaults()
+    assert start["forfeit_days"] == 21 and start["hive_officers"] == 10 and start["colony_drain_kills"] is True
+    assert "colony_drain_kills" not in setup.game_json(start)["hivecraft"]["colony"]  # entry is not "drain": the drain's settings are not sent
+    assert client.put("/api/game/setup", json={"horde_mobs": ["minecraft:pig"]}).status_code == 422
+
+
+def test_the_game_is_told_when_its_setup_was_changed_in_the_app(client):
+    headers = key(client)
+    world = {"world_id": "11111111-1111-1111-1111-111111111111", "world_name": "First"}
+    beat = lambda **more: client.post("/api/game/heartbeat", json=world | more, headers=headers).json()  # noqa: E731
+    assert beat() == {"status": "ok", "setup_current": True, "orders": []}  # a game that keeps no stamp is never held
+    assert beat(setup_stamp="anything") == {"status": "ok", "setup_current": True, "orders": []}  # nothing is submitted: nothing to differ from
+    client.put("/api/game/setup", json={"world_name": "First", "approved": setup.SECTION_IDS})
+    client.post("/api/game/setup/submit")
+    stamp = client.get("/api/game/pairing/setup", headers=headers).json()["stamp"]
+    assert beat(setup_stamp=stamp)["setup_current"] is True and client.get("/api/game").json()["world"]["setup_current"] is True
+    # a draft is not a change: only a submitted setup is
+    client.put("/api/game/setup", json={"world_name": "First", "view_distance": 12, "approved": setup.SECTION_IDS})
+    assert beat(setup_stamp=stamp)["setup_current"] is True
+    client.post("/api/game/setup/submit")
+    assert beat(setup_stamp=stamp)["setup_current"] is False and client.get("/api/game").json()["world"]["setup_current"] is False
+    # the world restarts, takes the setup, and sends its stamp
+    assert beat(setup_stamp=client.get("/api/game/pairing/setup", headers=headers).json()["stamp"])["setup_current"] is True

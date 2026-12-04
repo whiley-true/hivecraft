@@ -36,7 +36,7 @@ import org.slf4j.Logger;
  * What cannot be changed once the game has started (SystemSettings.LOCKED) is refused here, whoever asks.
  *
  * A change is written into the world's setup. View distance and simulation distance take effect at once
- * (WorldRules); the rest is only recorded, like the setup itself, for the parts of HiveCraft that will act
+ * (WorldRules); what a team may have of computers, turtles, geo scanners and environment detectors is counted (TeamLimits); the rest is only recorded, like the setup itself, for the parts of HiveCraft that will act
  * on it. A world that was not set up on the Host Game screen has no setup: it shows the starting values, and
  * the first change gives it one.
  */

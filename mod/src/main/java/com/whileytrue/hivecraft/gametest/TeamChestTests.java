@@ -4,6 +4,7 @@ import com.whileytrue.hivecraft.HiveConfig;
 import com.whileytrue.hivecraft.chest.TeamChest;
 import com.whileytrue.hivecraft.chest.TeamChestBlockEntity;
 import com.whileytrue.hivecraft.chest.TeamChestStorage;
+import com.whileytrue.hivecraft.world.TeamLimits;
 import com.whileytrue.hivecraft.world.Teams;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -123,7 +124,10 @@ public class TeamChestTests {
         TeamChestStorage again = TeamChestStorage.load(saved, level.registryAccess());
         ItemStack back = again.stash(chest.team()).items.getItem(40);
         helper.assertTrue(back.is(Items.EMERALD) && back.getCount() == 3, "the items come back in their slots");
-        helper.assertTrue(again.stash(chest.team()).placed.equals(storage.stash(chest.team()).placed), "and so do the chests' places");
+        TeamLimits limits = TeamLimits.get(level.getServer());
+        TeamLimits limitsAgain = TeamLimits.load(limits.save(new CompoundTag(), level.registryAccess()), level.registryAccess());
+        helper.assertTrue(limits.count(chest.team(), TeamLimits.Kind.CHEST) == 1
+                && limitsAgain.places(chest.team(), TeamLimits.Kind.CHEST).equals(limits.places(chest.team(), TeamLimits.Kind.CHEST)), "and so do the chests' places");
 
         CompoundTag told = chest.getUpdateTag(level.registryAccess());
         helper.assertTrue(told.getInt("colour") == chest.colour() && told.hasUUID("team"), "a client is told the chest's team and colour");

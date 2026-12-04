@@ -69,7 +69,7 @@ async function leave() {
           <span v-else-if="changed" class="ok">Changed</span>
         </div>
       </form>
-      <p class="hint">8 letters at least. Your host cannot see it; if you forget it, they can give you a new temporary one.</p>
+      <p class="hint">8 letters at least. Your host cannot see it; if you forget it, they can send you a new invite link to choose another.</p>
     </section>
   </main>
 </template>

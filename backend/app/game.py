@@ -6,12 +6,17 @@ Game screen, or /hivecraft pair on a server). The game then sends a heartbeat ev
 seconds with that key and its world's id; the first world to do so is the one the app is paired with, and
 from then on any other world is refused. The game runs only while its heartbeat is accepted.
 
+The heartbeat also carries the stamp of the setup the world runs (setup.py). When the host has submitted
+another setup since, the answer says so, and the game holds everyone still until the world is restarted:
+a world takes the submitted setup each time it starts.
+
 Making a new key replaces the old one and lets go of the world, so the world that was paired is refused
 until the host types the new key into it. That is how the app is pointed at another world, and what to do
 when a key is lost. An app that has never made a key accepts no game.
 
 A world with teams sends them with each heartbeat: every team of the game and the players on it, as the game
 has them. The app keeps the last it was sent (GET /api/game/teams) and lets go of it with the world.
+The teams are changed from the app by orders the heartbeat's answer hands the game (teams.py).
 
 GET /api/game and GET /api/game/teams are for anyone logged in to the app; POST /api/game/key is for the host alone (auth.py).
 """
@@ -23,7 +28,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import DateTime, String, Text
+from sqlalchemy import Boolean, DateTime, String, Text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -52,6 +57,8 @@ class GameLink(Base):
     paired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_heard_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     roster: Mapped[str | None] = mapped_column(Text)  # the teams as the game last sent them, as JSON; null = it never has
+    setup_stamp: Mapped[str | None] = mapped_column(String(64))  # the stamp of the setup the game last said it runs
+    setup_current: Mapped[bool | None] = mapped_column(Boolean)  # whether that was the submitted setup's, when it was last heard from
 
 
 def new_key() -> str:
@@ -96,6 +103,7 @@ class World(BaseModel):
     paired_at: datetime = Field(description="When this world was paired with the app.")
     last_heard_at: datetime = Field(description="When the game last sent a heartbeat for this world.")
     online: bool = Field(description="Whether a heartbeat came in the last 15 seconds: the game is running.")
+    setup_current: bool = Field(description="Whether the world runs the setup that is submitted in the app, as of its last heartbeat. False = the setup was changed in the app since the world last started: the game holds everyone still until the world is restarted, which takes the new setup. True for a game that sends no stamp.")
 
 
 class Game(BaseModel):
@@ -125,20 +133,34 @@ class RosterTeam(BaseModel):
     colour: str = Field(max_length=20, description='Its colour, as the setup names it ("red", "light_purple").')
     hive: bool = Field(description="Whether the team may have a hive.")
     players: list[RosterPlayer] = Field(max_length=200, description="The players on the team, by name.")
+    leader: str | None = Field(default=None, max_length=36, description="The id of the player who leads the team: the one who makes and leaves its alliances. Null for a team with no players.")
+    alliance: str | None = Field(default=None, max_length=100, description="The name of the alliance the team is in; teams with the same one are allied. Null = it is in none.")
+    defeated: bool = Field(default=False, description="Whether the team is out of the game: it takes no player.")
+    offers: list[int] = Field(default=[], max_length=5, description="The numbers of the teams that have offered this one an alliance it has not taken up.")
 
 
 class Roster(BaseModel):
     teams: list[RosterTeam] | None = Field(description="The game's teams, in the order of their numbers, each with its players; null while the game has sent none: no world is paired, or its world has no teams.")
 
 
+class OrderResult(BaseModel):
+    id: int = Field(description="The order's number, as a heartbeat's answer gave it.")
+    ok: bool = Field(description="Whether the game carried it out.")
+    message: str = Field(default="", max_length=500, description="What the game says of it, in a line: what was done, or why not.")
+
+
 class Heartbeat(BaseModel):
     world_id: str = Field(min_length=8, max_length=64, description="The world's own id.")
     world_name: str = Field(default="", max_length=200, description="The world's name, to show the host.")
     teams: list[RosterTeam] | None = Field(default=None, max_length=6, description="The game's teams and who is on which. Left out by a world with no teams, and what the app has is then kept.")
+    setup_stamp: str | None = Field(default=None, max_length=64, description="The stamp of the setup the world runs, as GET /api/game/pairing/setup gave it. Left out by a game that keeps none: nothing is then checked.")
+    results: list[OrderResult] = Field(default=[], max_length=200, description="How the orders an earlier answer handed the game went (teams.py). The game sends each until a heartbeat carrying it is answered.")
 
 
 class Accepted(BaseModel):
     status: str = Field(description='Always "ok": the app is paired with this world, and the game may run.')
+    orders: list[dict] = Field(default=[], description='The changes to the teams asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has "id" and "kind", and by kind: "move" (player, team, by: "host" or "player"), "spectate" (player), "leader" (team, player), "ally_offer" (team, to), "ally_leave" (team), "ally_set" (team, alliance: a name, or null for none), "defeat" (team), "restore" (team). The game carries each out by its own rules and says how it went in "results" of its next heartbeat; one is handed over again until then, so the game carries out an id once.')
+    setup_current: bool = Field(description="Whether the stamp sent is that of the setup submitted in the app. False = the setup was changed in the app since this world took it: the game holds every player still, and does not let the world's time pass, until the world is restarted and takes the new setup (GET /api/game/pairing/setup). True where the game sent no stamp, or no setup is submitted.")
 
 
 def game_of(link: GameLink) -> Game:
@@ -146,7 +168,7 @@ def game_of(link: GameLink) -> Game:
     if link.world_id:
         heard = aware(link.last_heard_at)
         world = World(id=link.world_id, name=link.world_name or "", paired_at=aware(link.paired_at),
-                      last_heard_at=heard, online=now() - heard <= ONLINE_WITHIN)
+                      last_heard_at=heard, online=now() - heard <= ONLINE_WITHIN, setup_current=link.setup_current is not False)
     return Game(has_key=link.key_hash is not None, world=world)
 
 
@@ -163,8 +185,9 @@ def game(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Gam
             responses={401: {"description": "Nobody is logged in."}, 503: {"description": "The database is not answering."}})
 def teams(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Roster:
     """For anyone logged in, player or host: the teams of the paired world and the players on each, as the
-    game last sent them with its heartbeat (POST /api/game/heartbeat). The game decides who is on which
-    team; nothing is changed from here. Null while the game has sent none, and again once the world is let
+    game last sent them with its heartbeat (POST /api/game/heartbeat), each with its leader, its alliance
+    and whether it is out of the game. The game decides who is on which team: a change is asked of it
+    with the routes under /api/game/teams, and shows here once the game has made it. Null while the game has sent none, and again once the world is let
     go of (a new key, or DELETE /api/game/world)."""
     link = link_of(db)
     return Roster(teams=json.loads(link.roster) if link.roster else None)
@@ -180,7 +203,7 @@ def make_key(db: Session = Depends(session), who: Login = Depends(host)) -> NewK
     link = link_of(db)
     key = new_key()
     link.key_hash = hashed(key)
-    link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = None
+    link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.setup_stamp = link.setup_current = None
     db.commit()
     return NewKey(pairing_key=key)
 
@@ -193,7 +216,7 @@ def delete_world(db: Session = Depends(session), who: Login = Depends(host)) -> 
     machine it is played on, are not touched: the app cannot reach them. A new key (POST /api/game/key)
     typed into that world pairs it again. Needs the host's login."""
     link = link_of(db)
-    link.key_hash = link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = None
+    link.key_hash = link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.setup_stamp = link.setup_current = None
     db.commit()
     return game_of(link)
 
@@ -215,7 +238,14 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
     """For the game, every five seconds, with the pairing key as "Authorization: Bearer <key>". The first
     world to send one is paired with the app. The game runs only while this answers 200; on any other
     answer, or none, it freezes. A world with teams sends them along, each with its players, and the app
-    keeps the last it was sent (GET /api/game/teams)."""
+    keeps the last it was sent (GET /api/game/teams). A game that keeps the stamp of its setup sends that
+    too: the answer's "setup_current" is false once the host has submitted a different setup in the app,
+    and the game then holds everyone still until the world is restarted with the new one. The answer also
+    hands the game the changes to its teams asked for in the app ("orders"), and the game says how each
+    went with its next heartbeat ("results"): see the routes under /api/game/teams."""
+    from .setup import submitted_stamp  # setup.py is built on this module
+    from .teams import settle, waiting  # and so is teams.py
+
     if link.world_id is None:
         link.world_id = beat.world_id
         link.paired_at = now()
@@ -226,7 +256,12 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
     if beat.teams is not None:
         link.roster = json.dumps([team.model_dump() for team in beat.teams])
     try:
+        wanted = submitted_stamp(db) if beat.setup_stamp else None
+        link.setup_stamp = beat.setup_stamp
+        link.setup_current = None if beat.setup_stamp is None else wanted is None or wanted == beat.setup_stamp
+        settle(db, link.world_id, beat.results)
+        orders = waiting(db, link.world_id)
         db.commit()
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem
-    return Accepted(status="ok")
+    return Accepted(status="ok", setup_current=link.setup_current is not False, orders=orders)

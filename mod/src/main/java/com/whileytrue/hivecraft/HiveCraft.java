@@ -2,18 +2,29 @@ package com.whileytrue.hivecraft;
 
 import com.whileytrue.hivecraft.chest.TeamChest;
 import com.whileytrue.hivecraft.compat.ForceFields;
+import com.whileytrue.hivecraft.compat.FtbClaims;
+import com.whileytrue.hivecraft.compat.FtbParties;
 import com.whileytrue.hivecraft.backpack.BackpackGear;
+import com.whileytrue.hivecraft.colony.ColonyRules;
+import com.whileytrue.hivecraft.hive.HiveLands;
 import com.whileytrue.hivecraft.hive.HiveMind;
 import com.whileytrue.hivecraft.hive.ReinforcedGlass;
 import com.whileytrue.hivecraft.compat.PeripheralTargets;
 import com.whileytrue.hivecraft.net.HudPayload;
 import com.whileytrue.hivecraft.potion.Trespass;
+import com.whileytrue.hivecraft.turtle.TurtleOwners;
+import com.whileytrue.hivecraft.potion.TrespassLimit;
 import com.whileytrue.hivecraft.net.SettingsChangePayload;
 import com.whileytrue.hivecraft.net.SettingsPayload;
 import com.whileytrue.hivecraft.net.SettingsRequestPayload;
 import com.whileytrue.hivecraft.world.Countdowns;
+import com.whileytrue.hivecraft.world.FirstStart;
 import com.whileytrue.hivecraft.world.HostSettings;
+import com.whileytrue.hivecraft.world.PocketLimit;
 import com.whileytrue.hivecraft.world.ServerSetup;
+import com.whileytrue.hivecraft.world.SetupSync;
+import com.whileytrue.hivecraft.world.TeamAlliances;
+import com.whileytrue.hivecraft.world.TeamLimits;
 import com.whileytrue.hivecraft.world.Teams;
 import com.whileytrue.hivecraft.world.LiveSettings;
 import com.whileytrue.hivecraft.world.WorldRules;
@@ -44,12 +55,24 @@ public class HiveCraft {
         HiveMind.register(modBus);
         // what v1's mod added, all of it built on CC: Tweaked (asked here: HiveKit cannot be loaded without it)
         if (ModList.get().isLoaded("computercraft")) HiveKit.register(modBus);
+        // whose each turtle is, and how many of a team's may load chunks: with CC: Tweaked, whose turtles they are
+        if (ModList.get().isLoaded("computercraft")) {
+            TurtleOwners.register();
+            NeoForge.EVENT_BUS.addListener(TurtleOwners::placing);
+            NeoForge.EVENT_BUS.addListener(TurtleOwners::tick);
+        }
         // the Backpack Manager and its link: only with CC: Tweaked and Sophisticated Backpacks installed
         // (asked here, not of BackpackGear: that class cannot even be loaded without CC: Tweaked)
         if (ModList.get().isLoaded("computercraft") && ModList.get().isLoaded("sophisticatedbackpacks")) BackpackGear.register(modBus);
         Trespass.register(modBus);
         // force fields that can be hit, and worked by a computer: only with Modular Force Field System installed
         if (ModList.get().isLoaded(ForceFields.MFFS)) ForceFields.register(modBus);
+        // the game's teams as FTB Teams parties: only with FTB Teams installed
+        if (ModList.get().isLoaded(FtbParties.FTB_TEAMS)) FtbParties.register(modBus);
+        // who may claim chunks and keep them loaded, and how many: only with FTB Chunks and FTB Teams installed
+        if (ModList.get().isLoaded(FtbClaims.FTB_CHUNKS) && ModList.get().isLoaded(FtbParties.FTB_TEAMS)) FtbClaims.register();
+        // where a colony may be founded, and what entering an enemy's does: only with MineColonies installed
+        if (ModList.get().isLoaded("minecolonies")) ColonyRules.register();
         // what the server tells every client: the counters in the corner of the screen, and to a player whose
         // game asks, the System settings and how the server is doing; and what the host's game asks changed
         modBus.addListener((RegisterPayloadHandlersEvent event) -> event.registrar("1")
@@ -64,7 +87,9 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
             HostSettings.applyTo(event.getServer());
             ServerSetup.applyTo(event.getServer());
+            SetupSync.applyTo(event.getServer()); // a world takes the app's setup each time it starts
             Teams.started(event.getServer()); // after the two above, which give a world its setup
+            TrespassLimit.started(event.getServer());
             WorldRules.started(event.getServer());
             WorldStart.started(event.getServer());
             Countdowns.started(event.getServer());
@@ -80,6 +105,7 @@ public class HiveCraft {
         });
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
             Teams.stopped();
+            TrespassLimit.stopped();
             WorldRules.stopped();
             WorldStart.stopped();
             Countdowns.stopped();
@@ -101,7 +127,19 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener(LiveSettings::commands);
         NeoForge.EVENT_BUS.addListener(WorldStart::commands);
         NeoForge.EVENT_BUS.addListener(Teams::commands);
+        NeoForge.EVENT_BUS.addListener(TeamAlliances::commands);
         NeoForge.EVENT_BUS.addListener(Teams::joined);
         NeoForge.EVENT_BUS.addListener(Teams::tick);
+        NeoForge.EVENT_BUS.addListener(HiveLands::placing); // before the limits: what is refused here is not counted
+        NeoForge.EVENT_BUS.addListener(TeamLimits::placing);
+        NeoForge.EVENT_BUS.addListener(PocketLimit::tick);
+        NeoForge.EVENT_BUS.addListener(PocketLimit::pickingUp);
+        NeoForge.EVENT_BUS.addListener(PocketLimit::left);
+        NeoForge.EVENT_BUS.addListener(PocketLimit::joined);
+        NeoForge.EVENT_BUS.addListener(FirstStart::tick);
+        NeoForge.EVENT_BUS.addListener(TrespassLimit::tick);
+        NeoForge.EVENT_BUS.addListener(TrespassLimit::pickingUp);
+        NeoForge.EVENT_BUS.addListener(TrespassLimit::left);
+        NeoForge.EVENT_BUS.addListener(TrespassLimit::joined);
     }
 }

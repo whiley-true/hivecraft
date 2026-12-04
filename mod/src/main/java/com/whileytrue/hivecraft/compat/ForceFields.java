@@ -63,7 +63,6 @@ public final class ForceFields {
         NeoForge.EVENT_BUS.addListener(ForceFields::projectileHit);
         NeoForge.EVENT_BUS.addListener(ForceFields::explosion);
         NeoForge.EVENT_BUS.addListener(ForceFields::mobHit);
-        NeoForge.EVENT_BUS.addListener(ForceFieldOwners::placing);
         if (ModList.get().isLoaded("computercraft")) {
             modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(ForceFieldPeripheral::register));
         }

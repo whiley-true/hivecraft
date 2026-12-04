@@ -2,6 +2,7 @@ package com.whileytrue.hivecraft.chest;
 
 import com.whileytrue.hivecraft.HiveConfig;
 import com.whileytrue.hivecraft.HiveCraft;
+import com.whileytrue.hivecraft.world.TeamLimits;
 import com.whileytrue.hivecraft.world.Teams;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -49,7 +50,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * of the team can open one. Anyone can break a chest, and breaking it spills nothing.
  *
  * <p>Only a player can place one: a chest a turtle or a machine placed would be no team's. A team
- * may be held to a number of chests ({@code chests_per_team}), and machines may be let put items
+ * may be held to a number of chests ({@code chests_per_team}, counted by {@link TeamLimits}), and machines may be let put items
  * in, never take them out ({@code machines_can_fill}).
  */
 public final class TeamChest {
@@ -93,21 +94,8 @@ public final class TeamChest {
      */
     public static boolean claim(ServerLevel level, BlockPos pos, Player player) {
         MinecraftServer server = level.getServer();
+        if (!TeamLimits.place(level, pos, player, TeamLimits.Kind.CHEST)) return false;
         UUID team = Teams.of(player);
-        TeamChestStorage storage = TeamChestStorage.get(server);
-        TeamChestStorage.Stash stash = storage.stash(team);
-        GlobalPos here = GlobalPos.of(level.dimension(), pos.immutable());
-        int limit = HiveConfig.CHESTS_PER_TEAM.get();
-        if (limit > 0 && !player.isCreative()) {
-            stash.placed.removeIf(place -> !place.equals(here) && gone(server, place));
-            if (stash.placed.size() >= limit && !stash.placed.contains(here)) {
-                player.displayClientMessage(Component.translatable("hivecraft.team_chest.limit", limit), true);
-                storage.setDirty();
-                return false;
-            }
-        }
-        stash.placed.add(here);
-        storage.setDirty();
         if (level.getBlockEntity(pos) instanceof TeamChestBlockEntity chest) {
             chest.show(team, Teams.colour(team), Teams.name(server, team));
         }
@@ -152,8 +140,7 @@ public final class TeamChest {
     /** A chest that is gone is no longer counted against its team. */
     static void removed(ServerLevel level, BlockPos pos, TeamChestBlockEntity chest) {
         if (chest.team() == null) return;
-        TeamChestStorage storage = TeamChestStorage.get(level.getServer());
-        if (storage.stash(chest.team()).placed.remove(GlobalPos.of(level.dimension(), pos.immutable()))) storage.setDirty();
+        TeamLimits.removed(level.getServer(), chest.team(), TeamLimits.Kind.CHEST, GlobalPos.of(level.dimension(), pos.immutable()));
     }
 
     /**
@@ -170,13 +157,6 @@ public final class TeamChest {
                 return ItemStack.EMPTY;
             }
         };
-    }
-
-    /** Whether the chest written down at this place is known to be gone. */
-    private static boolean gone(MinecraftServer server, GlobalPos pos) {
-        ServerLevel level = server.getLevel(pos.dimension());
-        if (level == null) return true;
-        return level.isLoaded(pos.pos()) && !level.getBlockState(pos.pos()).is(BLOCK.get());
     }
 
     private static MenuType<ChestMenu> menuOf(int rows) {

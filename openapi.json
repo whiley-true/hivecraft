@@ -64,13 +64,13 @@
           "login"
         ],
         "summary": "Log in as a player",
-        "description": "Logs this browser in as a player the host has added (POST /api/players), with their Minecraft name,\nwhatever its capitals, and their password. Sets the hc_session cookie. While the password is still the\ntemporary one the host gave them, \"temporary\" is true in the answer: the app's pages then ask them to\nchoose their own first (POST /api/auth/password). A player can read the wiki and see the paired world;\nthe game's setup, the pairing key and the players stay the host's.",
+        "description": "Logs this browser in as a player the host has added (POST /api/players), with their Minecraft name,\nwhatever its capitals, and the password they chose from their invite link (POST /api/auth/invite/{token}).\nSets the hc_session cookie. \"spectator\" says whether they mean to watch the game and not play it: it is\nkept with the player, replacing what they said the time before, and the host sees it among the players.\nA player who has not used their invite link yet has no password, and cannot log in here. A player can\nread the wiki and see the paired world; the game's setup, the pairing key and the players stay the\nhost's.",
         "operationId": "player_login_api_auth_player_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NamePassword"
+                "$ref": "#/components/schemas/PlayerLogin"
               }
             }
           },
@@ -111,8 +111,8 @@
         "tags": [
           "login"
         ],
-        "summary": "A player chooses their own password",
-        "description": "For the player logged in: replaces their password with one of their own, of which only a salted hash\nis kept. While they are on the temporary password the host gave them nothing more is needed, and the\nhost can no longer read their password afterwards; later changes need their current password too.\nThey stay logged in. Not for the host's own login.",
+        "summary": "A player changes their password",
+        "description": "For the player logged in: replaces their password with another, of which only a salted hash is kept.\nNeeds the password they have now. They stay logged in. Not for the host's own login. A player who has\nforgotten theirs asks the host to invite them again (POST /api/players/{username}/invite).",
         "operationId": "choose_password_api_auth_password_post",
         "parameters": [
           {
@@ -158,6 +158,112 @@
           },
           "403": {
             "description": "The host is logged in: this is for players."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/invite/{token}": {
+      "get": {
+        "tags": [
+          "login"
+        ],
+        "summary": "Who an invite link is for",
+        "description": "For the invite page, which a player opens from the link their host sent them: the Minecraft name the\nlink is for, and when it runs out. Nothing is changed by asking. Anyone holding the link may ask: the\nrandom word in it is what lets them.",
+        "operationId": "read_invite_api_auth_invite__token__get",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invite"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link was never made, was used already, was replaced by a newer one, or has run out."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "login"
+        ],
+        "summary": "Accept an invite: choose a password and log in",
+        "description": "For a player holding an invite link: sets their password, of which only a salted hash is kept, and\nlogs this browser in as them (the hc_session cookie). The link is used up by it: it cannot be opened\nagain, and the host can no longer read it. The host never sees the password.",
+        "operationId": "accept_invite_api_auth_invite__token__post",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Accept"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Login"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link was never made, was used already, was replaced by a newer one, or has run out."
           },
           "503": {
             "description": "The database is not answering."
@@ -420,13 +526,154 @@
         }
       }
     },
+    "/api/config": {
+      "get": {
+        "tags": [
+          "app config"
+        ],
+        "summary": "The app's own settings",
+        "description": "For the host: the app's own settings: the address it is reached at from outside (domain, https and\npath prefix, which invite links are written with), the address players join the game on, how long an\ninvite link and a login last, and where players ask for help. The starting values while none were\nsaved. Needs the host's login.",
+        "operationId": "read_config_api_config_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Config"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "app config"
+        ],
+        "summary": "Change the app's own settings",
+        "description": "For the host: replaces the app's own settings; any left out take their starting value. The links\nthe app writes from then on, the invite links already made among them, use the new address. A shorter\nlogin or invite time counts from when each was made, so some may run out at once. Needs the host's\nlogin.",
+        "operationId": "write_config_api_config_put",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Config"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "422": {
+            "description": "Something sent is not a value the setting can have."
+          },
+          "503": {
+            "description": "The database is not answering."
+          }
+        }
+      }
+    },
+    "/api/config/public": {
+      "get": {
+        "tags": [
+          "app config"
+        ],
+        "summary": "What anyone may know of the app's settings",
+        "description": "For the login and invite pages, before anyone is logged in: where players ask the host for help.\nNothing else of the app's settings is given. Anyone may ask.",
+        "operationId": "public_config_api_config_public_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/players": {
       "get": {
         "tags": [
           "players"
         ],
         "summary": "The players who may log in",
-        "description": "For the host: every player who may log in to the app, the host's own entry first and the rest by\nname. A player still on the temporary password the host was given has it here, to be sent to them; the\npassword a player chose is never given. The host's own entry is made the first time this is asked for.",
+        "description": "For the host: every player who may log in to the app, the host's own entry first and the rest by\nname. A player who has not used their invite link yet has it here, to be sent to them; a password is\nnever given. Each has whether they said they mean to watch the game as a spectator. The host's own\nentry is made the first time this is asked for.",
         "operationId": "players_api_players_get",
         "parameters": [
           {
@@ -487,7 +734,7 @@
           "players"
         ],
         "summary": "Add a player",
-        "description": "For the host: adds a player by Minecraft name and makes them a temporary password, given in the\nanswer (and by GET /api/players until they choose their own). The host sends it to them; they log in\nwith it on the Player tab and are asked to choose their own. 409 for a name already in the list,\nwhatever its capitals.",
+        "description": "For the host: adds a player by Minecraft name and makes them an invite link, given in the answer\n(and by GET /api/players until they use it). The host sends it to them; they open it, choose their\npassword and are logged in. The host is never shown a password. 409 for a name already in the list,\nwhatever its capitals.",
         "operationId": "add_player_api_players_post",
         "parameters": [
           {
@@ -559,7 +806,7 @@
           "players"
         ],
         "summary": "Change a player's name",
-        "description": "For the host: gives a player another Minecraft name, for one typed wrong or changed since. Their\npassword stays as it is, and they are logged out wherever they were logged in: they log in again\nwith the new name. Not for the host's own entry.",
+        "description": "For the host: gives a player another Minecraft name, for one typed wrong or changed since. Their\npassword, or the invite link they have not used yet, stays as it is, and they are logged out wherever\nthey were logged in: they log in again with the new name. Not for the host's own entry.",
         "operationId": "rename_player_api_players__username__put",
         "parameters": [
           {
@@ -641,7 +888,7 @@
           "players"
         ],
         "summary": "Remove a player",
-        "description": "For the host: takes a player off the list. They can no longer log in, and are logged out wherever\nthey were. Nothing in a game changes. Not for the host's own entry.",
+        "description": "For the host: takes a player off the list. They can no longer log in, their invite link stops\nworking, and they are logged out wherever they were. Nothing in a game changes. Not for the host's own\nentry.",
         "operationId": "remove_player_api_players__username__delete",
         "parameters": [
           {
@@ -709,14 +956,14 @@
         }
       }
     },
-    "/api/players/{username}/password": {
+    "/api/players/{username}/invite": {
       "post": {
         "tags": [
           "players"
         ],
-        "summary": "Give a player a new temporary password",
-        "description": "For the host: replaces a player's password, which the host cannot see, with a new temporary one,\ngiven in the answer for the host to send them. The password they had stops working and they are logged\nout wherever they were logged in; they choose their own again the next time they log in. Works for the\nhost's own entry too: it changes nothing about the host's login.",
-        "operationId": "reset_password_api_players__username__password_post",
+        "summary": "Make a player a new invite link",
+        "description": "For the host: makes a player a new invite link, given in the answer for the host to send them. The\nlink they had, used or not, stops working. For a player who had chosen a password this is how a\nforgotten one is replaced: the password stops working and they are logged out wherever they were\nlogged in, until they choose another from the new link. Works for the host's own entry too: it changes\nnothing about the host's login.",
+        "operationId": "invite_again_api_players__username__invite_post",
         "parameters": [
           {
             "name": "username",
@@ -842,7 +1089,7 @@
           "game"
         ],
         "summary": "The game's teams and who is on which",
-        "description": "For anyone logged in, player or host: the teams of the paired world and the players on each, as the\ngame last sent them with its heartbeat (POST /api/game/heartbeat). The game decides who is on which\nteam; nothing is changed from here. Null while the game has sent none, and again once the world is let\ngo of (a new key, or DELETE /api/game/world).",
+        "description": "For anyone logged in, player or host: the teams of the paired world and the players on each, as the\ngame last sent them with its heartbeat (POST /api/game/heartbeat), each with its leader, its alliance\nand whether it is out of the game. The game decides who is on which team: a change is asked of it\nwith the routes under /api/game/teams, and shows here once the game has made it. Null while the game has sent none, and again once the world is let\ngo of (a new key, or DELETE /api/game/world).",
         "operationId": "teams_api_game_teams_get",
         "parameters": [
           {
@@ -1072,7 +1319,7 @@
           "game"
         ],
         "summary": "The game says its world is running",
-        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams).",
+        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one. The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams.",
         "operationId": "heartbeat_api_game_heartbeat_post",
         "parameters": [
           {
@@ -1464,7 +1711,7 @@
           "game setup"
         ],
         "summary": "The saved setup, as the game reads it",
-        "description": "For whoever holds the pairing key (\"Authorization: Bearer <key>\"): the setup the host submitted in the\napp (never the draft), in the JSON the game keeps in a world. A world is created from it and from nothing else: cli.py\nserver-setup asks for it to set a dedicated server up, and the game's Host Game screen to create a\nworld on the host's own PC. A team's flag, anthem and war cry are named in it by id and file name:\neach is fetched with GET /api/game/pairing/files/{id}. Nothing is changed by asking.",
+        "description": "For whoever holds the pairing key (\"Authorization: Bearer <key>\"): the setup the host submitted in the\napp (never the draft), in the JSON the game keeps in a world. A world is created from it and from nothing else: cli.py\nserver-setup asks for it to set a dedicated server up, and the game's Host Game screen to create a\nworld on the host's own PC. A world that is running asks again each time it starts, and takes the\nsetup given as its own: that is how a setup changed in the app reaches a world (its \"stamp\" is what the\nheartbeat is checked against). A team's flag, anthem and war cry are named in it by id and file name:\neach is fetched with GET /api/game/pairing/files/{id}. Nothing is changed by asking.",
         "operationId": "setup_for_game_api_game_pairing_setup_get",
         "parameters": [
           {
@@ -1708,6 +1955,814 @@
           },
           "404": {
             "description": "There is no such file."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/mine": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "What whoever is logged in may do with the teams",
+        "description": "For anyone logged in: the team the game has them on, whether they lead it, and which of the changes\nunder /api/game/teams they may ask for, by the submitted setup and the teams as the game last sent\nthem. A page shows only the buttons these allow. All false, but for the host's \"manages\", while the\ngame has sent no teams. The game may still refuse what is allowed here (a full team).",
+        "operationId": "mine_api_game_teams_mine_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mine"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/orders": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "The changes asked for, and how each went",
+        "description": "For anyone logged in: the latest 50 orders, newest first, each with whether the game has carried it\nout. The host sees everyone's; a player sees their own.",
+        "operationId": "orders_api_game_teams_orders_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Orders"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/orders/{order_id}": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "One change asked for, and how it went",
+        "description": "For whoever asked, and the host: one order, to ask again until it is no longer \"waiting\". The game\nanswers within two heartbeats, ten seconds; after a minute without an answer it is refused.",
+        "operationId": "one_order_api_game_teams_orders__order_id__get",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "404": {
+            "description": "There is no such order, or it is another player's."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/players": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Put a player on a team",
+        "description": "Moves a player to the team of this number, off whichever they were on. The host may move anyone, to\nany team, the team of the defeated (0) too. A player may move only themself: with no team, where the\nsetup has new players pick their own (or the players of a defeated team); from one team to another,\nwhere the setup has team switching on. Where switching is limited, only the host moves them. The game\nstill refuses a full team, and one that is out of the game. Answers with the order, waiting.",
+        "operationId": "move_api_game_teams__team__players_post",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerNamed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in may not ask for this: detail says who may."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "409": {
+            "description": "It cannot be asked now: the game is not running, has no teams, or its setup does not allow it. detail says which."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/spectators": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Make a player a spectator",
+        "description": "For the host: takes a player off their team to watch the game. The game refuses where the setup has\nno room for another spectator. Answers with the order, waiting.",
+        "operationId": "spectate_api_game_teams_spectators_post",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerNamed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in may not ask for this: detail says who may."
+          },
+          "409": {
+            "description": "It cannot be asked now: the game is not running, has no teams, or its setup does not allow it. detail says which."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/leader": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Name a team's leader",
+        "description": "Names one of a team's players its leader: the one who makes and leaves its alliances. For the host,\nand for the team's present leader, who hands the lead over. The player must be on the team. Answers\nwith the order, waiting.",
+        "operationId": "lead_api_game_teams__team__leader_put",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerNamed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in may not ask for this: detail says who may."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "409": {
+            "description": "It cannot be asked now: the game is not running, has no teams, or its setup does not allow it. detail says which."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/alliance/offers": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Offer another team an alliance",
+        "description": "For the leader of the team of this number, where the setup has alliances that can change: offers\nanother team an alliance. When each of two teams has offered the other they are allied, so this is\nalso how an offer is taken up (a team's \"offers\", in GET /api/game/teams, are the teams that have\noffered it one). Not for the host, who sets alliances outright (PUT /api/game/teams/{team}/alliance).\nAnswers with the order, waiting.",
+        "operationId": "offer_api_game_teams__team__alliance_offers_post",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamNumbered"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in may not ask for this: detail says who may."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "409": {
+            "description": "It cannot be asked now: the game is not running, has no teams, or its setup does not allow it. detail says which."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/alliance": {
+      "delete": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Take a team out of its alliance",
+        "description": "Takes the team of this number out of its alliance; a team left alone in an alliance is then in none.\nFor the team's leader, where the setup has alliances that can change, and for the host whatever the\nsetup says of changing. Answers with the order, waiting.",
+        "operationId": "leave_api_game_teams__team__alliance_delete",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in may not ask for this: detail says who may."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "409": {
+            "description": "It cannot be asked now: the game is not running, has no teams, or its setup does not allow it. detail says which."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Put a team in an alliance",
+        "description": "For the host: puts the team of this number in the alliance of this name, out of any it was in,\nwhatever the setup says of alliances changing. Teams given the same name are allied; a name no team\nhas starts a new alliance. Not the team of the defeated. Answers with the order, waiting.",
+        "operationId": "ally_api_game_teams__team__alliance_put",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllianceNamed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in may not ask for this: detail says who may."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "409": {
+            "description": "It cannot be asked now: the game is not running, has no teams, or its setup does not allow it. detail says which."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/defeat": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Put a team out of the game",
+        "description": "For the host: the team of this number is defeated. Its players go where the setup sends the\ndefeated, it leaves its alliance, and it takes no more players. Not the team of the defeated itself.\nAnswers with the order, waiting.",
+        "operationId": "defeat_api_game_teams__team__defeat_post",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in may not ask for this: detail says who may."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "409": {
+            "description": "It cannot be asked now: the game is not running, has no teams, or its setup does not allow it. detail says which."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/restore": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Let a defeated team back into the game",
+        "description": "For the host: a defeated team is in the game again and takes players. The players it had stay where\nthey went when it fell; the host moves them back. Answers with the order, waiting.",
+        "operationId": "restore_api_game_teams__team__restore_post",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in may not ask for this: detail says who may."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "409": {
+            "description": "It cannot be asked now: the game is not running, has no teams, or its setup does not allow it. detail says which."
           },
           "503": {
             "description": "The database is not answering."
@@ -2393,19 +3448,130 @@
   },
   "components": {
     "schemas": {
+      "Accept": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 8,
+            "title": "Password",
+            "description": "The password they want: 8 letters at least."
+          },
+          "spectator": {
+            "type": "boolean",
+            "title": "Spectator",
+            "description": "Whether they mean to join the game to watch it, in spectator mode, and not to play.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "Accept"
+      },
       "Accepted": {
         "properties": {
           "status": {
             "type": "string",
             "title": "Status",
             "description": "Always \"ok\": the app is paired with this world, and the game may run."
+          },
+          "orders": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Orders",
+            "description": "The changes to the teams asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has \"id\" and \"kind\", and by kind: \"move\" (player, team, by: \"host\" or \"player\"), \"spectate\" (player), \"leader\" (team, player), \"ally_offer\" (team, to), \"ally_leave\" (team), \"ally_set\" (team, alliance: a name, or null for none), \"defeat\" (team), \"restore\" (team). The game carries each out by its own rules and says how it went in \"results\" of its next heartbeat; one is handed over again until then, so the game carries out an id once.",
+            "default": []
+          },
+          "setup_current": {
+            "type": "boolean",
+            "title": "Setup Current",
+            "description": "Whether the stamp sent is that of the setup submitted in the app. False = the setup was changed in the app since this world took it: the game holds every player still, and does not let the world's time pass, until the world is restarted and takes the new setup (GET /api/game/pairing/setup). True where the game sent no stamp, or no setup is submitted."
           }
         },
         "type": "object",
         "required": [
-          "status"
+          "status",
+          "setup_current"
         ],
         "title": "Accepted"
+      },
+      "AllianceNamed": {
+        "properties": {
+          "alliance": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "pattern": "^[^\\s].*$",
+            "title": "Alliance",
+            "description": "The alliance's name. Teams with the same one are allied."
+          }
+        },
+        "type": "object",
+        "required": [
+          "alliance"
+        ],
+        "title": "AllianceNamed"
+      },
+      "AppConfig": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "maxLength": 260,
+            "title": "Domain",
+            "description": "The address people outside reach this app at, as in hive.example.com or 203.0.113.7:8200: a name or number, with a port if it is not the usual one. No http:// and no path. Empty = not set: links are written for the address the host's own browser is on.",
+            "default": ""
+          },
+          "https": {
+            "type": "boolean",
+            "title": "Https",
+            "description": "Whether that address is reached over https. Off = http, for an address with no certificate.",
+            "default": true
+          },
+          "url_prefix": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Url Prefix",
+            "description": "The path this app sits under at that address, as in /hivecraft, where a proxy in front of it serves it from there. Empty = it is at the top.",
+            "default": ""
+          },
+          "game_address": {
+            "type": "string",
+            "maxLength": 260,
+            "title": "Game Address",
+            "description": "The address players type into Minecraft to join the game, where it is not the app's own: a name or number, with no port (the port is the setup's). Empty = the same as the app's.",
+            "default": ""
+          },
+          "invite_days": {
+            "type": "integer",
+            "maximum": 90.0,
+            "minimum": 0.0,
+            "title": "Invite Days",
+            "description": "How many days a player's invite link works for. 0 = it never runs out.",
+            "default": 7
+          },
+          "login_days": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Login Days",
+            "description": "How many days a browser stays logged in.",
+            "default": 30
+          },
+          "support_link": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Support Link",
+            "description": "Where players ask the host for help, as in a Discord invite: shown on the login and invite pages. An https:// or http:// address, or empty for none.",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "AppConfig"
       },
       "Change": {
         "properties": {
@@ -2438,6 +3604,70 @@
         },
         "type": "object",
         "title": "Change"
+      },
+      "Config": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "maxLength": 260,
+            "title": "Domain",
+            "description": "The address people outside reach this app at, as in hive.example.com or 203.0.113.7:8200: a name or number, with a port if it is not the usual one. No http:// and no path. Empty = not set: links are written for the address the host's own browser is on.",
+            "default": ""
+          },
+          "https": {
+            "type": "boolean",
+            "title": "Https",
+            "description": "Whether that address is reached over https. Off = http, for an address with no certificate.",
+            "default": true
+          },
+          "url_prefix": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Url Prefix",
+            "description": "The path this app sits under at that address, as in /hivecraft, where a proxy in front of it serves it from there. Empty = it is at the top.",
+            "default": ""
+          },
+          "game_address": {
+            "type": "string",
+            "maxLength": 260,
+            "title": "Game Address",
+            "description": "The address players type into Minecraft to join the game, where it is not the app's own: a name or number, with no port (the port is the setup's). Empty = the same as the app's.",
+            "default": ""
+          },
+          "invite_days": {
+            "type": "integer",
+            "maximum": 90.0,
+            "minimum": 0.0,
+            "title": "Invite Days",
+            "description": "How many days a player's invite link works for. 0 = it never runs out.",
+            "default": 7
+          },
+          "login_days": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Login Days",
+            "description": "How many days a browser stays logged in.",
+            "default": 30
+          },
+          "support_link": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Support Link",
+            "description": "Where players ask the host for help, as in a Discord invite: shown on the login and invite pages. An https:// or http:// address, or empty for none.",
+            "default": ""
+          },
+          "base_url": {
+            "type": "string",
+            "title": "Base Url",
+            "description": "The address links are written with, made of the three settings above, as in https://hive.example.com/hivecraft. Empty while no address is set."
+          }
+        },
+        "type": "object",
+        "required": [
+          "base_url"
+        ],
+        "title": "Config"
       },
       "Deleted": {
         "properties": {
@@ -2472,12 +3702,25 @@
             ],
             "title": "Setup",
             "description": "The setup as the game keeps it in a world: system, teams, network, world, win_conditions, hivecraft."
+          },
+          "stamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stamp",
+            "description": "The setup's stamp: a short word that changes whenever the setup does. The game keeps it with the setup it runs and sends it with each heartbeat (POST /api/game/heartbeat), which is how a change made in the app since is noticed. Null with no setup."
           }
         },
         "type": "object",
         "required": [
           "saved",
-          "setup"
+          "setup",
+          "stamp"
         ],
         "title": "ForGame"
       },
@@ -2562,7 +3805,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "\"number\", \"choice\" (one of options), \"many\" or \"picks\" (a list from options; picks are shown as tick boxes in one row), \"flag\" (true or false), \"text\", or \"list\" (a list of ids, which may be sent as text separated by commas)."
+            "description": "\"number\", \"choice\" (one of options), \"many\" (a list from options, each shown in a row of its own with the settings that hang on it beside it) or \"picks\" (a list from options, shown as tick boxes in one row), \"flag\" (true or false), \"text\", or \"list\" (a list of ids, which may be sent as text separated by commas)."
           },
           "label": {
             "type": "string",
@@ -2795,6 +4038,29 @@
             ],
             "title": "Teams",
             "description": "The game's teams and who is on which. Left out by a world with no teams, and what the app has is then kept."
+          },
+          "setup_stamp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup Stamp",
+            "description": "The stamp of the setup the world runs, as GET /api/game/pairing/setup gave it. Left out by a game that keeps none: nothing is then checked."
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/OrderResult"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Results",
+            "description": "How the orders an earlier answer handed the game went (teams.py). The game sends each until a heartbeat carrying it is answered.",
+            "default": []
           }
         },
         "type": "object",
@@ -2880,6 +4146,34 @@
         ],
         "title": "Impact"
       },
+      "Invite": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username",
+            "description": "The Minecraft name of the player the link is for."
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At",
+            "description": "When the link stops working, or null: it never runs out."
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "expires_at"
+        ],
+        "title": "Invite"
+      },
       "Listed": {
         "properties": {
           "id": {
@@ -2930,12 +4224,6 @@
             "type": "string",
             "title": "Username",
             "description": "Their Minecraft name."
-          },
-          "temporary": {
-            "type": "boolean",
-            "title": "Temporary",
-            "description": "For a player: whether they are still on the password the host gave them, and have to choose their own (POST /api/auth/password) before anything else.",
-            "default": false
           }
         },
         "type": "object",
@@ -2995,6 +4283,69 @@
           "pregeneration_chunks_per_second"
         ],
         "title": "Machine"
+      },
+      "Mine": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "description": "\"host\" or \"player\"."
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team",
+            "description": "The number of the team the game has the caller on; null on none (a spectator, someone yet to join, or a host who does not play)."
+          },
+          "leader": {
+            "type": "boolean",
+            "title": "Leader",
+            "description": "Whether the caller leads that team."
+          },
+          "may_join": {
+            "type": "boolean",
+            "title": "May Join",
+            "description": "Whether the caller, on no team, may pick one (POST /api/game/teams/{team}/players with their own name)."
+          },
+          "may_switch": {
+            "type": "boolean",
+            "title": "May Switch",
+            "description": "Whether the caller, on a team, may move themself to another."
+          },
+          "may_ally": {
+            "type": "boolean",
+            "title": "May Ally",
+            "description": "Whether the caller may offer and leave alliances for their team: they lead it, and the setup has alliances that can change."
+          },
+          "may_hand_over": {
+            "type": "boolean",
+            "title": "May Hand Over",
+            "description": "Whether the caller may name another of their team's players its leader: they lead it."
+          },
+          "manages": {
+            "type": "boolean",
+            "title": "Manages",
+            "description": "Whether the caller may do everything else: move anyone, make spectators, name leaders, set alliances, defeat and restore teams. The host."
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "team",
+          "leader",
+          "may_join",
+          "may_switch",
+          "may_ally",
+          "may_hand_over",
+          "manages"
+        ],
+        "title": "Mine"
       },
       "NamePassword": {
         "properties": {
@@ -3098,8 +4449,7 @@
             "type": "string",
             "maxLength": 200,
             "title": "Current",
-            "description": "The password they have now. Not needed while that is the temporary one the host gave them.",
-            "default": ""
+            "description": "The password they have now."
           },
           "new": {
             "type": "string",
@@ -3111,9 +4461,119 @@
         },
         "type": "object",
         "required": [
+          "current",
           "new"
         ],
         "title": "NewPassword"
+      },
+      "Order": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The order's number."
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "What was asked: \"move\", \"spectate\", \"leader\", \"ally_offer\", \"ally_leave\", \"ally_set\", \"defeat\" or \"restore\"."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "\"waiting\": the game has not said yet (it is handed the order with its next heartbeat, within five seconds). \"done\": the game carried it out. \"refused\": it did not; message says why."
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message",
+            "description": "What the game said of it; null while it waits."
+          },
+          "asked_by": {
+            "type": "string",
+            "title": "Asked By",
+            "description": "Who asked, by the name they are logged in with."
+          },
+          "asked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Asked At"
+          },
+          "settled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settled At",
+            "description": "When the game said how it went; null while it waits."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "message",
+          "asked_by",
+          "asked_at",
+          "settled_at"
+        ],
+        "title": "Order"
+      },
+      "OrderResult": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The order's number, as a heartbeat's answer gave it."
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Whether the game carried it out."
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Message",
+            "description": "What the game says of it, in a line: what was done, or why not.",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "ok"
+        ],
+        "title": "OrderResult"
+      },
+      "Orders": {
+        "properties": {
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/Order"
+            },
+            "type": "array",
+            "title": "Orders",
+            "description": "The latest orders, newest first: all of them for the host, a player's own for a player."
+          }
+        },
+        "type": "object",
+        "required": [
+          "orders"
+        ],
+        "title": "Orders"
       },
       "Pairing": {
         "properties": {
@@ -3167,7 +4627,7 @@
             "title": "Is Host",
             "description": "Whether this is the host's own entry. It cannot be renamed or removed, and its password is not the host's login password."
           },
-          "temporary_password": {
+          "invite_link": {
             "anyOf": [
               {
                 "type": "string"
@@ -3176,8 +4636,31 @@
                 "type": "null"
               }
             ],
-            "title": "Temporary Password",
-            "description": "The password the host was given to send them, while they have not chosen their own; null once they have, and it cannot be read from then on."
+            "title": "Invite Link",
+            "description": "The link to send them, where they choose their password, while they have not used it; null once they have. A whole address where App config has the app's domain, else a path (/invite/...) to put the app's address before."
+          },
+          "invite_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Expires At",
+            "description": "When that link stops working; null for no link, or one that never runs out."
+          },
+          "invite_expired": {
+            "type": "boolean",
+            "title": "Invite Expired",
+            "description": "Whether the link has run out: it no longer works, and a new one has to be made (POST /api/players/{username}/invite)."
+          },
+          "spectator": {
+            "type": "boolean",
+            "title": "Spectator",
+            "description": "Whether they said, the last time they logged in, that they mean to watch the game in spectator mode and not play."
           },
           "added_at": {
             "type": "string",
@@ -3190,10 +4673,70 @@
         "required": [
           "username",
           "is_host",
-          "temporary_password",
+          "invite_link",
+          "invite_expires_at",
+          "invite_expired",
+          "spectator",
           "added_at"
         ],
         "title": "Player"
+      },
+      "PlayerLogin": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]{1,16}$",
+            "title": "Username",
+            "description": "A Minecraft name: letters, numbers and _, 16 at most."
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Password"
+          },
+          "spectator": {
+            "type": "boolean",
+            "title": "Spectator",
+            "description": "Whether they mean to join the game to watch it, in spectator mode, and not to play. Kept with the player, for the host to see.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "PlayerLogin"
+      },
+      "PlayerNamed": {
+        "properties": {
+          "player": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]{1,16}$",
+            "title": "Player",
+            "description": "A Minecraft name."
+          }
+        },
+        "type": "object",
+        "required": [
+          "player"
+        ],
+        "title": "PlayerNamed"
+      },
+      "PublicConfig": {
+        "properties": {
+          "support_link": {
+            "type": "string",
+            "title": "Support Link",
+            "description": "Where players ask the host for help, or empty."
+          }
+        },
+        "type": "object",
+        "required": [
+          "support_link"
+        ],
+        "title": "PublicConfig"
       },
       "Recommended": {
         "properties": {
@@ -3326,6 +4869,48 @@
             "maxItems": 200,
             "title": "Players",
             "description": "The players on the team, by name."
+          },
+          "leader": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leader",
+            "description": "The id of the player who leads the team: the one who makes and leaves its alliances. Null for a team with no players."
+          },
+          "alliance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alliance",
+            "description": "The name of the alliance the team is in; teams with the same one are allied. Null = it is in none."
+          },
+          "defeated": {
+            "type": "boolean",
+            "title": "Defeated",
+            "description": "Whether the team is out of the game: it takes no player.",
+            "default": false
+          },
+          "offers": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Offers",
+            "description": "The numbers of the teams that have offered this one an alliance it has not taken up.",
+            "default": []
           }
         },
         "type": "object",
@@ -3450,6 +5035,22 @@
           "host_names"
         ],
         "title": "State"
+      },
+      "TeamNumbered": {
+        "properties": {
+          "team": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Team",
+            "description": "The number of the team the alliance is offered to."
+          }
+        },
+        "type": "object",
+        "required": [
+          "team"
+        ],
+        "title": "TeamNumbered"
       },
       "Ticket": {
         "properties": {
@@ -3827,6 +5428,11 @@
             "type": "boolean",
             "title": "Online",
             "description": "Whether a heartbeat came in the last 15 seconds: the game is running."
+          },
+          "setup_current": {
+            "type": "boolean",
+            "title": "Setup Current",
+            "description": "Whether the world runs the setup that is submitted in the app, as of its last heartbeat. False = the setup was changed in the app since the world last started: the game holds everyone still until the world is restarted, which takes the new setup. True for a game that sends no stamp."
           }
         },
         "type": "object",
@@ -3835,7 +5441,8 @@
           "name",
           "paired_at",
           "last_heard_at",
-          "online"
+          "online",
+          "setup_current"
         ],
         "title": "World"
       }

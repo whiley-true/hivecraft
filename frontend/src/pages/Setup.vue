@@ -747,7 +747,7 @@ onMounted(() => {
             </template>
 
             <p v-if="section.intro" class="intro">{{ section.intro }}</p>
-            <div class="table" :class="{ weighed: section.id === 'performance', roomy: section.id === 'victory' }" role="table">
+            <div class="table" :class="{ weighed: section.id === 'performance', roomy: section.id === 'victory' || section.id === 'mod' }" role="table">
               <div class="row head" role="row">
                 <span role="columnheader">Config</span>
                 <span role="columnheader">Value</span>
@@ -758,7 +758,7 @@ onMounted(() => {
               <div v-for="group in groups(section)" :key="group.fields[0].id" class="group" :class="{ boxed: group.heading, ruled: group.heading === '' }">
               <h4 v-if="group.heading">{{ group.heading }}</h4>
               <template v-for="field in group.fields" :key="field.id">
-                <template v-if="field.kind === 'many'">
+                <template v-if="field.kind === 'many' && applies(field)">
                   <div class="row" role="row">
                     <span class="config" role="cell">{{ field.label }}</span>
                     <div class="value muted" role="cell">{{ choices[field.id].length ? choices[field.id].length + " chosen" : "None chosen" }}</div>
@@ -772,10 +772,11 @@ onMounted(() => {
                     <label class="config option" role="cell"><input v-model="choices[field.id]" type="checkbox" :value="option" /> {{ words }}</label>
                     <div class="value beside" role="cell">
                       <template v-if="choices[field.id].includes(option)">
-                        <label v-for="sub in besideOf(field, String(option))" :key="sub.id" class="sub">
+                        <!-- a row of tick boxes has labels of its own: it cannot sit inside one -->
+                        <component :is="sub.kind === 'picks' ? 'div' : 'label'" v-for="sub in besideOf(field, String(option))" :key="sub.id" class="sub" :title="`${sub.help} ${says(sub)}`">
                           {{ sub.label }}
                           <FieldInput v-model="choices[sub.id]" :field="sub" :title="`${sub.help} ${says(sub)}`" />
-                        </label>
+                        </component>
                       </template>
                     </div>
                     <p class="description" role="cell">{{ field.says[option] }}</p>
@@ -1230,7 +1231,8 @@ h3 {
 .weighed .row {
   grid-template-columns: minmax(0, 300px) minmax(0, 200px) minmax(0, 170px) minmax(0, 1fr) 96px;
 }
-/* the Victory page's ways to win have their own settings beside them: the values get more room */
+/* the Victory page's ways to win, and the Mod page's raids, have their own settings beside them: the values
+   get more room */
 .roomy .row {
   grid-template-columns: minmax(0, 260px) minmax(0, 720px) minmax(0, 1fr) 96px;
 }
@@ -1281,6 +1283,10 @@ h3 {
   gap: 8px;
   font-size: 13px;
   color: var(--muted);
+}
+/* a row of tick boxes (a raid's mobs) has a line to itself, so the settings after it line up down the page */
+div.sub {
+  flex: 1 1 100%;
 }
 .sub :deep(input[type="number"]) {
   width: 84px;

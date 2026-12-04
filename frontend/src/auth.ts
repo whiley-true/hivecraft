@@ -2,8 +2,7 @@
 // is a cookie the API sets, so nothing is kept here but what the API last said.
 import { reactive, ref } from "vue";
 
-// temporary: a player still on the password the host gave them, who chooses their own before anything else
-export type Me = { role: "host" | "player"; username: string; temporary: boolean };
+export type Me = { role: "host" | "player"; username: string };
 
 export const auth = reactive<{ loaded: boolean; failed: boolean; me: Me | null; hostExists: boolean; hostNames: string[] }>({
   loaded: false,
@@ -32,7 +31,7 @@ export async function loadAuth() {
 }
 
 /** Logs in (or makes the host's login). The answer is what went wrong, in words, or "" when it worked. */
-export async function logIn(path: "player" | "host" | "host/setup" | "host/ticket/login", body: Record<string, string>): Promise<string> {
+export async function logIn(path: "player" | "host" | "host/setup" | "host/ticket/login", body: Record<string, string | boolean>): Promise<string> {
   try {
     const response = await fetch(`/api/auth/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (response.ok) {
@@ -48,9 +47,42 @@ export async function logIn(path: "player" | "host" | "host/setup" | "host/ticke
   }
 }
 
-/** A player's new password; `current` is the one they have, not needed while that is the host's temporary
- *  one. The answer is what went wrong, in words, or "" when it worked. */
-export async function changePassword(password: string, current = ""): Promise<string> {
+/** Who an invite link is for (GET /api/auth/invite/{token}), or null: the link does not work. */
+export async function readInvite(token: string): Promise<{ username: string; expires_at: string | null } | null> {
+  try {
+    const response = await fetch(`/api/auth/invite/${encodeURIComponent(token)}`);
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Accepts an invite: the player's password is set and this browser is logged in as them. The answer is
+ *  what went wrong, in words, or "" when it worked. */
+export async function acceptInvite(token: string, password: string, spectator: boolean): Promise<string> {
+  try {
+    const response = await fetch(`/api/auth/invite/${encodeURIComponent(token)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password, spectator }) });
+    if (response.ok) {
+      auth.me = await response.json();
+      return "";
+    }
+    const detail = (await response.json().catch(() => null))?.detail;
+    return typeof detail === "string" ? detail : "A password needs 8 letters at least.";
+  } catch {
+    return "The app is not answering. Try again.";
+  }
+}
+
+/** Where players ask the host for help (App config), or "": asked once, for the login and invite pages. */
+export const supportLink = ref("");
+fetch("/api/config/public")
+  .then((response) => (response.ok ? response.json() : null))
+  .then((answer) => (supportLink.value = answer?.support_link ?? ""))
+  .catch(() => {});
+
+/** A player's new password; `current` is the one they have. The answer is what went wrong, in words, or ""
+ *  when it worked. */
+export async function changePassword(password: string, current: string): Promise<string> {
   try {
     const response = await fetch("/api/auth/password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ current, new: password }) });
     if (response.ok) {

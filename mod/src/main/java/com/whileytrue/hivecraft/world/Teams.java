@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
@@ -68,8 +69,24 @@ import org.slf4j.Logger;
  *   /hivecraft team set <players> <team>        the host: puts players on the team of that number
  *   /hivecraft team spectate <players>          the host: makes players spectators
  *
+ *   /hivecraft switch <team>                    a player moves to another team, where the setup has switching on
+ *   /hivecraft team leader <team> <player>      the host: names the one of a team's players who leads it ({@link #leader})
+ *   /hivecraft team defeat <team>               the host: puts a team out of the game ({@link #defeat})
+ *   /hivecraft team restore <team>              the host: lets it back in; its players stay where they went
+ *
  * The host is held to the same limits. There is no taking a player off every team: they go to another, or
  * become a spectator.
+ *
+ * A team that is out of the game takes no player, new, switching or put there by the host. Its own went
+ * where the setup sends the defeated when it fell.
+ *
+ * All of this can be asked for in the app too, which hands the game orders (AppOrders).
+ *
+ * Which teams are allied is TeamAlliances'.
+ *
+ * Two things follow the teams and never lead them: the game's own scoreboard teams (TeamBoard: name
+ * colours, and no hurting a team mate where the setup has friendly fire off) and, with FTB Teams
+ * installed, its parties (compat/FtbParties: FTB Chunks' claims are a party's).
  *
  * A world that was not set up has no teams, and each of its players is on their FTB Teams team (the
  * party, or the player's own team of one), reached by name: FTB Teams is no build dependency. Without FTB
@@ -90,8 +107,9 @@ public final class Teams {
      * @param colour     the same as 0xRRGGBB
      * @param hive       whether the team may have a hive
      * @param reserved   the players a place is kept for, its named leader among them, in lower case
+     * @param leader     the player the setup names as its leader, in lower case; "" where it names none
      */
-    public record Team(int number, UUID id, String name, String colourName, int colour, boolean hive, Set<String> reserved) {
+    public record Team(int number, UUID id, String name, String colourName, int colour, boolean hive, Set<String> reserved, String leader) {
     }
 
     /**
@@ -101,11 +119,20 @@ public final class Teams {
      * @param maxPerTeam    the most players on one team
      * @param newPlayers    where a new player goes: "smallest", "random", "choose" or "host"
      * @param maxSpectators the most spectators; 0 = none are allowed
+     * @param friendlyFire  whether team mates can hurt each other
+     * @param switching     whether players may move themselves to another team: "off", "host" (only the
+     *                      host moves them), "losing" (to a losing team only) or "on"
+     * @param defeatedJoin  where a defeated team's players go: "defeated_team", or to a team still
+     *                      playing by "smallest", "losing", "random", "choose" or "host"
+     * @param defeatedWatch whether the players of the team of the defeated only watch
      */
-    private record Rules(int maxPlayers, int maxPerTeam, String newPlayers, int maxSpectators) {
+    private record Rules(int maxPlayers, int maxPerTeam, String newPlayers, int maxSpectators, boolean friendlyFire,
+                         String switching, String defeatedJoin, boolean defeatedWatch) {
     }
 
-    private static final Rules NO_RULES = new Rules(Integer.MAX_VALUE, Integer.MAX_VALUE, "smallest", 0);
+    private static final Rules NO_RULES = new Rules(Integer.MAX_VALUE, Integer.MAX_VALUE, "smallest", 0, true, "off", "defeated_team", true);
+    /** What keeps another mod's teams in step with these (compat/FtbParties); nothing without such a mod. */
+    private static volatile Consumer<MinecraftServer> mirror = server -> { };
     private static volatile List<Team> teams = List.of(); // read by the game's own thread and a client's
     private static volatile Rules rules = NO_RULES;
 
@@ -116,11 +143,25 @@ public final class Teams {
         String setup = HiveWorldData.get(server).setup();
         teams = List.copyOf(read(setup));
         rules = teams.isEmpty() ? NO_RULES : rules(setup);
+        TeamAlliances.started(server);
+        TeamBoard.sync(server, teams, rules.friendlyFire()); // with no teams, clears away an earlier game's
+    }
+
+    /** Has this run every second, and whenever a player changes teams, in a world with teams. */
+    public static void mirror(Consumer<MinecraftServer> keeper) {
+        mirror = keeper;
+    }
+
+    /** Brings what follows the teams in step with them: the scoreboard's teams (TeamBoard) and another mod's. */
+    public static void follow(MinecraftServer server) {
+        TeamBoard.sync(server, teams, rules.friendlyFire());
+        mirror.accept(server);
     }
 
     public static void stopped() {
         teams = List.of();
         rules = NO_RULES;
+        TeamAlliances.stopped();
     }
 
     /** The id of the team with this number: the same in every world, and before the team has a player. */
@@ -163,15 +204,17 @@ public final class Teams {
         int rgb = colour != null && colour.getColor() != null ? colour.getColor() : worked(id);
         boolean hive = from.has("hive") && from.get("hive").getAsBoolean();
         Set<String> reserved = new LinkedHashSet<>();
+        String named = "";
         if (number != DEFEATED) {
             if (from.has("reserved_for") && from.get("reserved_for").isJsonArray()) {
                 from.getAsJsonArray("reserved_for").forEach(player -> reserved.add(player.getAsString().trim().toLowerCase(Locale.ROOT)));
             }
             String leader = from.has("leader") ? from.get("leader").getAsString().trim().toLowerCase(Locale.ROOT) : "";
-            if (!leader.equals("random")) reserved.add(leader); // "random" = no leader was named
+            if (!leader.equals("random")) named = leader; // "random" = no leader was named
+            reserved.add(named);
             reserved.remove("");
         }
-        return new Team(number, id, name.isEmpty() ? unnamed : name, colourName, rgb, hive, Set.copyOf(reserved));
+        return new Team(number, id, name.isEmpty() ? unnamed : name, colourName, rgb, hive, Set.copyOf(reserved), named);
     }
 
     /** What a setup says of joining. A setup that leaves a limit out has none, and its new players go to the smallest team. */
@@ -180,12 +223,25 @@ public final class Teams {
             JsonObject section = JsonParser.parseString(setup).getAsJsonObject().getAsJsonObject("teams");
             String newPlayers = section.has("new_players") ? section.get("new_players").getAsString() : NO_RULES.newPlayers();
             boolean spectators = section.has("spectators") && section.get("spectators").getAsBoolean();
+            String switching = text(section, "team_switching", "off");
+            if (switching.equals("limited")) switching = text(section, "team_switching_limit", "losing_team").equals("host") ? "host" : "losing";
+            // a setup with a team of the defeated sends the defeated there; one without names how they are spread
+            JsonObject defeated = section.has("defeated_team") && section.get("defeated_team").isJsonObject() ? section.getAsJsonObject("defeated_team") : null;
+            String defeatedJoin = defeated != null && !text(section, "defeated_players", "defeated_team").equals("reassign")
+                    ? "defeated_team" : text(section, "defeated_players_join", "smallest");
             return new Rules(number(section, "max_players", Integer.MAX_VALUE), number(section, "max_players_per_team", Integer.MAX_VALUE),
-                    newPlayers, spectators ? number(section, "max_starting_spectators", 0) : 0);
+                    newPlayers, spectators ? number(section, "max_starting_spectators", 0) : 0,
+                    !section.has("friendly_fire") || section.get("friendly_fire").getAsBoolean(),
+                    switching, defeatedJoin, defeated == null || !text(defeated, "players", "spectate").equals("play"));
         } catch (RuntimeException e) {
             LOGGER.warn("HiveCraft could not read how players join in the world's setup, so its teams have no limits", e);
             return NO_RULES;
         }
+    }
+
+    private static String text(JsonObject from, String name, String fallback) {
+        JsonElement value = from.get(name);
+        return value != null && value.isJsonPrimitive() ? value.getAsString() : fallback;
     }
 
     private static int number(JsonObject from, String name, int fallback) {
@@ -281,7 +337,9 @@ public final class Teams {
 
     /**
      * The game's teams with their players, as the app is told them with each heartbeat (AppLink):
-     * a list of team (the number), id, name, colour (as the setup names it), hive and players (id, name).
+     * a list of team (the number), id, name, colour (as the setup names it), hive, leader (the id of the player who leads it, where it has players), alliance (its name,
+     * where the team is in one), defeated (true, where it is out of the game), offers (the numbers of the teams
+     * that have offered it an alliance) and players (id, name).
      */
     public static JsonArray roster(MinecraftServer server) {
         TeamRoster roster = TeamRoster.get(server);
@@ -293,6 +351,14 @@ public final class Teams {
             entry.addProperty("name", team.name());
             entry.addProperty("colour", team.colourName());
             entry.addProperty("hive", team.hive());
+            TeamRoster.Member leader = leader(roster, team);
+            if (leader != null) entry.addProperty("leader", leader.id().toString());
+            String alliance = TeamAlliances.get(server).of(team.number());
+            if (alliance != null) entry.addProperty("alliance", alliance);
+            if (roster.isDefeated(team.number())) entry.addProperty("defeated", true);
+            JsonArray offers = new JsonArray();
+            TeamAlliances.get(server).offersTo(team.number()).forEach(offers::add);
+            entry.add("offers", offers);
             JsonArray players = new JsonArray();
             for (TeamRoster.Member member : roster.members(team.number())) {
                 JsonObject player = new JsonObject();
@@ -306,11 +372,35 @@ public final class Teams {
         return list;
     }
 
+    // ---------------------------------------------------------------- who leads
+
+    /**
+     * The player who leads a team, or null for a team with no players. A team has one leader: the player
+     * written down as it while they are on the team; else the one the setup names, if they are on it; else
+     * one of its players drawn at random, who leads until they leave it. The player the setup names takes
+     * over when they are put on the team ({@link #assign}), and the host can name another
+     * (/hivecraft team leader). A leader speaks for the team: only they make and leave its alliances.
+     */
+    public static TeamRoster.Member leader(TeamRoster roster, Team team) {
+        List<TeamRoster.Member> members = roster.members(team.number());
+        if (members.isEmpty()) return null;
+        UUID kept = roster.leader(team.number());
+        TeamRoster.Member leads = null;
+        for (TeamRoster.Member member : members) {
+            if (member.id().equals(kept)) return member;
+            if (!team.leader().isEmpty() && member.name().equalsIgnoreCase(team.leader())) leads = member;
+        }
+        if (leads == null) leads = members.get(ThreadLocalRandom.current().nextInt(members.size()));
+        roster.setLeader(team.number(), leads.id());
+        return leads;
+    }
+
     // ---------------------------------------------------------------- who goes where
 
     /** How many places a team still keeps: the players it is kept for who are on no team and not watching. */
     private static int kept(Team team, TeamRoster roster) {
         int kept = 0;
+        if (roster.isDefeated(team.number())) return 0;
         for (String name : team.reserved()) {
             if (!roster.knows(name)) kept++;
         }
@@ -318,12 +408,13 @@ public final class Teams {
     }
 
     /**
-     * Whether a team can take this player: it is the team of the defeated, or a place on it is kept for
+     * Whether a team can take this player: never a team that is out of the game; else it is the team of the defeated, or a place on it is kept for
      * them, or they are on it already, or it has room. It has room with fewer players than a team may
      * have, counting the places it still keeps, while the game has fewer than it may have (a player who
      * only changes teams adds none).
      */
     public static boolean room(TeamRoster roster, Team team, UUID player, String name) {
+        if (roster.isDefeated(team.number())) return false; // a team that is out of the game takes nobody
         if (team.number() == DEFEATED || team.reserved().contains(name.toLowerCase(Locale.ROOT))) return true;
         int now = roster.teamOf(player);
         if (now == team.number()) return true;
@@ -337,7 +428,7 @@ public final class Teams {
     }
 
     /** Whether the game can take one more spectator. */
-    private static boolean roomToWatch(TeamRoster roster) {
+    static boolean roomToWatch(TeamRoster roster) {
         return roster.members(TeamRoster.SPECTATOR).size() < rules.maxSpectators();
     }
 
@@ -356,16 +447,23 @@ public final class Teams {
      * host, or for room).
      */
     public static int placeFor(TeamRoster roster, UUID player, String name) {
+        // a player whose team was defeated goes by the rule for the defeated, and has no place kept
+        String defeatedRule = roster.awaiting(player);
         String lower = name.toLowerCase(Locale.ROOT);
         for (Team team : teams) {
-            if (team.reserved().contains(lower)) return team.number();
+            if (defeatedRule == null && team.reserved().contains(lower) && !roster.isDefeated(team.number())) return team.number();
         }
+        return placeBy(roster, player, name, defeatedRule != null ? defeatedRule : rules.newPlayers());
+    }
+
+    /** Where a player goes by a rule ("smallest", "losing", "random", "choose" or "host"), places kept aside. */
+    private static int placeBy(TeamRoster roster, UUID player, String name, String rule) {
         List<Team> open = open(roster, player, name);
         if (open.isEmpty()) return roomToWatch(roster) ? TeamRoster.SPECTATOR : TeamRoster.NONE;
-        return switch (rules.newPlayers()) {
+        return switch (rule) {
             case "choose", "host" -> TeamRoster.NONE;
             case "random" -> open.get(ThreadLocalRandom.current().nextInt(open.size())).number();
-            default -> { // "smallest": the fewest players, and of those the lowest number
+            default -> { // "smallest": the fewest players, and of those the lowest number. "losing" too, until there is a score to lose by
                 Team smallest = open.get(0);
                 for (Team team : open) {
                     if (roster.members(team.number()).size() < roster.members(smallest.number()).size()) smallest = team;
@@ -381,12 +479,18 @@ public final class Teams {
         return server != null && !teams.isEmpty() && TeamRoster.get(server).teamOf(player.getUUID()) == TeamRoster.NONE;
     }
 
+    /** Whether a player on no team picks their own: the rule for new players says so, or the rule for the defeated did when their team fell. */
+    public static boolean mayPick(TeamRoster roster, UUID player) {
+        String defeatedRule = roster.awaiting(player);
+        return (defeatedRule != null ? defeatedRule : rules.newPlayers()).equals("choose");
+    }
+
     /** What a player held for want of a team reads above the hotbar. */
     static Component waiting(ServerPlayer player) {
         TeamRoster roster = TeamRoster.get(player.server);
         List<Team> open = open(roster, player.getUUID(), player.getGameProfile().getName());
         if (open.isEmpty()) return Component.translatable("hivecraft.team.wait.full");
-        if (!rules.newPlayers().equals("choose")) return Component.translatable("hivecraft.team.wait.host");
+        if (!mayPick(roster, player.getUUID())) return Component.translatable("hivecraft.team.wait.host");
         String list = open.stream().map(team -> team.number() + " " + team.name()).collect(Collectors.joining(", "));
         return Component.translatable("hivecraft.team.wait.choose", list);
     }
@@ -395,19 +499,29 @@ public final class Teams {
      * Puts a player on a team, or among the spectators, and says so to everyone. A player who is online
      * is given the mode that goes with it: the spectator's, or the world's own for one who was watching.
      */
-    private static void assign(MinecraftServer server, UUID id, String name, int number) {
+    static void assign(MinecraftServer server, UUID id, String name, int number) {
         TeamRoster roster = TeamRoster.get(server);
         int before = roster.teamOf(id);
         if (before == number) return;
         roster.put(id, name, number);
+        Team joined = byNumber(number);
+        if (joined != null && !joined.leader().isEmpty() && name.equalsIgnoreCase(joined.leader())) roster.setLeader(number, id); // the leader the setup names
         ServerPlayer player = server.getPlayerList().getPlayer(id);
         if (number == TeamRoster.SPECTATOR) {
             if (player != null) player.setGameMode(GameType.SPECTATOR);
             server.getPlayerList().broadcastSystemMessage(Component.translatable("hivecraft.team.watching", name), false);
         } else {
-            if (player != null && before == TeamRoster.SPECTATOR && player.isSpectator()) player.setGameMode(playing(server));
+            boolean watched = before == TeamRoster.SPECTATOR || before == DEFEATED && rules.defeatedWatch();
+            if (player != null && watches(number)) player.setGameMode(GameType.SPECTATOR);
+            else if (player != null && watched && player.isSpectator()) player.setGameMode(playing(server));
             server.getPlayerList().broadcastSystemMessage(Component.translatable("hivecraft.team.joined", name, named(byNumber(number))), false);
         }
+        follow(server);
+    }
+
+    /** Whether the players of this team only watch: the spectators, and the team of the defeated where the setup has them watch. */
+    private static boolean watches(int team) {
+        return team == TeamRoster.SPECTATOR || team == DEFEATED && rules.defeatedWatch();
     }
 
     /** The mode a player plays in: the world's own, which a set up world has as survival. */
@@ -432,7 +546,8 @@ public final class Teams {
         if (unplaced(player)) place(player);
     }
 
-    /** Every second: whoever is on no team is placed if they can be now, and a spectator is kept one. */
+    /** Every second: whoever is on no team is placed if they can be now, a spectator is kept one, and what
+     *  follows the teams (the scoreboard, FTB Teams) is put back in step, whatever was changed there. */
     public static void tick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         if (teams.isEmpty() || server.getTickCount() % LOOK_EVERY != 0) return;
@@ -440,8 +555,9 @@ public final class Teams {
         for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
             int team = roster.teamOf(player.getUUID());
             if (team == TeamRoster.NONE) place(player);
-            else if (team == TeamRoster.SPECTATOR && !player.isSpectator()) player.setGameMode(GameType.SPECTATOR);
+            else if (watches(team) && !player.isSpectator()) player.setGameMode(GameType.SPECTATOR);
         }
+        follow(server);
     }
 
     // ---------------------------------------------------------------- the commands
@@ -452,6 +568,9 @@ public final class Teams {
                 .then(Commands.literal("join")
                         .requires(CommandSourceStack::isPlayer)
                         .then(Commands.argument("team", IntegerArgumentType.integer(1)).executes(Teams::join)))
+                .then(Commands.literal("switch")
+                        .requires(CommandSourceStack::isPlayer)
+                        .then(Commands.argument("team", IntegerArgumentType.integer(1)).executes(Teams::switching)))
                 .then(Commands.literal("team")
                         .requires(WorldStart::host)
                         .executes(context -> list(context.getSource()))
@@ -459,7 +578,14 @@ public final class Teams {
                                 .then(Commands.argument("players", GameProfileArgument.gameProfile())
                                         .then(Commands.argument("team", IntegerArgumentType.integer(0)).executes(Teams::set))))
                         .then(Commands.literal("spectate")
-                                .then(Commands.argument("players", GameProfileArgument.gameProfile()).executes(Teams::spectate)))));
+                                .then(Commands.argument("players", GameProfileArgument.gameProfile()).executes(Teams::spectate)))
+                        .then(Commands.literal("leader")
+                                .then(Commands.argument("team", IntegerArgumentType.integer(0))
+                                        .then(Commands.argument("players", GameProfileArgument.gameProfile()).executes(Teams::leading))))
+                        .then(Commands.literal("defeat")
+                                .then(Commands.argument("team", IntegerArgumentType.integer(1)).executes(context -> defeating(context, true))))
+                        .then(Commands.literal("restore")
+                                .then(Commands.argument("team", IntegerArgumentType.integer(1)).executes(context -> defeating(context, false))))));
     }
 
     private static int list(CommandSourceStack source) {
@@ -469,8 +595,12 @@ public final class Teams {
         }
         TeamRoster roster = TeamRoster.get(source.getServer());
         for (Team team : teams) {
-            Component who = names(roster, team.number());
-            source.sendSuccess(() -> Component.translatable("hivecraft.team.line", team.number(), named(team), who), false);
+            TeamRoster.Member leader = leader(roster, team);
+            String players = roster.members(team.number()).stream()
+                    .map(member -> member == leader ? member.name() + " (leader)" : member.name()).collect(Collectors.joining(", "));
+            Component who = players.isEmpty() ? Component.translatable("hivecraft.team.nobody") : Component.literal(players);
+            String line = roster.isDefeated(team.number()) ? "hivecraft.team.line_defeated" : "hivecraft.team.line";
+            source.sendSuccess(() -> Component.translatable(line, team.number(), named(team), who), false);
         }
         if (rules.maxSpectators() > 0) {
             Component who = names(roster, TeamRoster.SPECTATOR);
@@ -494,8 +624,9 @@ public final class Teams {
         Team now = byNumber(roster.teamOf(player.getUUID()));
         Component refusal = teams.isEmpty() ? Component.translatable("hivecraft.team.none")
                 : now != null ? Component.translatable("hivecraft.team.join.already", named(now))
-                : !rules.newPlayers().equals("choose") ? Component.translatable("hivecraft.team.join.not_yours")
+                : !mayPick(roster, player.getUUID()) ? Component.translatable("hivecraft.team.join.not_yours")
                 : team == null ? Component.translatable("hivecraft.team.unknown", number)
+                : roster.isDefeated(number) ? Component.translatable("hivecraft.team.is_defeated", named(team))
                 : !room(roster, team, player.getUUID(), name) ? Component.translatable("hivecraft.team.full", named(team))
                 : null;
         if (refusal != null) {
@@ -503,6 +634,111 @@ public final class Teams {
             return 0;
         }
         assign(source.getServer(), player.getUUID(), name, number);
+        return 1;
+    }
+
+    /**
+     * Why a player may not move themselves to a team, as the line they are told; null = they may. They
+     * may where the setup has switching on, to a team still playing that has room. Where it is limited to
+     * a losing team nobody may yet: there is no score to lose by.
+     */
+    public static String switchRefusal(TeamRoster roster, UUID player, String name, int to) {
+        if (teams.isEmpty()) return "hivecraft.team.none";
+        int now = roster.teamOf(player);
+        if (now <= DEFEATED) return "hivecraft.switch.no_team"; // nor from the team of the defeated
+        if (!rules.switching().equals("on")) return "hivecraft.switch." + rules.switching();
+        Team team = byNumber(to);
+        if (team == null || to == DEFEATED) return "hivecraft.team.unknown";
+        if (now == to) return "hivecraft.switch.same";
+        if (roster.isDefeated(to)) return "hivecraft.team.is_defeated";
+        return room(roster, team, player, name) ? null : "hivecraft.team.full";
+    }
+
+    private static int switching(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        String name = player.getGameProfile().getName();
+        int number = IntegerArgumentType.getInteger(context, "team");
+        String refusal = switchRefusal(TeamRoster.get(source.getServer()), player.getUUID(), name, number);
+        if (refusal != null) {
+            Team team = byNumber(number);
+            source.sendFailure(Component.translatable(refusal, team == null || refusal.endsWith(".unknown") ? number : named(team)));
+            return 0;
+        }
+        assign(source.getServer(), player.getUUID(), name, number);
+        return 1;
+    }
+
+    /**
+     * Puts a team out of the game. Its players go where the setup sends the defeated: to the team of the
+     * defeated, to watch or to play on as the setup has it; or to a team still playing, by the rule the
+     * setup names (one who is to pick, or to be picked for by the host, is on no team until then, and
+     * held). The team leaves its alliance, takes no more players, and is told to the app as defeated.
+     * False when there is no such team, or it is out already. Nothing calls this but the host's command
+     * yet: what defeats a team (a regent killed, no hive in time) is not built.
+     */
+    public static boolean defeat(MinecraftServer server, int number) {
+        TeamRoster roster = TeamRoster.get(server);
+        Team team = byNumber(number);
+        if (team == null || number == DEFEATED || !roster.setDefeated(number, true)) return false;
+        TeamAlliances.get(server).put(number, null);
+        server.getPlayerList().broadcastSystemMessage(Component.translatable("hivecraft.team.defeated", named(team)), false);
+        for (TeamRoster.Member member : roster.members(number)) {
+            String rule = rules.defeatedJoin();
+            int to = rule.equals("defeated_team") ? DEFEATED : placeBy(roster, member.id(), member.name(), rule);
+            if (to == TeamRoster.NONE) roster.await(member.id(), rule.equals("choose") ? "choose" : "host"); // with no room anywhere, the host's to place
+            else assign(server, member.id(), member.name(), to);
+        }
+        follow(server);
+        return true;
+    }
+
+    private static int leading(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource();
+        int number = IntegerArgumentType.getInteger(context, "team");
+        Team team = byNumber(number);
+        if (team == null) {
+            source.sendFailure(Component.translatable(teams.isEmpty() ? "hivecraft.team.none" : "hivecraft.team.unknown", number));
+            return 0;
+        }
+        TeamRoster roster = TeamRoster.get(source.getServer());
+        Collection<GameProfile> players = GameProfileArgument.getGameProfiles(context, "players");
+        GameProfile player = players.iterator().next();
+        if (players.size() != 1 || roster.teamOf(player.getId()) != number) {
+            source.sendFailure(Component.translatable("hivecraft.team.leader.not_member", named(team)));
+            return 0;
+        }
+        lead(source.getServer(), team, player.getId(), player.getName());
+        return 1;
+    }
+
+    /** Names one of a team's players its leader, and says so to everyone. */
+    static void lead(MinecraftServer server, Team team, UUID player, String name) {
+        TeamRoster.get(server).setLeader(team.number(), player);
+        server.getPlayerList().broadcastSystemMessage(Component.translatable("hivecraft.team.leader.set", name, named(team)), false);
+    }
+
+    /** Lets a defeated team back into the game, and says so to everyone. False when it is not out of it. */
+    public static boolean restore(MinecraftServer server, int number) {
+        Team team = byNumber(number);
+        if (team == null || !TeamRoster.get(server).setDefeated(number, false)) return false;
+        server.getPlayerList().broadcastSystemMessage(Component.translatable("hivecraft.team.restored", named(team)), false);
+        follow(server);
+        return true;
+    }
+
+    private static int defeating(CommandContext<CommandSourceStack> context, boolean out) {
+        CommandSourceStack source = context.getSource();
+        int number = IntegerArgumentType.getInteger(context, "team");
+        Team team = byNumber(number);
+        if (team == null) {
+            source.sendFailure(Component.translatable(teams.isEmpty() ? "hivecraft.team.none" : "hivecraft.team.unknown", number));
+            return 0;
+        }
+        if (out ? !defeat(source.getServer(), number) : !restore(source.getServer(), number)) {
+            source.sendFailure(Component.translatable(out ? "hivecraft.team.is_defeated" : "hivecraft.team.not_defeated", named(team)));
+            return 0;
+        }
         return 1;
     }
 
@@ -517,7 +753,9 @@ public final class Teams {
         TeamRoster roster = TeamRoster.get(source.getServer());
         int set = 0;
         for (GameProfile player : GameProfileArgument.getGameProfiles(context, "players")) {
-            if (room(roster, team, player.getId(), player.getName())) {
+            if (roster.isDefeated(number)) {
+                source.sendFailure(Component.translatable("hivecraft.team.is_defeated", named(team)));
+            } else if (room(roster, team, player.getId(), player.getName())) {
                 assign(source.getServer(), player.getId(), player.getName(), number);
                 source.sendSuccess(() -> Component.translatable("hivecraft.team.set", player.getName(), named(team)), true);
                 set++;
@@ -551,7 +789,7 @@ public final class Teams {
     }
 
     /** A team's name in its colour. */
-    private static Component named(Team team) {
+    static Component named(Team team) {
         return Component.literal(team.name()).withColor(team.colour());
     }
 

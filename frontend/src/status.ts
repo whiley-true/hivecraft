@@ -6,7 +6,7 @@ import { reactive } from "vue";
 import { auth } from "./auth";
 
 export type Health = { status: string; database: string };
-export type World = { id: string; name: string; paired_at: string; last_heard_at: string; online: boolean };
+export type World = { id: string; name: string; paired_at: string; last_heard_at: string; online: boolean; setup_current: boolean };
 export type Game = { has_key: boolean; world: World | null };
 // the setup a game is given: when it was submitted (null = none yet), and the world name in it; and the
 // draft, where one is saved that is not what was submitted
