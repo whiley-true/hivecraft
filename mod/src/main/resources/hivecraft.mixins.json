@@ -15,6 +15,7 @@
     "SalvagingTableBlockMixin",
     "SalvagingTableTileMixin",
     "ServerComputerMixin",
+    "StopGuardMixin",
     "TurtleDockMixin",
     "TurtleEquipCommandMixin",
     "TurtleMoveMixin",

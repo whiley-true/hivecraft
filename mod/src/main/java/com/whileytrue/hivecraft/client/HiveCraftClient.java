@@ -3,6 +3,7 @@ package com.whileytrue.hivecraft.client;
 import com.whileytrue.hivecraft.HiveCraft;
 import com.whileytrue.hivecraft.chest.TeamChest;
 import com.whileytrue.hivecraft.chest.TeamChestBlockEntity;
+import com.whileytrue.hivecraft.net.HoldPayload;
 import com.whileytrue.hivecraft.net.HudPayload;
 import com.whileytrue.hivecraft.net.SettingsPayload;
 import com.whileytrue.hivecraft.potion.Trespass;
@@ -55,6 +56,7 @@ public class HiveCraftClient {
         // the counters are a world's: none is left on the screen for the next one
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             HudPayload.setLatest(HudPayload.NOTHING);
+            HoldPayload.setLatest(null);
             SettingsPayload.setLatest(null);
             openingTried = false;
         });

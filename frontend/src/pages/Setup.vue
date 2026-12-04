@@ -545,15 +545,19 @@ function shown(field: Field): string {
   return value === "" ? "None" : String(value);
 }
 
-/** Makes a pairing key. A key there already is replaced, which the host is asked about first. */
+/** Makes a pairing key. A key there already is replaced. The host is asked first where that costs something:
+ *  a world is paired with the old key, or the old key is on this page to be copied. A key made on an earlier
+ *  visit that no world has used cannot be shown again, so there is nothing on the page to lose by replacing it. */
 async function makeKey() {
   keyProblem.value = "";
   await look(); // the world may have been paired since this page was opened
   const world = game.value?.world;
   const warning = world
     ? `Make a new key? "${world.name}" is unpaired, and its game freezes until you type the new key into it.`
-    : "Make a new key? The one you have stops working.";
-  if (game.value?.has_key && !confirm(warning)) return;
+    : made.value
+      ? "Make a new key? The one shown now stops working."
+      : "";
+  if (warning && !confirm(warning)) return;
   try {
     const response = await fetch("/api/game/key", { method: "POST" });
     if (!response.ok) throw new Error();
@@ -926,10 +930,17 @@ onMounted(() => {
             >. Another world needs a new key, and a new key lets go of that one: its game freezes until the new key is typed
             into it.
           </p>
-          <p v-else-if="game.has_key">
-            This app has a pairing key, not used by a world yet. It was shown once, when it was made, and cannot be shown
-            again: if it is lost, make a new one.
-          </p>
+          <div v-else-if="game.has_key" class="made lost">
+            <p>
+              <strong>The key is not shown here because it was made on an earlier visit.</strong> This app keeps a pairing key that
+              no world has used yet, but a key can only be shown at the moment it is made: the app does not keep the key itself.
+            </p>
+            <p>
+              If you copied it then, use it. If not, make a new one now and it is shown here; the earlier key stops working,
+              which matters only if you already gave it to a server that has not started yet.
+            </p>
+            <button type="button" class="primary" @click="makeKey">Make a new key and show it</button>
+          </div>
           <p v-else>This app has no pairing key yet.</p>
           <p v-if="keyProblem" class="err">{{ keyProblem }}</p>
           <ul class="ways">
@@ -940,7 +951,9 @@ onMounted(() => {
               the setup it was created with.
             </li>
           </ul>
-          <button type="button" class="secondary" @click="makeKey">{{ game.has_key ? "Make a new key" : "Make a pairing key" }}</button>
+          <button v-if="made || game.world || !game.has_key" type="button" class="secondary" @click="makeKey">
+            {{ game.has_key ? "Make a new key" : "Make a pairing key" }}
+          </button>
         </template>
       </section>
     </template>
@@ -1300,9 +1313,39 @@ div.sub {
 .says {
   color: var(--text);
 }
+/* a window too narrow for four or five columns side by side (a monitor turned on its side, half a wide one):
+   the name, the value and the ticks stay on one line, in columns that are the same for every row, and what
+   the setting is goes under them at the full width, where it reads in a line or two */
+@media (min-width: 901px) and (max-width: 1400px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 300px) 96px;
+  }
+  .weighed .row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 150px) minmax(0, 140px) 96px;
+  }
+  .roomy .row {
+    grid-template-columns: minmax(0, 260px) minmax(0, 1fr) 96px;
+  }
+  .row > .description {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .row.under > .description {
+    padding-left: 14px;
+  }
+  .row > .changeable {
+    grid-row: 1;
+    grid-column: -2 / -1;
+  }
+  /* the heads: Description has no column of its own here */
+  .row.head > :nth-last-child(2) {
+    display: none;
+  }
+}
 @media (max-width: 900px) {
   .row,
-  .weighed .row {
+  .weighed .row,
+  .roomy .row {
     grid-template-columns: minmax(0, 1fr);
   }
   .row.head {
@@ -1366,6 +1409,10 @@ div.sub {
   border: 1px solid var(--accent);
   border-radius: 8px;
   background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+/* a key made on an earlier visit: why it is not here, and the button that makes one that is */
+.made.lost {
+  padding-bottom: 14px;
 }
 .key {
   margin-right: 10px;

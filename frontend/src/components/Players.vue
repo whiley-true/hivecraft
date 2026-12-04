@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The host's list of players: who may log in to the app on its Player tab (backend/app/players.py). A
 // player is added by Minecraft name and given an invite link, shown here for the host to send them until
-// they have used it to choose their password; after that the host can only invite them again, which ends
+// they have used it to choose their password (the link itself is not put on the page, only a button that copies it); after that the host can only invite them again, which ends
 // the password they chose. The host never sees a password. The link is written with the address in App
 // config (AppConfig.vue, which says when that changes); with none set, with the one this browser is on.
 import { onMounted, ref } from "vue";
@@ -86,8 +86,8 @@ async function copy(player: Player) {
     copied.value = player.username;
     setTimeout(() => (copied.value = ""), 2000);
   } catch {
-    // no clipboard on a page that is not https or this machine's own
-    problem.value = "It could not be copied from here: select the link and copy it yourself.";
+    // no clipboard on a page that is not https or this machine's own: the browser shows it, to be copied by hand
+    window.prompt(`Copy the invite link for ${player.username}:`, link(player));
   }
 }
 
@@ -130,8 +130,9 @@ onMounted(load);
             </td>
             <td>
               <div v-if="player.invite_link" class="invite">
-                <code class="link" :class="{ out: player.invite_expired }" :title="link(player)">{{ link(player) }}</code>
-                <button type="button" class="secondary small" :disabled="player.invite_expired" @click="copy(player)">{{ copied === player.username ? "Copied" : "Copy" }}</button>
+                <button type="button" class="secondary small" :disabled="player.invite_expired" title="Copies the link to send them: it is not shown here" @click="copy(player)">
+                  {{ copied === player.username ? "Copied" : "Copy invite link" }}
+                </button>
                 <span class="hint" :class="{ err: player.invite_expired }">{{ runsOut(player) }}</span>
               </div>
               <span v-else class="muted">accepted: password chosen by {{ player.is_host ? "you" : "the player" }}</span>
@@ -166,26 +167,11 @@ table.list td {
 td .hint {
   margin-left: 8px;
 }
-/* the link takes the room the table has left and is cut short where it does not fit: Copy has all of it */
 .invite {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-}
-.link {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 46ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 2px 8px;
-  font-size: 13px;
-  user-select: all;
-}
-.link.out {
-  text-decoration: line-through;
-  opacity: 0.6;
 }
 .invite .hint {
   margin-left: 0;

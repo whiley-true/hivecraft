@@ -173,7 +173,7 @@ What differs is outside the containers:
 The app opens on a login page with two tabs. A **player** gives their Minecraft name and a password. The
 host adds players by name under **Players** on the host's home page, which makes each an invite link to
 send them: a page of the app where they choose their password. The host never sees a password. Until a link
-is used the host can read it again or make a new one, which ends the old; after that the host can only
+is used the host can copy it again (a button: the link itself is not put on the page) or make a new one, which ends the old; after that the host can only
 invite the player again, which ends the password they chose. A link runs out after the days set under
 **App config** on the same page, where the host also says at what address people outside reach the app
 (domain, https, path prefix), so the links are written for it (`backend/app/appconfig.py`). A player

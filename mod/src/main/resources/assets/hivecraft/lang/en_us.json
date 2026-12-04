@@ -105,7 +105,7 @@
   "hivecraft.set.websocket_messages_per_second.info": "How many messages a second one live connection may send.",
   "hivecraft.set.websocket_message_kb": "Largest Message: %s KB",
   "hivecraft.set.websocket_message_kb.info": "The biggest single message a live connection may send.",
-  "hivecraft.hud.forfeit": "Found a hive within: %s",
+  "hivecraft.hud.forfeit": "Found a colony within: %s",
   "hivecraft.hud.difficulty": "Difficulty: %s",
   "hivecraft.host.head.teamLimits": "Team limits",
   "hivecraft.network.app.note": "The game runs only while the app is running and paired with this world.",

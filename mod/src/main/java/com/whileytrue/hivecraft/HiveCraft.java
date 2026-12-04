@@ -10,6 +10,7 @@ import com.whileytrue.hivecraft.hive.HiveLands;
 import com.whileytrue.hivecraft.hive.HiveMind;
 import com.whileytrue.hivecraft.hive.ReinforcedGlass;
 import com.whileytrue.hivecraft.compat.PeripheralTargets;
+import com.whileytrue.hivecraft.net.HoldPayload;
 import com.whileytrue.hivecraft.net.HudPayload;
 import com.whileytrue.hivecraft.net.MapRequestPayload;
 import com.whileytrue.hivecraft.net.MapTilePayload;
@@ -29,6 +30,7 @@ import com.whileytrue.hivecraft.world.HostSettings;
 import com.whileytrue.hivecraft.world.PocketLimit;
 import com.whileytrue.hivecraft.world.ServerSetup;
 import com.whileytrue.hivecraft.world.SetupSync;
+import com.whileytrue.hivecraft.world.StopGuard;
 import com.whileytrue.hivecraft.world.TeamAlliances;
 import com.whileytrue.hivecraft.world.TeamLimits;
 import com.whileytrue.hivecraft.world.Teams;
@@ -84,6 +86,7 @@ public class HiveCraft {
         modBus.addListener((RegisterPayloadHandlersEvent event) -> event.registrar("1")
                 .playToClient(HudPayload.TYPE, HudPayload.CODEC, (payload, context) -> HudPayload.setLatest(payload))
                 .playToClient(SettingsPayload.TYPE, SettingsPayload.CODEC, (payload, context) -> SettingsPayload.setLatest(payload))
+                .playToClient(HoldPayload.TYPE, HoldPayload.CODEC, (payload, context) -> HoldPayload.setLatest(payload))
                 .playToClient(MapRequestPayload.TYPE, MapRequestPayload.CODEC, (payload, context) -> MapRequestPayload.setWaiting(payload))
                 .playToServer(MapTilePayload.TYPE, MapTilePayload.CODEC, (payload, context) -> {
                     if (context.player() instanceof ServerPlayer player) MapPull.piece(player, payload);
@@ -117,7 +120,10 @@ public class HiveCraft {
                 else LOG.error("Modular Force Field System is NOT patched: a projector runs for ever and comes back at once after a breach");
             }
         });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event) -> StopGuard.stopping());
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerAboutToStartEvent event) -> StopGuard.clear());
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+            StopGuard.clear();
             Teams.stopped();
             CommandVotes.stopped();
             HostCommands.stopped();

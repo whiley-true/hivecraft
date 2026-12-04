@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.whileytrue.hivecraft.HiveCraft;
+import com.whileytrue.hivecraft.net.HoldPayload;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -35,6 +36,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
 
 /**
@@ -52,7 +54,8 @@ import org.slf4j.Logger;
  *
  * Until then the game is held: every player who is in it stands where they are. They can look around, chat
  * and use their inventory; they cannot walk or jump, they cannot reach a block or a mob to mine, build,
- * open or hit it, and nothing can hurt them. A line above the hotbar says what is being waited for.
+ * open or hit it, and nothing can hurt them. Words above the hotbar say what is being waited for, over as
+ * many lines as the player's window needs.
  * Spectators are left alone.
  *
  * A world with no pregeneration (the radius is off, or Chunky is not installed) counts as pregenerated. A
@@ -236,7 +239,8 @@ public final class WorldStart {
                 if (places.containsKey(player.getUUID())) release(player);
             } else {
                 hold(player);
-                if (ticks % SAY_EVERY == 0) player.displayClientMessage(teamless ? Teams.waiting(player) : waiting, true);
+                // their own game draws it above the hotbar, over as many lines as its window needs (HoldPayload)
+                if (ticks % SAY_EVERY == 0) PacketDistributor.sendToPlayer(player, new HoldPayload(teamless ? Teams.waiting(player) : waiting));
             }
         }
     }

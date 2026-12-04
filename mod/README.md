@@ -166,7 +166,10 @@ waited for.
   A world with no setup in a player's own game is left alone, and so is the test server.
 - **The host's commands**, for the player whose own game is the server (commands on or off), an operator of
   level 4, or the console: `/hivecraft app` says how the link stands, `/hivecraft app <address>` moves it,
-  `/hivecraft pair <key>` gives the world a key. The line above the hotbar says which of these is needed.
+  `/hivecraft pair <key>` gives the world a key. The words above the hotbar say which of these is needed.
+  Since 2.35.0 those words are sent to the player's game (`net/HoldPayload`) and drawn by it
+  (`client/HudCounters`), broken over as many lines as the window needs: the game's own line above the
+  hotbar is one line, and the longer ones ran off both sides of a narrow window.
   `/hivecraft`'s root no longer asks for a permission level: each command under it does.
 - **Pointing the app at another world** is done in the app: Make a new key on its Set up game page replaces the
   key and lets go of the world, so the old world freezes and the next one to be given the new key is paired.
@@ -240,7 +243,7 @@ top left corner. Neither is drawn with the HUD hidden or the debug screen open.
 
 | Counter | Shown | Counts |
 | --- | --- | --- |
-| Found a hive within | from the start, standing at the whole time until the players are let go and counting from then, while time is left; never in a world with no limit | the days set on the World page, a day being 24000 ticks of the game running (20 minutes), as hours, minutes and seconds |
+| Found a colony within (Found a hive within until 2.35.0) | from the start, standing at the whole time until the players are let go and counting from then, while time is left; never in a world with no limit | the days set on the World page, a day being 24000 ticks of the game running (20 minutes), as hours, minutes and seconds |
 | Difficulty | once the mobs' difficulty would read more than 0.0 | the value the pack's script last set |
 
 The difficulty is the script's (`hive_setup.js`, section 9): each minute it runs `/hivecraft difficulty
@@ -569,6 +572,21 @@ Under `[team_chests]` in `config/hivecraft-common.toml`:
 Not built: the chest does not open to everyone when its team forfeits (there is no forfeit yet), and the
 team's flag is not drawn on the lid. The chest's look has not been seen in game yet: the model and
 pictures load without complaint in the development client, and no more is known.
+
+## A world that will not close
+
+Since 2.35.0 (`world/StopGuard`, `mixin/StopGuardMixin`). On 2026-12-04 a player's own game, quit while
+the world was still being made with the game held, sat on "Saving world" for good: Chunky had stopped its
+task as it should, the world was saved, and the server thread then put the same chunks back on its list
+of chunks to let go of, over and over, with every other thread idle. It does not happen every time: a
+server that runs on its own, stopped part-way through its pregeneration, closed in seven seconds on one
+try and hung the same way on the next (both the same day), so it is a matter of which chunk is half made
+at the moment of stopping; why that chunk never settles is not known. The stopping server is given a
+limit instead: everything is saved before it starts letting go of chunks, and once it has been stopping
+for 30 seconds the chunks still on the list are left and it closes, saving once more as it does. The log
+says so when it happens, with how many were left. Seen on that second try: one chunk was left, the limit
+ended the wait at 30 seconds and the server had closed two seconds later. Not seen: the same in a
+player's own game, where it was first met.
 
 ## A setup changed in the app
 
@@ -1032,7 +1050,8 @@ never voted on; a tile put together from its pieces, when the maps are due, and 
 watch; and a random start within the setup's distance, with the places the world is made round. Not
 covered: Custom Raids reading its file again, a voted command run, a player's game reading JourneyMap and
 the tile reaching the app, a watcher put to watch as they join, and Chunky making zone after zone.
-Seven more since 2.34.0. The setup's other raid settings are read, MineColonies' difficulty goes in step,
+One more in `MoreRulesTests` since 2.35.0: a stopping server gives up on its chunks past its limit and
+not before, and the game's chunk keeper carries the patch. Seven more since 2.34.0. The setup's other raid settings are read, MineColonies' difficulty goes in step,
 and its protected blocks are spared; the settings are then read back out of MineColonies itself
 (difficulty, nights, most raiders, blocks, doors, raids off); and, where Custom Raids is in the
 development runs, out of Custom Raids: its multiplier and its switch, the pack's file kept beside the one

@@ -11,6 +11,7 @@ import com.whileytrue.hivecraft.world.HiveWorldData;
 import com.whileytrue.hivecraft.world.HostCommands;
 import com.whileytrue.hivecraft.world.MapPull;
 import com.whileytrue.hivecraft.world.RaidRules;
+import com.whileytrue.hivecraft.world.StopGuard;
 import com.whileytrue.hivecraft.world.TeamRoster;
 import com.whileytrue.hivecraft.world.Teams;
 import java.util.Arrays;
@@ -291,6 +292,23 @@ public class MoreRulesTests {
             server.getPlayerList().getOps().remove(owner);
             HostCommands.started(server);
         }
+        helper.succeed();
+    }
+
+    /** A stopping server gives up on chunks that will not be let go once it has waited its limit, and not before. */
+    @GameTest(template = "empty", batch = "more_rules")
+    public static void aStoppingServerDoesNotWaitForEver(GameTestHelper helper) {
+        long limit = StopGuard.LIMIT_SECONDS * 1000L;
+        helper.assertFalse(StopGuard.givenUp(), "a server that is running waits for nothing");
+        helper.assertFalse(StopGuard.givenUp(0, 1_000_000), "nor does one that never began to stop");
+        helper.assertFalse(StopGuard.givenUp(5_000, 5_000 + limit), "a stop is given its whole limit");
+        helper.assertTrue(StopGuard.givenUp(5_000, 5_001 + limit), "and no longer");
+        // the patch on the game's own chunk keeper is in place: its two methods are there to be patched, and are
+        boolean patched = false;
+        for (java.lang.reflect.Method method : net.minecraft.server.level.ChunkMap.class.getDeclaredMethods()) {
+            if (method.getName().contains("hivecraft$noWorkLeftPastTheLimit")) patched = true;
+        }
+        helper.assertTrue(patched, "the game's chunk keeper carries the limit");
         helper.succeed();
     }
 
