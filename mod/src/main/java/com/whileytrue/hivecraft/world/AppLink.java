@@ -43,7 +43,9 @@ import org.slf4j.Logger;
  * gave it with that setup. When the host has submitted another setup in the app since, the app's answer
  * says so ("setup_current": false) and the link is down, SETUP_CHANGED, until the world is restarted:
  * a world takes the app's setup each time it starts (SetupSync). Where the host has it on in the app, the
- * answer also says the world is to restart by itself ("restart": SetupRestart).
+ * answer also says the world is to restart by itself ("restart": SetupRestart). And it says whether the
+ * host has frozen the game from the app ("frozen"), which holds it like anything else does until the host
+ * unfreezes it.
  *
  * The Host Game screen asks once, before there is a world, whether an address and a key are right (ask())
  * and for the setup the host saved in the app (setup()): a world is created from that setup and no other.
@@ -97,6 +99,7 @@ public final class AppLink {
     private final AtomicInteger missed = new AtomicInteger();
     private volatile State state;
     private volatile java.util.Set<String> spectators = java.util.Set.of(); // who said in the app that they will watch
+    private volatile boolean frozen; // whether the host has the game frozen from the app (WorldStart holds it)
     private volatile boolean restart; // whether the app says the world is to restart by itself for a changed setup (SetupRestart)
 
     /** @param address where the app answers, as the host typed it: http:// is assumed where no scheme is given */
@@ -220,6 +223,7 @@ public final class AppLink {
                 }
                 this.spectators = spectators(response.body());
                 this.restart = restart(response.body());
+                this.frozen = frozen(response.body());
                 this.become(setupCurrent(response.body()) ? State.UP : State.SETUP_CHANGED);
             } else if (status == 401) {
                 this.become(State.WRONG_KEY);
@@ -263,6 +267,22 @@ public final class AppLink {
             });
         } catch (IllegalArgumentException e) {
             LOGGER.warn("HiveCraft: {} is no place on the app", path);
+        }
+    }
+
+    /** Whether the host has the game frozen from the app, as its last accepted answer said. */
+    boolean frozen() {
+        return this.frozen;
+    }
+
+    /** Whether an accepted heartbeat's answer says the host has the game frozen ("frozen"). An app from
+     *  before it said either way, or an answer that cannot be read, is no. */
+    public static boolean frozen(String answer) {
+        try {
+            JsonObject said = JsonParser.parseString(answer).getAsJsonObject();
+            return said.has("frozen") && said.get("frozen").getAsBoolean();
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 

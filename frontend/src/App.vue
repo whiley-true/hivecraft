@@ -5,12 +5,13 @@
 //  - a player: a sidebar on the left that folds to a strip of icons (the HiveCraft name, the way home, and
 //    under it their world with a light that is green while its game runs; at its foot the wiki with its
 //    pages, Settings and Log out), the page on the right;
-//  - the host: a bar across the top (the name, the wiki, Log out) in colours of its own, so the host's pages
-//    are never taken for a player's.
+//  - the host: a bar across the top (the name, the wiki, then the world with whether its game is running,
+//    the switch that freezes and unfreezes it, and Log out) in colours of its own, so the host's pages are
+//    never taken for a player's.
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { auth, logOut, loginTab } from "./auth";
-import { status, watchStatus } from "./status";
+import { look, status, watchStatus } from "./status";
 import { theme } from "./theme";
 
 type PageInfo = { slug: string; title: string; category: string; order: number };
@@ -71,6 +72,40 @@ const world = computed(() => {
   return { led: paired.online ? "world-on" : "world-off", name, title: `${name}: ${paired.online ? "its game is running" : "its game is not running"}` };
 });
 
+// the host's bar says, at the top of every page, whether the world's game is running
+const hosted = computed(() => {
+  if (status.failed) return { led: "", name: "", state: "The app is not answering", kind: "err" };
+  if (!status.game) return null; // not asked yet
+  const paired = status.game.world;
+  if (!paired) return { led: "world-off", name: "", state: "No world paired", kind: "" };
+  const name = paired.name || "A world with no name";
+  if (!paired.online) return { led: "world-off", name, state: paired.frozen ? "Not running · frozen when it starts" : "Not running", kind: "" };
+  if (paired.frozen) return { led: "frozen", name, state: "Frozen by you", kind: "frozen" };
+  if (!paired.setup_current) return { led: "held", name, state: "Held: setup changed", kind: "warn" };
+  return { led: "world-on", name, state: "Running", kind: "ok" };
+});
+
+// Freeze game / Unfreeze game: the game is told with its next heartbeat, within five seconds
+const freezing = ref(false);
+const freezeTitle = computed(() =>
+  status.game?.world?.frozen ? "The game is frozen: nobody can move and no time passes. Let it run again" : "Hold every player still and stop the time of the world, until you unfreeze it",
+);
+const freezeProblem = ref("");
+async function freeze(frozen: boolean) {
+  if (freezing.value) return;
+  freezing.value = true;
+  freezeProblem.value = "";
+  try {
+    const response = await fetch("/api/game/frozen", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ frozen }) });
+    if (response.ok) status.game = await response.json();
+    else freezeProblem.value = "The game could not be " + (frozen ? "frozen" : "unfrozen") + ". Try again.";
+  } catch {
+    freezeProblem.value = "The app is not answering. Try again.";
+  }
+  freezing.value = false;
+  look();
+}
+
 async function leave() {
   await logOut();
   if (!auth.me) router.push("/login");
@@ -100,9 +135,25 @@ onUnmounted(() => stop());
         <span class="badge">Host</span>
       </RouterLink>
       <nav aria-label="Pages">
-        <RouterLink to="/maps" active-class="active">Maps</RouterLink>
         <RouterLink to="/wiki" :class="{ active: inWiki }">Wiki</RouterLink>
       </nav>
+      <div v-if="hosted" class="game" :class="hosted.kind" role="status" :title="freezeProblem || undefined">
+        <span class="led" :class="hosted.led" />
+        <strong v-if="hosted.name" class="world-name">{{ hosted.name }}</strong>
+        <span class="state">{{ freezeProblem || hosted.state }}</span>
+        <button
+          v-if="status.game?.world"
+          type="button"
+          class="secondary"
+          :class="{ on: status.game.world.frozen }"
+          :aria-pressed="status.game.world.frozen"
+          :disabled="freezing"
+          :title="freezeTitle"
+          @click="freeze(!status.game.world.frozen)"
+        >
+          {{ status.game.world.frozen ? "Unfreeze game" : "Freeze game" }}
+        </button>
+      </div>
       <div class="who">
         <span class="muted" title="Logged in as the host">{{ auth.me.username }}</span>
         <button type="button" class="secondary" @click="leave">Log out</button>

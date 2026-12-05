@@ -92,6 +92,7 @@
   "hivecraft.set.api_storage_mb_per_team.info": "How much of the app's database one team may fill.",
   "hivecraft.summary.port": "Other players join on port %s",
   "hivecraft.port.taken": "Port %s is in use, so nobody else can join yet. Pick another with Open to LAN in the game menu.",
+  "hivecraft.hold.host": "The game is frozen by the host",
   "hivecraft.hold.pregeneration": "The game is frozen while the world is made: %s%%",
   "hivecraft.hold.players": "The game is frozen until every named player has joined once: %s to come",
   "hivecraft.set.environment_detectors_per_team": "Environment Detectors per Team: %s",

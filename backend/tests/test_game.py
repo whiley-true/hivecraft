@@ -63,7 +63,7 @@ def test_the_first_world_with_the_key_is_paired_and_another_is_refused(client):
     headers = key(client)
     assert client.get("/api/game/pairing", headers=headers).json()["paired"] is False
 
-    assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).json() == {"status": "ok", "setup_current": True, "restart": False, "orders": [], "spectators": []}
+    assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).json() == {"status": "ok", "setup_current": True, "frozen": False, "restart": False, "orders": [], "spectators": []}
     assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).status_code == 200
     assert client.post("/api/game/heartbeat", json=OTHER, headers=headers).status_code == 409
 
@@ -143,3 +143,19 @@ def test_the_teams_go_with_the_world_and_need_a_login(client):
     assert client.post("/api/game/heartbeat", json=WORLD | {"teams": [TEAMS[1] | {"team": 9}]}, headers=key(client)).status_code == 422
     client.post("/api/auth/logout")
     assert client.get("/api/game/teams").status_code == 401
+
+
+def test_the_host_freezes_the_game_and_unfreezes_it(client):
+    headers = key(client)
+    assert client.put("/api/game/frozen", json={"frozen": True}).status_code == 409  # no world is paired yet
+    beat = lambda: client.post("/api/game/heartbeat", json=WORLD, headers=headers).json()  # noqa: E731
+    assert beat()["frozen"] is False and client.get("/api/game").json()["world"]["frozen"] is False
+    assert client.put("/api/game/frozen", json={"frozen": True}).json()["world"]["frozen"] is True
+    assert beat()["frozen"] is True and client.get("/api/game").json()["world"]["frozen"] is True
+    assert client.put("/api/game/frozen", json={"frozen": False}).json()["world"]["frozen"] is False
+    assert beat()["frozen"] is False
+    assert TestClient(app).put("/api/game/frozen", json={"frozen": True}).status_code == 401  # the host's alone
+    # a new key lets go of the world, and of its freeze
+    client.put("/api/game/frozen", json={"frozen": True})
+    again = {"Authorization": "Bearer " + client.post("/api/game/key").json()["pairing_key"]}
+    assert client.post("/api/game/heartbeat", json=WORLD, headers=again).json()["frozen"] is False

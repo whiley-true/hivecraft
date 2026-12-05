@@ -101,6 +101,16 @@ setup's radius, which may be less than the random distance. Since 2.37.0 every p
 one is changed, with what it now is ("The host changed a setting. View Distance: 12 chunks"): a change
 made in the app shows nowhere else in the game.
 
+### Frozen by the host
+
+Since 2.38.0 the host can freeze the game from the app: **Freeze game** in the bar at the top of the host's
+pages, which reads **Unfreeze game** while it is frozen (`PUT /api/game/frozen`). The app's answer to a
+heartbeat carries it (`frozen`, `AppLink.frozen`), so the game follows within five seconds: it is held as
+it is for anything else (`WorldStart`, `Hold.HOST`), every player stands where they are, the world's time
+does not pass, and the line above the hotbar reads "The game is frozen by the host". It stays frozen
+through restarts of the world until the host flips it back. A game test covers reading the app's word; a
+world frozen and unfrozen from the app has not been played.
+
 ### A setup changed in the app, and restarting for it
 
 Anything else changed in a submitted setup needs the world restarted, which is when it takes the app's

@@ -18,7 +18,12 @@ A world with teams sends them with each heartbeat: every team of the game and th
 has them. The app keeps the last it was sent (GET /api/game/teams) and lets go of it with the world.
 The teams are changed from the app by orders the heartbeat's answer hands the game (teams.py).
 
-GET /api/game and GET /api/game/teams are for anyone logged in to the app; POST /api/game/key is for the host alone (auth.py).
+The host can freeze the paired world's game from the app and unfreeze it again (PUT /api/game/frozen): the
+heartbeat's answer says so, and the game holds everyone still, as it does for anything else it is held for,
+until the host flips it back.
+
+GET /api/game and GET /api/game/teams are for anyone logged in to the app; POST /api/game/key and PUT
+/api/game/frozen are for the host alone (auth.py).
 """
 
 import hashlib
@@ -59,6 +64,7 @@ class GameLink(Base):
     roster: Mapped[str | None] = mapped_column(Text)  # the teams as the game last sent them, as JSON; null = it never has
     setup_stamp: Mapped[str | None] = mapped_column(String(64))  # the stamp of the setup the game last said it runs
     setup_current: Mapped[bool | None] = mapped_column(Boolean)  # whether that was the submitted setup's, when it was last heard from
+    frozen: Mapped[bool | None] = mapped_column(Boolean)  # whether the host has the game frozen from the app; null = not
 
 
 def new_key() -> str:
@@ -103,6 +109,7 @@ class World(BaseModel):
     paired_at: datetime = Field(description="When this world was paired with the app.")
     last_heard_at: datetime = Field(description="When the game last sent a heartbeat for this world.")
     online: bool = Field(description="Whether a heartbeat came in the last 15 seconds: the game is running.")
+    frozen: bool = Field(description="Whether the host has frozen the game from the app (PUT /api/game/frozen): the game holds every player still, and the world's time does not pass, until the host unfreezes it.")
     setup_current: bool = Field(description="Whether the world runs the setup that is submitted in the app, as of its last heartbeat. False = the setup was changed in the app since the world last started: the game holds everyone still until the world is restarted, which takes the new setup. True for a game that sends no stamp.")
 
 
@@ -161,6 +168,7 @@ class Accepted(BaseModel):
     status: str = Field(description='Always "ok": the app is paired with this world, and the game may run.')
     orders: list[dict] = Field(default=[], description='The changes asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has "id" and "kind", and by kind: "move" (player, team, by: "host" or "player"), "spectate" (player), "leader" (team, player), "ally_offer" (team, to), "ally_leave" (team), "ally_set" (team, alliance: a name, or null for none), "defeat" (team), "restore" (team); and a setting of the world changed in the app (PUT /api/game/settings): "setting" (setting: its id, value: the number it is now, 0 for off). The game carries each out by its own rules and says how it went in "results" of its next heartbeat; one is handed over again until then, so the game carries out an id once.')
     spectators: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players who said in the app that they will join the game as a spectator (the tick on the login and invite pages). The game puts such a player to watch when they first join, where the setup has room for spectators; one who already has a team is left on it.")
+    frozen: bool = Field(default=False, description="Whether the host has the game frozen from the app (PUT /api/game/frozen). True = the game holds every player still, and does not let the world's time pass, until a heartbeat's answer says false again.")
     restart: bool = Field(default=False, description="Whether the game is to restart its world by itself to take the setup: setup_current is false, and the host has App config's restart_on_setup_change on. The game warns its players in chat for half a minute, then stops and starts again. False = it stays held until the host restarts it.")
     setup_current: bool = Field(description="Whether the stamp sent is that of the setup submitted in the app. False = the setup was changed in the app since this world took it: the game holds every player still, and does not let the world's time pass, until the world is restarted and takes the new setup (GET /api/game/pairing/setup). True where the game sent no stamp, or no setup is submitted.")
 
@@ -170,7 +178,7 @@ def game_of(link: GameLink) -> Game:
     if link.world_id:
         heard = aware(link.last_heard_at)
         world = World(id=link.world_id, name=link.world_name or "", paired_at=aware(link.paired_at),
-                      last_heard_at=heard, online=now() - heard <= ONLINE_WITHIN, setup_current=link.setup_current is not False)
+                      last_heard_at=heard, online=now() - heard <= ONLINE_WITHIN, frozen=bool(link.frozen), setup_current=link.setup_current is not False)
     return Game(has_key=link.key_hash is not None, world=world)
 
 
@@ -205,7 +213,7 @@ def make_key(db: Session = Depends(session), who: Login = Depends(host)) -> NewK
     link = link_of(db)
     key = new_key()
     link.key_hash = hashed(key)
-    link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.setup_stamp = link.setup_current = None
+    link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.setup_stamp = link.setup_current = link.frozen = None
     db.commit()
     return NewKey(pairing_key=key)
 
@@ -218,7 +226,28 @@ def delete_world(db: Session = Depends(session), who: Login = Depends(host)) -> 
     machine it is played on, are not touched: the app cannot reach them. A new key (POST /api/game/key)
     typed into that world pairs it again. Needs the host's login."""
     link = link_of(db)
-    link.key_hash = link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.setup_stamp = link.setup_current = None
+    link.key_hash = link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.setup_stamp = link.setup_current = link.frozen = None
+    db.commit()
+    return game_of(link)
+
+
+class Freeze(BaseModel):
+    frozen: bool = Field(description="True to freeze the game, false to let it run again.")
+
+
+@router.put("/frozen", response_model=Game, summary="Freeze the paired world's game, or unfreeze it",
+            responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."},
+                       409: {"description": "The app is paired with no world: there is no game to freeze."}, 503: {"description": "The database is not answering."}})
+def freeze(body: Freeze, db: Session = Depends(session), who: Login = Depends(host)) -> Game:
+    """For the host: freezes the paired world's game, or with false lets it run again. The game is told with
+    the answer to its next heartbeat, within five seconds: frozen, it holds every player where they stand
+    and the world's time does not pass, with a line above the hotbar saying the host has frozen the game.
+    It stays frozen, through restarts of the world too, until the host unfreezes it. Kept with the
+    world: a new pairing key, or deleting the world, lets go of it. Needs the host's login."""
+    link = link_of(db)
+    if link.world_id is None:
+        raise HTTPException(status_code=409, detail="The app is paired with no world: there is no game to freeze.")
+    link.frozen = body.frozen
     db.commit()
     return game_of(link)
 
@@ -243,7 +272,8 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
     keeps the last it was sent (GET /api/game/teams). A game that keeps the stamp of its setup sends that
     too: the answer's "setup_current" is false once the host has submitted a different setup in the app,
     and the game then holds everyone still until the world is restarted with the new one; "restart" says
-    whether it is to restart by itself (App config's restart_on_setup_change). The answer also
+    whether it is to restart by itself (App config's restart_on_setup_change), and "frozen" whether the
+    host has the game frozen from the app (PUT /api/game/frozen). The answer also
     hands the game the changes to its teams asked for in the app ("orders"), and the game says how each
     went with its next heartbeat ("results"): see the routes under /api/game/teams. It names, too, the
     players who said in the app that they will watch ("spectators")."""
@@ -272,4 +302,4 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
         db.commit()
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem
-    return Accepted(status="ok", setup_current=link.setup_current is not False, restart=restart, orders=orders, spectators=spectators)
+    return Accepted(status="ok", setup_current=link.setup_current is not False, frozen=bool(link.frozen), restart=restart, orders=orders, spectators=spectators)

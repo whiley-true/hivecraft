@@ -148,7 +148,7 @@ jars, `tools/depcheck.py` clean. What the pack does with it:
 Energy is as MFFS ships it: 400 FE for 1 Fortron, up to 200 Fortron a tick from one coercion deriver. Not
 tuned yet. The mod's part passes its game tests on a test server; none of it has been played.
 
-Since 2026-12-05 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.37.0 (2.36.0 earlier that day, 2.35.0 the day before): still 102 jars
+Since 2026-12-05 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.38.0 (2.36.0 and 2.37.0 earlier that day, 2.35.0 the day before): still 102 jars
 in the instance (98 on the server, without the four that only a game's window can load), `tools/depcheck.py`
 clean on both. What that jar does with the pack's own settings, each time a world with a setup starts:
 

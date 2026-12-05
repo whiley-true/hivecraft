@@ -185,7 +185,8 @@ has an entry there too, for playing: its password is not the host login's. Only 
 offering the names found in Prism Launcher on the host's machine, and if that is skipped the Host tab asks
 instead (`run_cli start` passes the names to the app as `HOST_NAMES`). From then on only that name and
 password are the host. Only a hash of the password is
-kept, in the app's database. The host's pages have colours of their own and a bar across the top; a player
+kept, in the app's database. The host's pages have colours of their own and a bar across the top, which
+says on every page whether the world's game is running and has the switch that freezes and unfreezes it; a player
 has the sidebar, and chooses light (the default) or dark on the Settings page. A player who has logged in
 first chooses their world in a small box (`frontend/src/pages/Worlds.vue`: the world the app is paired
 with, until it knows more than one), and then has the wiki and Settings; their own pages are still to be

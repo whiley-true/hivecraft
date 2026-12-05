@@ -139,7 +139,25 @@ a { color: var(--accent-2); }
 .topbar nav a { padding: 6px 12px; text-decoration: none; color: var(--muted); border: 1px solid transparent; border-radius: 6px; }
 .topbar nav a:hover { color: var(--text); background: var(--panel-2); }
 .topbar nav a.active { color: var(--text); background: var(--panel-2); border-color: var(--border); }
-.topbar .who { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* the world, and whether its game is running: in the middle of the bar, on every page of the host's */
+.topbar .game { margin-left: auto; display: flex; align-items: center; gap: 9px; min-width: 0; padding: 4px 6px 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel-2); white-space: nowrap; }
+.topbar .game .led { width: 11px; height: 11px; }
+.topbar .game .world-name { overflow: hidden; text-overflow: ellipsis; }
+.topbar .game .state { color: var(--muted); }
+.topbar .game.ok { border-color: var(--ok-line); }
+.topbar .game.ok .state { color: var(--ok); font-weight: 600; }
+.topbar .game.warn .state { color: var(--accent); font-weight: 600; }
+.topbar .game.err .state { color: var(--danger); }
+.topbar .game.frozen { border-color: color-mix(in srgb, var(--accent-2) 45%, var(--panel)); }
+.topbar .game.frozen .state { color: var(--accent-2); font-weight: 600; }
+.topbar .game button { padding: 3px 12px; border-radius: 999px; background: var(--panel); }
+.topbar .game button.on { background: var(--accent-2); border-color: var(--accent-2); color: var(--on-accent); font-weight: 600; }
+.led.frozen { background: var(--accent-2); box-shadow: 0 0 6px var(--accent-2); }
+.led.held { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.topbar .who { margin-left: 4px; display: flex; align-items: center; gap: 12px; min-width: 0; }
+@media (max-width: 900px) {
+  .topbar .game .world-name { display: none; }
+}
 .topbar .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar .who button { padding: 5px 10px; white-space: nowrap; }
 

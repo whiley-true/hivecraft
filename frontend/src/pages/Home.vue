@@ -59,8 +59,8 @@ const worlds = computed<Row[]>(() => {
     rows.push({
       key: world.id,
       name: world.name || "a world with no name",
-      badge: !world.online ? "" : world.setup_current ? "ok" : "warn",
-      state: !world.online ? "not running" : world.setup_current ? "running" : "held: restart it",
+      badge: !world.online ? "" : world.frozen || !world.setup_current ? "warn" : "ok",
+      state: !world.online ? "not running" : world.frozen ? "frozen by you" : world.setup_current ? "running" : "held: restart it",
       paired: world.paired_at,
       heard: world.last_heard_at,
       note: "",
@@ -94,6 +94,7 @@ const worlds = computed<Row[]>(() => {
 const game = computed(() => {
   const world = status.game?.world;
   if (!world) return { led: "dim", words: "No world is paired" };
+  if (world.online && world.frozen) return { led: "frozen", words: "Frozen by you" };
   if (world.online && !world.setup_current) return { led: "", words: "Held: setup changed" };
   return world.online ? { led: "on", words: "Running" } : { led: "dim", words: "Not running" };
 });

@@ -95,6 +95,8 @@ public class NewRulesTests {
             helper.assertFalse(SetupSync.take(server, data, setup, "stamp-three"), "a new stamp on the setup the world has changes nothing");
             helper.assertTrue(data.setupStamp().equals("stamp-three"), "but its stamp is kept");
 
+            helper.assertTrue(AppLink.frozen("{\"status\": \"ok\", \"frozen\": true}") && !AppLink.frozen("{\"status\": \"ok\", \"frozen\": false}") && !AppLink.frozen("{\"status\": \"ok\"}"),
+                    "the app says when the host has the game frozen");
             helper.assertTrue(AppLink.restart("{\"status\": \"ok\", \"setup_current\": false, \"restart\": true}"), "the app says the world is to restart by itself");
             helper.assertFalse(AppLink.restart("{\"status\": \"ok\", \"setup_current\": false}") || AppLink.restart("not json"), "an app that does not say so leaves the world held");
             helper.assertTrue(SetupRestart.said(600) && SetupRestart.said(200) && SetupRestart.said(20) && !SetupRestart.said(400) && !SetupRestart.said(590), "the players are warned half a minute ahead, and again as it nears");

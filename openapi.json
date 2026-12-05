@@ -1257,6 +1257,78 @@
         }
       }
     },
+    "/api/game/frozen": {
+      "put": {
+        "tags": [
+          "game"
+        ],
+        "summary": "Freeze the paired world's game, or unfreeze it",
+        "description": "For the host: freezes the paired world's game, or with false lets it run again. The game is told with\nthe answer to its next heartbeat, within five seconds: frozen, it holds every player where they stand\nand the world's time does not pass, with a line above the hotbar saying the host has frozen the game.\nIt stays frozen, through restarts of the world too, until the host unfreezes it. Kept with the\nworld: a new pairing key, or deleting the world, lets go of it. Needs the host's login.",
+        "operationId": "freeze_api_game_frozen_put",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Freeze"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Game"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "409": {
+            "description": "The app is paired with no world: there is no game to freeze."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/game/pairing": {
       "get": {
         "tags": [
@@ -1319,7 +1391,7 @@
           "game"
         ],
         "summary": "The game says its world is running",
-        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\").",
+        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change), and \"frozen\" whether the\nhost has the game frozen from the app (PUT /api/game/frozen). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\").",
         "operationId": "heartbeat_api_game_heartbeat_post",
         "parameters": [
           {
@@ -3994,6 +4066,12 @@
             "description": "The Minecraft names, in lower case, of the players who said in the app that they will join the game as a spectator (the tick on the login and invite pages). The game puts such a player to watch when they first join, where the setup has room for spectators; one who already has a team is left on it.",
             "default": []
           },
+          "frozen": {
+            "type": "boolean",
+            "title": "Frozen",
+            "description": "Whether the host has the game frozen from the app (PUT /api/game/frozen). True = the game holds every player still, and does not let the world's time pass, until a heartbeat's answer says false again.",
+            "default": false
+          },
           "restart": {
             "type": "boolean",
             "title": "Restart",
@@ -4507,6 +4585,20 @@
           "fields"
         ],
         "title": "FormSection"
+      },
+      "Freeze": {
+        "properties": {
+          "frozen": {
+            "type": "boolean",
+            "title": "Frozen",
+            "description": "True to freeze the game, false to let it run again."
+          }
+        },
+        "type": "object",
+        "required": [
+          "frozen"
+        ],
+        "title": "Freeze"
       },
       "Game": {
         "properties": {
@@ -6191,6 +6283,11 @@
             "title": "Online",
             "description": "Whether a heartbeat came in the last 15 seconds: the game is running."
           },
+          "frozen": {
+            "type": "boolean",
+            "title": "Frozen",
+            "description": "Whether the host has frozen the game from the app (PUT /api/game/frozen): the game holds every player still, and the world's time does not pass, until the host unfreezes it."
+          },
           "setup_current": {
             "type": "boolean",
             "title": "Setup Current",
@@ -6204,6 +6301,7 @@
           "paired_at",
           "last_heard_at",
           "online",
+          "frozen",
           "setup_current"
         ],
         "title": "World"

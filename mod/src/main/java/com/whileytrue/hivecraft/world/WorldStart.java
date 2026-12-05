@@ -67,7 +67,8 @@ import org.slf4j.Logger;
  * was made, and for every world on a server that runs on its own: one with no pairing key is held until it
  * has one. It is held too once the host has submitted another setup in the app than the one this world
  * took when it started: restarting the world takes the new one (SetupSync), and until then nothing in it
- * moves; where the host has said so in the app, the world restarts by itself (SetupRestart). Only a world with no setup in a player's own game, and the test server, are left alone. The
+ * moves; where the host has said so in the app, the world restarts by itself (SetupRestart). And it is held
+ * for as long as the host has it frozen from the app's own pages (AppLink.frozen), a switch they flip back. Only a world with no setup in a player's own game, and the test server, are left alone. The
  * host has two commands for it, and is the player whose own game is the server, an operator of level 4, or
  * the console:
  *
@@ -101,7 +102,7 @@ public final class WorldStart {
     private static final int HOST_LEVEL = 4;
 
     /** What the game is held for; NONE = it is not. */
-    private enum Hold { NONE, APP, PREGENERATION, PLAYERS }
+    private enum Hold { NONE, APP, HOST, PREGENERATION, PLAYERS }
 
     /** Where a held player stands. Only across: they still fall to the ground. */
     private record Place(ResourceKey<Level> level, double x, double z) {
@@ -216,6 +217,7 @@ public final class WorldStart {
         }
 
         hold = app != null && !app.up() ? Hold.APP
+                : app != null && app.frozen() ? Hold.HOST
                 : applies && !data.pregenerated() ? Hold.PREGENERATION
                 : applies && equal && waitingFor(data) > 0 ? Hold.PLAYERS
                 : Hold.NONE;
@@ -230,6 +232,7 @@ public final class WorldStart {
         }
         Component waiting = switch (hold) {
             case APP -> Component.translatable("hivecraft.hold.app." + app.state().name().toLowerCase(Locale.ROOT));
+            case HOST -> Component.translatable("hivecraft.hold.host");
             case PREGENERATION -> Component.translatable("hivecraft.hold.pregeneration", progress);
             case PLAYERS -> Component.translatable("hivecraft.hold.players", waitingFor(data));
             case NONE -> null;
