@@ -17,9 +17,6 @@ import com.whileytrue.hivecraft.net.MapTilePayload;
 import com.whileytrue.hivecraft.potion.Trespass;
 import com.whileytrue.hivecraft.turtle.TurtleOwners;
 import com.whileytrue.hivecraft.potion.TrespassLimit;
-import com.whileytrue.hivecraft.net.SettingsChangePayload;
-import com.whileytrue.hivecraft.net.SettingsPayload;
-import com.whileytrue.hivecraft.net.SettingsRequestPayload;
 import com.whileytrue.hivecraft.world.Countdowns;
 import com.whileytrue.hivecraft.world.CommandVotes;
 import com.whileytrue.hivecraft.world.FirstStart;
@@ -81,21 +78,14 @@ public class HiveCraft {
         if (ModList.get().isLoaded(FtbClaims.FTB_CHUNKS) && ModList.get().isLoaded(FtbParties.FTB_TEAMS)) FtbClaims.register();
         // where a colony may be founded, and what entering an enemy's does: only with MineColonies installed
         if (ModList.get().isLoaded("minecolonies")) ColonyRules.register();
-        // what the server tells every client: the counters in the corner of the screen, and to a player whose
-        // game asks, the System settings and how the server is doing; and what the host's game asks changed
+        // what the server tells every client: the counters in the corner of the screen, what the game is held
+        // for, and that its map is asked for; and the map a player's game sends back
         modBus.addListener((RegisterPayloadHandlersEvent event) -> event.registrar("1")
                 .playToClient(HudPayload.TYPE, HudPayload.CODEC, (payload, context) -> HudPayload.setLatest(payload))
-                .playToClient(SettingsPayload.TYPE, SettingsPayload.CODEC, (payload, context) -> SettingsPayload.setLatest(payload))
                 .playToClient(HoldPayload.TYPE, HoldPayload.CODEC, (payload, context) -> HoldPayload.setLatest(payload))
                 .playToClient(MapRequestPayload.TYPE, MapRequestPayload.CODEC, (payload, context) -> MapRequestPayload.setWaiting(payload))
                 .playToServer(MapTilePayload.TYPE, MapTilePayload.CODEC, (payload, context) -> {
                     if (context.player() instanceof ServerPlayer player) MapPull.piece(player, payload);
-                })
-                .playToServer(SettingsRequestPayload.TYPE, SettingsRequestPayload.CODEC, (payload, context) -> {
-                    if (context.player() instanceof ServerPlayer player) LiveSettings.send(player);
-                })
-                .playToServer(SettingsChangePayload.TYPE, SettingsChangePayload.CODEC, (payload, context) -> {
-                    if (context.player() instanceof ServerPlayer player) LiveSettings.change(player, payload.id(), payload.value());
                 }));
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
             HostSettings.applyTo(event.getServer());

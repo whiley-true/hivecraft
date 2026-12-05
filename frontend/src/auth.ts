@@ -1,6 +1,7 @@
 // Who is logged in on this browser (GET /api/auth), shared by the router, the shell and the pages. A login
 // is a cookie the API sets, so nothing is kept here but what the API last said.
 import { reactive, ref } from "vue";
+import { chooseWorld } from "./world";
 
 export type Me = { role: "host" | "player"; username: string };
 
@@ -37,6 +38,7 @@ export async function logIn(path: "player" | "host" | "host/setup" | "host/ticke
     if (response.ok) {
       auth.me = await response.json();
       auth.hostExists = auth.hostExists || path !== "player";
+      chooseWorld(""); // a world is chosen after each login
       return "";
     }
     const detail = (await response.json().catch(() => null))?.detail;
@@ -64,6 +66,7 @@ export async function acceptInvite(token: string, password: string, spectator: b
     const response = await fetch(`/api/auth/invite/${encodeURIComponent(token)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password, spectator }) });
     if (response.ok) {
       auth.me = await response.json();
+      chooseWorld("");
       return "";
     }
     const detail = (await response.json().catch(() => null))?.detail;
@@ -103,4 +106,5 @@ export async function logOut() {
     /* the cookie stays, and so does the login: the page says so by not changing */
   }
   await loadAuth();
+  if (!auth.me) chooseWorld("");
 }

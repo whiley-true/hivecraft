@@ -5,14 +5,12 @@ import com.whileytrue.hivecraft.chest.TeamChest;
 import com.whileytrue.hivecraft.chest.TeamChestBlockEntity;
 import com.whileytrue.hivecraft.net.HoldPayload;
 import com.whileytrue.hivecraft.net.HudPayload;
-import com.whileytrue.hivecraft.net.SettingsPayload;
 import com.whileytrue.hivecraft.potion.Trespass;
 import com.whileytrue.hivecraft.world.WorldRules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
-import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
@@ -57,7 +55,6 @@ public class HiveCraftClient {
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             HudPayload.setLatest(HudPayload.NOTHING);
             HoldPayload.setLatest(null);
-            SettingsPayload.setLatest(null);
             openingTried = false;
         });
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::openToPlayers);
@@ -66,7 +63,6 @@ public class HiveCraftClient {
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::changeOptions);
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::arrangeOptions);
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::holdDistances);
-        NeoForge.EVENT_BUS.addListener(HiveCraftClient::addSettingsButton);
     }
 
     /** Wherever the game is about to show its own title screen or its own create-world screen, ours is
@@ -114,9 +110,9 @@ public class HiveCraftClient {
     }
 
     /** While a player's own game is the server, the world's distances are whatever their video settings
-     *  say. A world set up on the Host Game screen has a simulation distance of its own, changed only on
-     *  the HiveCraft Settings screen, so the video setting is put back whenever it strays. A view distance
-     *  set on that screen is put into the video settings once, and is the host's to move from there. */
+     *  say. A world set up on the Host Game screen has a simulation distance of its own, changed only in
+     *  the app (world/LiveSettings), so the video setting is put back whenever it strays. A view distance
+     *  set there is put into the video settings once, and is the host's to move from there. */
     private static void holdDistances(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         if (!minecraft.hasSingleplayerServer()) return;
@@ -129,14 +125,6 @@ public class HiveCraftClient {
             minecraft.options.renderDistance().set(view);
             minecraft.options.save();
         }
-    }
-
-    /** The game menu gains HiveCraft Settings, in its top right corner: the System settings of the world
-     *  being played and how its server is doing, for every player to read and the host to change. */
-    private static void addSettingsButton(ScreenEvent.Init.Post event) {
-        if (!(event.getScreen() instanceof PauseScreen pause) || !pause.showsPauseMenu()) return;
-        event.addListener(Button.builder(Component.translatable("hivecraft.settings.button"),
-                button -> Minecraft.getInstance().setScreen(new GameSettingsScreen(pause))).bounds(pause.width - 125, 5, 120, 20).build());
     }
 
     /** Every game is a multiplayer game. A world set up on the Host Game screen is opened to other players

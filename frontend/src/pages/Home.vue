@@ -1,5 +1,7 @@
 <script setup lang="ts">
-// The home page: whether the app is well, and the worlds it knows, with the way to set a new one up.
+// The home page. The host's: whether the app is well, the settings of a world that is already created, the
+// app's own settings, the players, and the worlds the app knows, with the way to set a new one up. A
+// player's has none of that for now: a welcome, until their own pages are built.
 // The app is paired with one world at a time (backend/app/game.py), so the list is that world, the setup
 // submitted since it was paired, which no world has been created from yet, and the draft the host has
 // saved and not submitted. The host opens a setup by choosing its row: it can be changed until its world
@@ -8,6 +10,7 @@ import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { auth } from "../auth";
 import AppConfig from "../components/AppConfig.vue";
+import LiveSettings from "../components/LiveSettings.vue";
 import Players from "../components/Players.vue";
 import { look, status } from "../status";
 
@@ -97,7 +100,15 @@ const game = computed(() => {
 
 <template>
   <main class="page">
-    <section class="card">
+    <section v-if="!isHost" class="card">
+      <h2>Welcome</h2>
+      <p class="welcome">
+        You are logged in as <strong>{{ auth.me?.username }}</strong
+        >. The wiki, on the left, has what there is to know about the game.
+      </p>
+    </section>
+
+    <section v-if="isHost" class="card">
       <h2>Status</h2>
       <p v-if="status.failed" class="err">The app is not answering.</p>
       <p v-else-if="!status.health" class="muted">Checking the app…</p>
@@ -124,11 +135,13 @@ const game = computed(() => {
       </p>
     </section>
 
+    <LiveSettings v-if="isHost" />
+
     <AppConfig v-if="isHost" @saved="players?.load()" />
 
     <Players v-if="isHost" ref="players" />
 
-    <section class="card">
+    <section v-if="isHost" class="card">
       <div class="card-head row-between">
         <h2>Worlds</h2>
         <RouterLink v-if="isHost" :to="{ path: '/setup', query: { new: '1' } }" class="primary">Set up new</RouterLink>
@@ -165,14 +178,16 @@ const game = computed(() => {
           </tbody>
         </table>
       </div>
-      <p v-else-if="status.game && auth.me?.role === 'host'" class="empty">No worlds yet. <strong>Set up new</strong> is where the first one starts.</p>
-      <p v-else-if="status.game" class="empty">No world yet. The host sets one up and pairs it with this app.</p>
+      <p v-else-if="status.game" class="empty">No worlds yet. <strong>Set up new</strong> is where the first one starts.</p>
       <p class="hint">A game runs only while this app is running and paired with its world.</p>
     </section>
   </main>
 </template>
 
 <style scoped>
+.welcome {
+  margin: 0;
+}
 .held {
   margin: 12px 0 0;
 }

@@ -29,6 +29,11 @@ import org.slf4j.Logger;
  * never. The host can ask at once: /hivecraft map pull, or /hivecraft map pull all for every tile and not
  * only those that changed. Only the players online are asked: a player who is away is asked the next time.
  *
+ * A player's map is also fetched when it is first drawn, without waiting for those hours: each player is
+ * asked for the whole of theirs once, two minutes into their first time in the running game, which gives
+ * JourneyMap time to draw and save where they stand. Their game answers once it has a tile to send, however
+ * long that takes (client/MapSender). Who has been asked is kept in the world. Not where "map_pull" is off.
+ *
  * Asked, a player's game sends the tiles of its JourneyMap that changed since it last sent any
  * (client/MapSender), each in pieces (MapTilePayload). The pieces are put together here, and a whole tile
  * is handed to the app with the pairing key (PUT /api/game/pairing/maps/{player}/{dimension}/{x}/{z}).
@@ -43,6 +48,7 @@ public final class MapPull {
     private static final int LARGEST_TILE = 2 * 1024 * 1024;
     private static final int PENDING = 8;
     private static final int LOOK_EVERY = 200;
+    private static final int FIRST_AFTER = 12; // looks a player is in the running game before their first map is asked for: two minutes
 
     /** @param clock whether the hours are the clock's, not the game's
      *  @param hours 0 = never */
@@ -60,6 +66,7 @@ public final class MapPull {
     private static final Rules NEVER = new Rules(false, 0);
     private static Rules rules = NEVER;
     private static final Map<UUID, Map<Tile, Half>> coming = new HashMap<>();
+    private static final Map<UUID, Integer> waited = new HashMap<>(); // looks each player not yet asked for their first map has been in the running game
 
     private MapPull() {
     }
@@ -72,6 +79,7 @@ public final class MapPull {
     public static void stopped() {
         rules = NEVER;
         coming.clear();
+        waited.clear();
     }
 
     /** When a setup has the maps fetched; never, for a world with no setup or one that cannot be read. */
@@ -101,6 +109,18 @@ public final class MapPull {
         long last = data.mapPulledAt(rules.clock());
         if (last < 0) data.setMapPulled(gameTime, millis); // the hours are counted from the first time the game runs
         else if (due(rules, last, rules.clock() ? millis : gameTime)) ask(server, false);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (data.mapAsked(player.getUUID()) || !first(waited.merge(player.getUUID(), 1, Integer::sum))) continue;
+            waited.remove(player.getUUID());
+            data.setMapAsked(player.getUUID());
+            PacketDistributor.sendToPlayer(player, new MapRequestPayload(true));
+            LOGGER.info("HiveCraft: asked {} for their map, for the first time", player.getGameProfile().getName());
+        }
+    }
+
+    /** Whether a player who has been in the running game for this many looks is asked for their first map. */
+    public static boolean first(int looks) {
+        return looks >= FIRST_AFTER;
     }
 
     /** Asks every player online for their map. */
@@ -147,6 +167,7 @@ public final class MapPull {
 
     public static void left(PlayerEvent.PlayerLoggedOutEvent event) {
         coming.remove(event.getEntity().getUUID());
+        waited.remove(event.getEntity().getUUID());
     }
 
     public static void commands(RegisterCommandsEvent event) {

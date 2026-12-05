@@ -82,8 +82,8 @@ a { color: var(--accent-2); }
 .sidebar .collapse { font: inherit; width: 30px; height: 28px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); border-radius: 6px; cursor: pointer; flex: 0 0 auto; }
 .sidebar .collapse:hover { color: var(--text); border-color: var(--accent); }
 .sidebar .nav { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
-/* the pages sit at the foot of the sidebar, over the world: the first is pushed down, and they scroll when
-   the wiki has more pages than fit */
+/* the pages sit at the foot of the sidebar: the first is pushed down, and they scroll when the wiki has
+   more pages than fit */
 .sidebar .nav.pages { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .sidebar .nav.pages > .first { margin-top: auto; }
 .sidebar .nav a, .sidebar .nav button {
@@ -102,18 +102,12 @@ a { color: var(--accent-2); }
 .sidebar .nav .sub a { padding: 4px 8px; font-size: 13px; }
 .sidebar .nav .sub h2 { margin: 8px 0 2px; padding: 0 8px; font-size: 10px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shell.collapsed .sidebar .nav .sub { display: none; }
-.sidebar .side-footer { padding: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
-.sidebar .world { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
-.sidebar .world .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shell.collapsed .sidebar .world .label { display: none; }
-.shell.collapsed .sidebar .world { justify-content: center; }
 .content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 /* a narrow screen has no room for the sidebar's words: it is the strip of icons whatever was chosen */
 @media (max-width: 700px) {
   .shell .sidebar { width: 56px; }
-  .sidebar .brand h1 i, .sidebar .nav .label, .sidebar .nav .sub, .sidebar .world .label { display: none; }
+  .sidebar .brand h1 i, .sidebar .nav .label, .sidebar .nav .sub { display: none; }
   .sidebar .nav a, .sidebar .nav button { justify-content: center; padding: 7px 0; }
-  .sidebar .world { justify-content: center; }
   .sidebar .collapse { display: none; }
   .sidebar .brand { justify-content: center; }
 }

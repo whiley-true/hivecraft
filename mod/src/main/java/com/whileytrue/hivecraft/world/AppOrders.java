@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 
 /**
- * The changes to the teams that are asked for in the app. The game cannot be reached from the app, so the
+ * The changes to the teams, and to the world's settings, that are asked for in the app. The game cannot be reached from the app, so the
  * app hands them over in its answer to a heartbeat (AppLink), as orders: each has an id and a kind, and is
  * carried out here by the rules the /hivecraft commands go by, on the game's own thread. How it went, and a
  * line saying so, goes back with the next heartbeat.
@@ -25,6 +25,9 @@ import org.slf4j.Logger;
  *   ally_set    team, alliance      as /hivecraft ally set; no alliance = none
  *   defeat      team                as /hivecraft team defeat
  *   restore     team                as /hivecraft team restore
+ *   setting     setting, value      one of the System settings the host may change while the world runs
+ *                                   (LiveSettings): its id and the number it is now, 0 for off. The only
+ *                                   way one is changed; it needs no teams
  *
  * The app has already seen to who may ask for what (the host, a player for themself, a team's leader). What
  * is checked here is what the game alone knows for sure: room on a team, a team that is out, who is on it.
@@ -68,8 +71,12 @@ public final class AppOrders {
 
     /** Carries out one order. */
     public static Outcome apply(MinecraftServer server, JsonObject order) {
-        if (Teams.all().isEmpty()) return Outcome.refused(Component.translatable("hivecraft.team.none"));
         String kind = order.get("kind").getAsString();
+        if (kind.equals("setting")) {
+            String refused = LiveSettings.set(server, text(order, "setting"), order.get("value").getAsDouble());
+            return new Outcome(refused == null, refused == null ? text(order, "setting") + " is now " + order.get("value").getAsString() : refused);
+        }
+        if (Teams.all().isEmpty()) return Outcome.refused(Component.translatable("hivecraft.team.none"));
         return switch (kind) {
             case "move" -> move(server, text(order, "player"), order.get("team").getAsInt(), !"player".equals(text(order, "by")));
             case "spectate" -> spectate(server, text(order, "player"));

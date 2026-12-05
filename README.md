@@ -4,7 +4,7 @@ The app beside the HiveCraft modpack: a Python API, a Vue frontend and a Postgre
 rebuild, with features added one at a time; why, and the world it is built for, are in
 [docs/v2.md](docs/v2.md), and the multiplayer design in [docs/multiplayer.md](docs/multiplayer.md).
 
-Right now it is a skeleton: the app starts, its home page says whether the API and the database answer
+Right now it is a skeleton: the app starts, the host's home page says whether the API and the database answer
 and lists the world it is paired with, a game is set up in it, and it shows the wiki. It looks as v1 did:
 a sidebar on the left (`frontend/src/App.vue`, the colours in `frontend/src/styles.css`) with the
 HiveCraft name, which is the way home, and the wiki's pages.
@@ -184,8 +184,12 @@ offering the names found in Prism Launcher on the host's machine, and if that is
 instead (`run_cli start` passes the names to the app as `HOST_NAMES`). From then on only that name and
 password are the host. Only a hash of the password is
 kept, in the app's database. The host's pages have colours of their own and a bar across the top; a player
-has the sidebar, and chooses light (the default) or dark on the Settings page. The game's setup and the
-pairing key are the host's alone (`backend/app/auth.py`).
+has the sidebar, and chooses light (the default) or dark on the Settings page. A player who has logged in
+first chooses their world in a small box (`frontend/src/pages/Worlds.vue`: the world the app is paired
+with, until it knows more than one), and then has the wiki and Settings; their own pages are still to be
+built. The game's setup and the pairing key are the host's alone (`backend/app/auth.py`), and so are the
+settings of a world that is already created: Game settings on the host's home page is the only place they
+are changed (`backend/app/livesettings.py`), the game having no screen for it.
 
 ## Setting up a game
 

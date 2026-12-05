@@ -1,15 +1,15 @@
 <script setup lang="ts">
 // The shell every page sits in. There are three:
-//  - nobody logged in: the login page alone (and an invite link's page, alone, whoever is logged in);
+//  - nobody logged in: the login page alone (and an invite link's page, alone, whoever is logged in; and the
+//    box a player chooses their world in, straight after logging in);
 //  - a player: a sidebar on the left that folds to a strip of icons (the HiveCraft name, the way home; at
-//    its foot the wiki with its pages, Settings, Log out, and the world the app is paired with), the page
-//    on the right;
+//    its foot the wiki with its pages, Settings and Log out), the page on the right;
 //  - the host: a bar across the top (the name, the wiki, Log out) in colours of its own, so the host's pages
 //    are never taken for a player's.
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { auth, logOut, loginTab } from "./auth";
-import { status, watchStatus } from "./status";
+import { watchStatus } from "./status";
 import { theme } from "./theme";
 
 type PageInfo = { slug: string; title: string; category: string; order: number };
@@ -60,14 +60,6 @@ async function loadWiki() {
   }
 }
 
-const world = computed(() => {
-  if (status.failed) return { led: "", label: "the app is not answering" };
-  const paired = status.game?.world;
-  if (!paired) return { led: "dim", label: "no world paired" };
-  const name = paired.name || "a world with no name";
-  return { led: paired.online ? "on" : "dim", label: name, title: `${name}: ${paired.online ? "its game is running" : "its game is not running"}` };
-});
-
 async function leave() {
   await logOut();
   if (!auth.me) router.push("/login");
@@ -88,7 +80,7 @@ onUnmounted(() => stop());
 </script>
 
 <template>
-  <RouterView v-if="!auth.me || route.path.startsWith('/invite/')" />
+  <RouterView v-if="!auth.me || route.path.startsWith('/invite/') || route.path === '/worlds'" />
 
   <div v-else-if="isHost" class="host-shell">
     <header class="topbar">
@@ -133,10 +125,6 @@ onUnmounted(() => stop());
             </RouterLink>
           </template>
         </div>
-        <RouterLink to="/maps" active-class="active" title="My map">
-          <span class="icon">▦</span>
-          <span class="label">My map</span>
-        </RouterLink>
         <RouterLink to="/settings" active-class="active" title="Settings">
           <span class="icon">⚙</span>
           <span class="label">Settings</span>
@@ -146,12 +134,6 @@ onUnmounted(() => stop());
           <span class="label">Log out</span>
         </button>
       </nav>
-      <div class="side-footer">
-        <RouterLink to="/" class="world" :title="world.title ?? world.label" style="text-decoration: none">
-          <span class="led" :class="world.led" />
-          <span class="label">{{ world.label }}</span>
-        </RouterLink>
-      </div>
     </aside>
     <div class="content">
       <RouterView />

@@ -86,8 +86,11 @@ public class NewRulesTests {
             helper.assertTrue(SetupSync.take(server, data, setup, "stamp-one") && data.setupStamp().equals("stamp-one"), "a setup with a stamp the world has not is taken");
             helper.assertTrue(JsonParser.parseString(data.setup()).equals(setup) && data.starvingKills(), "and is the world's setup from then on");
             setup.getAsJsonObject("world").addProperty("starving_to_death", false);
-            helper.assertFalse(SetupSync.take(server, data, setup, "stamp-one"), "the same stamp again takes nothing");
+            helper.assertFalse(SetupSync.take(server, data, JsonParser.parseString(SETUP).getAsJsonObject(), "stamp-one"), "the same setup again takes nothing");
             helper.assertTrue(SetupSync.take(server, data, setup, "stamp-two") && !data.starvingKills(), "a new stamp takes the changed setup, and its rules with it");
+            setup.getAsJsonObject("system").addProperty("view_distance", 14);
+            helper.assertTrue(SetupSync.take(server, data, setup, "stamp-two") && JsonParser.parseString(data.setup()).equals(setup),
+                    "a setting changed in the app while the world was down is taken, though the stamp is the one the world has");
             helper.assertFalse(SetupSync.take(server, data, setup, "stamp-three"), "a new stamp on the setup the world has changes nothing");
             helper.assertTrue(data.setupStamp().equals("stamp-three"), "but its stamp is kept");
 

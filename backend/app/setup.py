@@ -585,9 +585,9 @@ def described(f: Field) -> str:
     return f"{DESCRIPTIONS[f.id]} {f.help}".strip()
 
 
-# The settings the mod lets a host change today while the world runs, from HiveCraft Settings in the game or
-# the console: the mod's numbers (world/SystemSettings.java) less the ones it locks once the game has
-# started. tests/test_setup.py reads the mod's source and fails when this disagrees with it.
+# The settings a host can change today while the world runs, in the app (livesettings.py) and nowhere else:
+# the mod's numbers (world/SystemSettings.java) less the ones it locks once the game has started.
+# tests/test_setup.py reads the mod's source and fails when this disagrees with it.
 LIVE = {"view_distance", "simulation_distance", "active_chunks_per_team", "max_active_citizens", "computer_ms_per_tick",
         "computers_per_team", "turtles_per_team", "pocket_computers_per_team", "geo_scanners_per_team", "environment_detectors_per_team",
         "geo_scans_per_minute_per_team", "environment_scans_per_minute_per_team"}
@@ -871,9 +871,18 @@ def game_json(values: dict) -> dict:
 
 
 def stamp_of(values: dict) -> str:
-    """A setup's stamp: a short word that is the same for the same setup and changes when any of it does.
-    The game keeps the stamp of the setup it runs and sends it with its heartbeat (game.py)."""
-    return hashlib.sha256(json.dumps(game_json(values), sort_keys=True).encode()).hexdigest()[:16]
+    """A setup's stamp: a short word that is the same for the same setup and changes when any of it does
+    that a world has to be restarted for. The game keeps the stamp of the setup it runs and sends it with
+    its heartbeat (game.py). The settings a running world is handed as they change (LIVE, livesettings.py)
+    are left out: changing one does not hold the game."""
+    setup = game_json(values)
+    for name in LIVE:
+        *parents, last = FIELDS[name].path.split(".")
+        into = setup
+        for part in parents:
+            into = into.get(part, {})
+        into.pop(last, None)
+    return hashlib.sha256(json.dumps(setup, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def submitted_stamp(db: Session) -> str | None:
@@ -899,7 +908,7 @@ class FormField(BaseModel):
     when: dict[str, list] | None = Described(description="The setting applies only while this other setting has one of these values; null = always.")
     before_world: bool = Described(description="Whether it only has an effect before the world is made.")
     changeable: bool = Described(description="Whether the host is meant to be able to change it once the world is created: the page's Changeable column. False = fixed from then on.")
-    live: bool = Described(description="Whether the game can already change it while the world runs, from HiveCraft Settings in the game. The rest of what is changeable is not applied to a running world yet.")
+    live: bool = Described(description="Whether the game can already change it while the world runs, from the host's home page in the app (PUT /api/game/settings). The rest of what is changeable is not applied to a running world yet.")
     heading: str | None = Described(description="Where it starts a group of settings on its page: the name of the box the group is in, or empty for a group with only a faint line above it. Null = it carries on the group before it.")
 
 
@@ -1013,7 +1022,9 @@ def submit_setup(db: Session = Depends(session), who: Login = Depends(host)) -> 
     """For the host: makes the saved draft the setup a game is given, replacing the one submitted before.
     This is the only way a game is set up. Every page has to be approved first (PUT /api/game/setup). Nothing
     is sent to a game: the game asks for the submitted setup when a world is created (GET
-    /api/game/pairing/setup), and a world that already exists keeps the setup it has.
+    /api/game/pairing/setup), and a world that already exists takes it when it next starts: until then
+    its game is held, unless all that differs is settings a running world can be handed (GET
+    /api/game/settings), which are then sent to it as orders, as PUT /api/game/settings does.
     Needs the host's login."""
     row = row_of(db)
     if row is None:
@@ -1021,9 +1032,16 @@ def submit_setup(db: Session = Depends(session), who: Login = Depends(host)) -> 
     waiting = [label for section, label, _ in LAYOUT if section not in json.loads(row.approved or "[]")]
     if waiting:
         raise HTTPException(status_code=409, detail=f"Not approved yet: {', '.join(waiting)}.")
+    before = known(json.loads(row.submitted)) if row.submitted else None
     row.submitted = row.choices
     row.submitted_at = now()
     try:
+        after = known(json.loads(row.submitted))
+        if before is not None and stamp_of(before) == stamp_of(after):
+            from .game import link_of  # the game is not held for these: it is handed them
+            from .livesettings import send  # which is built on this module
+
+            send(db, link_of(db), who, before, after)
         db.commit()
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem

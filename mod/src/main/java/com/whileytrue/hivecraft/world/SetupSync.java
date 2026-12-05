@@ -20,10 +20,11 @@ import org.slf4j.Logger;
  * then held, SETUP_CHANGED). Restarting the world is what takes the new setup, here, before anything reads
  * it.
  *
- * The app gives a stamp with the setup, a short word that changes when the setup does. The world keeps the
- * stamp of the setup it took and sends it with every heartbeat. A world whose stamp is the app's has
- * nothing to take, so what the host changed in the game since (LiveSettings) stays. A world from before
- * there were stamps takes the app's setup the first time, unless it is the same already.
+ * The app gives a stamp with the setup, a short word that changes when anything in it does that a world has
+ * to be restarted for. The world keeps the stamp of the setup it took and sends it with every heartbeat.
+ * The settings the host may change while the world runs are no part of the stamp: the app hands a running
+ * world each change (LiveSettings), and one made while the world was down is in the setup taken here, so a
+ * setup that differs from the world's is taken whether its stamp is new or not.
  *
  * Nothing is taken where the world has no pairing key, the app does not answer within a few seconds or
  * does not take the key, or no setup is submitted in it: the world starts with what it has, and the
@@ -58,7 +59,7 @@ public final class SetupSync {
     /** Takes a setup and its stamp as the app gave them. True when the world's setup was replaced; false
      *  when there was nothing to take, or the world had it already (its stamp is then kept all the same). */
     public static boolean take(MinecraftServer server, HiveWorldData data, JsonObject setup, String stamp) {
-        if (setup == null || stamp == null || stamp.isBlank() || stamp.equals(data.setupStamp())) return false;
+        if (setup == null || stamp == null || stamp.isBlank()) return false;
         boolean same = setup.equals(parsed(data.setup()));
         if (!same) {
             JsonObject world = child(setup, "world");
@@ -71,7 +72,7 @@ public final class SetupSync {
             rules.getRule(GameRules.RULE_PLAYERS_SLEEPING_PERCENTAGE).set(number(world, "sleeping_percentage", HostSettings.DEFAULT_SLEEPING_PERCENT), server);
             rules.getRule(GameRules.RULE_DOINSOMNIA).set(insomniaDays > 0, server);
         }
-        data.setSetupStamp(stamp);
+        if (!stamp.equals(data.setupStamp())) data.setSetupStamp(stamp);
         return !same;
     }
 

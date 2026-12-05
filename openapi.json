@@ -1531,7 +1531,7 @@
           "game setup"
         ],
         "summary": "Submit the draft: it becomes the setup a game is given",
-        "description": "For the host: makes the saved draft the setup a game is given, replacing the one submitted before.\nThis is the only way a game is set up. Every page has to be approved first (PUT /api/game/setup). Nothing\nis sent to a game: the game asks for the submitted setup when a world is created (GET\n/api/game/pairing/setup), and a world that already exists keeps the setup it has.\nNeeds the host's login.",
+        "description": "For the host: makes the saved draft the setup a game is given, replacing the one submitted before.\nThis is the only way a game is set up. Every page has to be approved first (PUT /api/game/setup). Nothing\nis sent to a game: the game asks for the submitted setup when a world is created (GET\n/api/game/pairing/setup), and a world that already exists takes it when it next starts: until then\nits game is held, unless all that differs is settings a running world can be handed (GET\n/api/game/settings), which are then sent to it as orders, as PUT /api/game/settings does.\nNeeds the host's login.",
         "operationId": "submit_setup_api_game_setup_submit_post",
         "parameters": [
           {
@@ -2780,6 +2780,128 @@
         }
       }
     },
+    "/api/game/settings": {
+      "get": {
+        "tags": [
+          "game settings"
+        ],
+        "summary": "The settings that can be changed once the world is created",
+        "description": "For the host: the settings of the submitted setup that can still be changed once its world is created\n(the distances, and what a team may have of computers, turtles and scanners), each with its range and\nwhat it stands at, and whether the world's game is running now. This is the only place they are\nchanged: the game has no screen or command for it. Empty while no setup is submitted.",
+        "operationId": "read_settings_api_game_settings_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "game settings"
+        ],
+        "summary": "Change settings of a world that is already created",
+        "description": "For the host: changes the settings sent, in the submitted setup and in the draft. A game that is\nrunning is handed each change with the answer to its next heartbeat, within five seconds, and applies\nit at once (\"sent\" says how many; each is an order, GET /api/game/teams/orders). A world that is not\nrunning takes them when it next starts. The game is not held for it: these settings are no part of the\nsetup's stamp. Any setting that is not one of GET /api/game/settings is refused: the rest of a setup\nis fixed once its world is created, or changed on the Set up game page before.",
+        "operationId": "change_settings_api_game_settings_put",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Changes"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "409": {
+            "description": "No setup has been submitted: there is nothing to change yet."
+          },
+          "422": {
+            "description": "Something sent is not one of these settings, or not a value it can have; detail lists each."
+          }
+        }
+      }
+    },
     "/api/game/pairing/maps/{player}/{dimension}/{x}/{z}": {
       "put": {
         "tags": [
@@ -3860,7 +3982,7 @@
             },
             "type": "array",
             "title": "Orders",
-            "description": "The changes to the teams asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has \"id\" and \"kind\", and by kind: \"move\" (player, team, by: \"host\" or \"player\"), \"spectate\" (player), \"leader\" (team, player), \"ally_offer\" (team, to), \"ally_leave\" (team), \"ally_set\" (team, alliance: a name, or null for none), \"defeat\" (team), \"restore\" (team). The game carries each out by its own rules and says how it went in \"results\" of its next heartbeat; one is handed over again until then, so the game carries out an id once.",
+            "description": "The changes asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has \"id\" and \"kind\", and by kind: \"move\" (player, team, by: \"host\" or \"player\"), \"spectate\" (player), \"leader\" (team, player), \"ally_offer\" (team, to), \"ally_leave\" (team), \"ally_set\" (team, alliance: a name, or null for none), \"defeat\" (team), \"restore\" (team); and a setting of the world changed in the app (PUT /api/game/settings): \"setting\" (setting: its id, value: the number it is now, 0 for off). The game carries each out by its own rules and says how it went in \"results\" of its next heartbeat; one is handed over again until then, so the game carries out an id once.",
             "default": []
           },
           "spectators": {
@@ -3989,6 +4111,23 @@
         },
         "type": "object",
         "title": "Change"
+      },
+      "Changes": {
+        "properties": {
+          "values": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Values",
+            "description": "The settings to change, by id, each with its new value. Only those sent are changed. 0 is off where the setting can be off."
+          }
+        },
+        "type": "object",
+        "required": [
+          "values"
+        ],
+        "title": "Changes"
       },
       "Config": {
         "properties": {
@@ -4286,7 +4425,7 @@
           "live": {
             "type": "boolean",
             "title": "Live",
-            "description": "Whether the game can already change it while the world runs, from HiveCraft Settings in the game. The rest of what is changeable is not applied to a running world yet."
+            "description": "Whether the game can already change it while the world runs, from the host's home page in the app (PUT /api/game/settings). The rest of what is changeable is not applied to a running world yet."
           },
           "heading": {
             "anyOf": [
@@ -4598,6 +4737,103 @@
         ],
         "title": "Listed"
       },
+      "LiveSetting": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The setting's name, as in the setup."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "help": {
+            "type": "string",
+            "title": "Help",
+            "description": "What the setting is, in a line or two."
+          },
+          "low": {
+            "type": "number",
+            "title": "Low",
+            "description": "The least it can be."
+          },
+          "high": {
+            "type": "number",
+            "title": "High",
+            "description": "The most it can be."
+          },
+          "step": {
+            "type": "number",
+            "title": "Step",
+            "description": "It goes in steps of this from the least."
+          },
+          "off": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Off",
+            "description": "What 0 means for it (\"unlimited\"), where 0 is not a number like any other; null where it is."
+          },
+          "value": {
+            "type": "number",
+            "title": "Value",
+            "description": "What it stands at in the submitted setup."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "help",
+          "low",
+          "high",
+          "step",
+          "off",
+          "value"
+        ],
+        "title": "LiveSetting"
+      },
+      "LiveSettings": {
+        "properties": {
+          "submitted": {
+            "type": "boolean",
+            "title": "Submitted",
+            "description": "Whether a setup has been submitted. False = there is nothing to change yet, and settings is empty."
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running",
+            "description": "Whether the paired world's game is running now: a change reaches it within a few seconds. False = a change is taken when the world next starts."
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/LiveSetting"
+            },
+            "type": "array",
+            "title": "Settings",
+            "description": "The settings that can be changed once the world is created, in the order of the Set up game page."
+          },
+          "sent": {
+            "type": "integer",
+            "title": "Sent",
+            "description": "In the answer to a change: how many settings were handed to the running game as orders (GET /api/game/teams/orders shows how each went). 0 where nothing changed, or the game is not running.",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "submitted",
+          "running",
+          "settings"
+        ],
+        "title": "LiveSettings"
+      },
       "LoggedOut": {
         "properties": {
           "status": {
@@ -4875,7 +5111,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What was asked: \"move\", \"spectate\", \"leader\", \"ally_offer\", \"ally_leave\", \"ally_set\", \"defeat\" or \"restore\"."
+            "description": "What was asked: \"move\", \"spectate\", \"leader\", \"ally_offer\", \"ally_leave\", \"ally_set\", \"defeat\" or \"restore\"; or \"setting\", a setting of the world changed by the host (PUT /api/game/settings)."
           },
           "status": {
             "type": "string",

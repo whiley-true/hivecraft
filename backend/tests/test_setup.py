@@ -274,7 +274,7 @@ def test_the_game_is_told_when_its_setup_was_changed_in_the_app(client):
     stamp = client.get("/api/game/pairing/setup", headers=headers).json()["stamp"]
     assert beat(setup_stamp=stamp)["setup_current"] is True and client.get("/api/game").json()["world"]["setup_current"] is True
     # a draft is not a change: only a submitted setup is
-    client.put("/api/game/setup", json={"world_name": "First", "view_distance": 12, "approved": setup.SECTION_IDS})
+    client.put("/api/game/setup", json={"world_name": "First", "player_lives": 3, "approved": setup.SECTION_IDS})
     assert beat(setup_stamp=stamp)["setup_current"] is True
     client.post("/api/game/setup/submit")
     assert beat(setup_stamp=stamp)["setup_current"] is False and client.get("/api/game").json()["world"]["setup_current"] is False

@@ -59,7 +59,7 @@ class TeamOrder(Base):
 
 class Order(BaseModel):
     id: int = Field(description="The order's number.")
-    kind: str = Field(description='What was asked: "move", "spectate", "leader", "ally_offer", "ally_leave", "ally_set", "defeat" or "restore".')
+    kind: str = Field(description='What was asked: "move", "spectate", "leader", "ally_offer", "ally_leave", "ally_set", "defeat" or "restore"; or "setting", a setting of the world changed by the host (PUT /api/game/settings).')
     status: str = Field(description='"waiting": the game has not said yet (it is handed the order with its next heartbeat, within five seconds). "done": the game carried it out. "refused": it did not; message says why.')
     message: str | None = Field(description="What the game said of it; null while it waits.")
     asked_by: str = Field(description="Who asked, by the name they are logged in with.")

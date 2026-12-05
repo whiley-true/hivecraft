@@ -48,6 +48,7 @@ public class HiveWorldData extends SavedData {
     private long startedAt = -1; // the game time at which the players were first let go; -1 = not yet
     private float difficulty = NO_DIFFICULTY;
     private final Set<String> seen = new HashSet<>(); // player names, in lower case
+    private final Set<String> mapAsked = new HashSet<>(); // the ids of the players asked for their whole map once (MapPull)
 
     public static HiveWorldData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(HiveWorldData::new, HiveWorldData::load), NAME);
@@ -71,6 +72,7 @@ public class HiveWorldData extends SavedData {
         if (tag.contains("startedAt")) data.startedAt = tag.getLong("startedAt");
         if (tag.contains("difficulty")) data.difficulty = tag.getFloat("difficulty");
         for (Tag name : tag.getList("seen", Tag.TAG_STRING)) data.seen.add(name.getAsString());
+        for (Tag id : tag.getList("mapAsked", Tag.TAG_STRING)) data.mapAsked.add(id.getAsString());
         return data;
     }
 
@@ -94,6 +96,9 @@ public class HiveWorldData extends SavedData {
         ListTag names = new ListTag();
         this.seen.forEach(name -> names.add(StringTag.valueOf(name)));
         tag.put("seen", names);
+        ListTag asked = new ListTag();
+        this.mapAsked.forEach(id -> asked.add(StringTag.valueOf(id)));
+        tag.put("mapAsked", asked);
         return tag;
     }
 
@@ -209,6 +214,15 @@ public class HiveWorldData extends SavedData {
     /** When the players' maps were last asked for: the game time, or with `clock` the clock's milliseconds; -1 = never. */
     public long mapPulledAt(boolean clock) {
         return clock ? this.mapPulledAtMillis : this.mapPulledAt;
+    }
+
+    /** Whether this player has been asked for the whole of their map: each is once, when it is first drawn (MapPull). */
+    public boolean mapAsked(java.util.UUID player) {
+        return this.mapAsked.contains(player.toString());
+    }
+
+    void setMapAsked(java.util.UUID player) {
+        if (this.mapAsked.add(player.toString())) this.setDirty();
     }
 
     void setMapPulled(long gameTime, long millis) {

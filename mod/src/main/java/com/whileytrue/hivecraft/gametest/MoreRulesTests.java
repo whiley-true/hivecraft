@@ -415,6 +415,9 @@ public class MoreRulesTests {
         helper.assertTrue(!MapPull.due(rules, 0, 143_999) && MapPull.due(rules, 0, 144_000), "two hours of play are 144,000 ticks");
         helper.assertFalse(MapPull.due(rules, -1, 1_000_000), "nothing is due before there is a first time to count from");
         helper.assertTrue(MapPull.due(new MapPull.Rules(true, 1), 0, 3_600_000) && !MapPull.due(new MapPull.Rules(true, 1), 0, 3_599_999), "an hour by the clock is an hour");
+        helper.assertTrue(!MapPull.first(11) && MapPull.first(12), "a new player's map is asked for two minutes into their first time in the running game");
+        HiveWorldData asked = HiveWorldData.get(helper.getLevel().getServer());
+        helper.assertFalse(asked.mapAsked(player), "a player is asked for their whole map once");
 
         helper.assertTrue(AppLink.spectators("{\"status\": \"ok\", \"spectators\": [\"Steve\", \"alex\"]}").equals(Set.of("steve", "alex")), "the app's answer names who will watch");
         helper.assertTrue(AppLink.spectators("{\"status\": \"ok\"}").isEmpty() && AppLink.spectators("not json").isEmpty(), "an answer that names nobody puts nobody to watch");
