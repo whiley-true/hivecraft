@@ -1,12 +1,13 @@
 """The one entry point for running HiveCraft. run_cli.cmd (Windows) and run_cli.sh (Linux, macOS) start it,
 installing what it needs (requirements.txt) into .venv the first time.
 
-    python cli.py                      the menu: Start, Stop, Open, Check, Backups, World, Settings. Its first run asks
+    python cli.py                      the menu: Start, Stop, Restart, Open, Check, Backups, World, Settings. Its first run asks
                                        how this machine hosts (HOST_MODE in .env: pc or server). Start HiveCraft
                                        is the app; a server has Start the server too, which sets it up the first time
     python cli.py start                run the app in Docker (the database and the app) and open it; while the
                                        app has no host, asks for the host's Minecraft name and password first
     python cli.py stop                 stop it; nothing is deleted
+    python cli.py restart              build the app again and start it afresh, to take an update; nothing is deleted
     python cli.py check                whether everything HiveCraft needs is on this machine, for how it hosts
     python cli.py backup [label ...] [--force]
     python cli.py restore [name] [--yes]
@@ -90,9 +91,10 @@ def tell_game_where_app_is() -> None:
     file.write_text(text, encoding="utf-8")
 
 
-def start(open_browser: bool = True) -> bool:
+def start(open_browser: bool = True, afresh: bool = False) -> bool:
     """Runs the app and opens it. True when the host's login was made on the way, which opens the browser on
-    the login page instead."""
+    the login page instead. afresh: the app and the database are started again even where nothing changed
+    (restart)."""
     require_docker()
     ensure_env()
     tell_game_where_app_is()
@@ -100,7 +102,7 @@ def start(open_browser: bool = True) -> bool:
     os.environ.setdefault("HOST_NAMES", ",".join(prism_names()))
     for name, value in machine().items():  # and what the game's settings are weighed against (backend/app/performance.py)
         os.environ.setdefault(name, str(value))
-    if run("docker", "compose", "up", "-d", "--build", "--wait") != 0:
+    if run("docker", "compose", "up", "-d", "--build", "--wait", *(["--force-recreate"] if afresh else [])) != 0:
         raise Problem('HiveCraft did not start. The lines above say why; "docker compose logs" has more.')
     click.secho(f"\nHiveCraft is running at {app_url()}", fg="green")
     if sys.stdin.isatty() and make_host_login():
@@ -108,6 +110,13 @@ def start(open_browser: bool = True) -> bool:
     if open_browser:
         webbrowser.open(app_url())
     return False
+
+
+def restart() -> None:
+    """Builds the app again and starts it and the database afresh: how an update to HiveCraft is taken while
+    it runs. Nothing is deleted. A running game is held while the app is away, and carries on when it is back."""
+    click.echo("Restarting HiveCraft: a running game is held until the app is back.")
+    start(open_browser=False, afresh=True)
 
 
 def stop() -> None:
@@ -1035,6 +1044,7 @@ def menu() -> None:
             default = "Start the server" if why_not is None else None  # the app is up: the server is the next thing to start
         items += [
             Item("Stop HiveCraft", stop_detail, stop, disabled=not_running),
+            Item("Restart HiveCraft", "builds the app again and starts it afresh, to take an update; nothing is deleted", restart, disabled=not_running),
             Item("Open the app", app_url(), lambda: webbrowser.open(app_url()), quiet=True, disabled=not_running),
         ]
         if mode == "server":
@@ -1073,6 +1083,12 @@ def start_command() -> None:
 def stop_command() -> None:
     """Stop the app and the database; nothing is deleted."""
     stop()
+
+
+@cli.command("restart")
+def restart_command() -> None:
+    """Build the app again and start it afresh, to take an update; nothing is deleted."""
+    restart()
 
 
 @cli.command("backup")

@@ -181,7 +181,11 @@ def test_a_way_to_win_brings_its_own_settings_and_no_others(client):
     assert "team_switching_limit" not in plain["teams"] and plain["world"]["host_commands"] is False
     limited = setup.game_json(setup.defaults() | {"team_switching": "limited", "team_switching_limit": "host", "host_commands": True})
     assert limited["teams"]["team_switching_limit"] == "host" and limited["world"]["host_commands"] is True
-    assert client.put("/api/game/setup", json={"conditions": ["exodus"]}).status_code == 422
+    assert client.put("/api/game/setup", json={"conditions": ["conquest"]}).status_code == 422
+    # exodus has its own settings, which reach the game only while it is a way to win
+    assert "exodus_colonists" not in plain["win_conditions"]
+    leaving = setup.game_json(setup.defaults() | {"conditions": ["exodus"], "exodus_colonists": 80, "exodus_ship": "random"})["win_conditions"]
+    assert leaving["exodus_after_days"] == 50 and leaving["exodus_colonists"] == 80 and leaving["exodus_ship"] == "random"
     assert client.put("/api/game/setup", json={"raid_nights_minimum": 20, "raid_nights_average": 14}).status_code == 422
     # raids off: none of their settings reach the game; alliances off: nor whether they can change
     off = setup.game_json(setup.defaults() | {"raids": False, "conditions": ["technology"]})
@@ -190,7 +194,7 @@ def test_a_way_to_win_brings_its_own_settings_and_no_others(client):
     on = setup.game_json(setup.defaults() | {"alliances": True, "alliance_changing": False})
     assert on["teams"]["alliance_changing"] is False and on["hivecraft"]["raids"]["max_raiders"] == 80
     # a setup from before: ways to win that are gone are dropped, a number out of its new range starts again
-    old = setup.known(setup.defaults() | {"conditions": ["exodus", "score"], "mob_difficulty_cap": 250, "stalemate": "draw"})
+    old = setup.known(setup.defaults() | {"conditions": ["conquest", "score"], "mob_difficulty_cap": 250, "stalemate": "draw"})
     assert old["conditions"] == ["score"] and old["mob_difficulty_cap"] == 0 and "stalemate" not in old
 
 
@@ -267,8 +271,8 @@ def test_the_game_is_told_when_its_setup_was_changed_in_the_app(client):
     headers = key(client)
     world = {"world_id": "11111111-1111-1111-1111-111111111111", "world_name": "First"}
     beat = lambda **more: client.post("/api/game/heartbeat", json=world | more, headers=headers).json()  # noqa: E731
-    assert beat() == {"status": "ok", "setup_current": True, "frozen": False, "restart": False, "orders": [], "spectators": []}  # a game that keeps no stamp is never held
-    assert beat(setup_stamp="anything") == {"status": "ok", "setup_current": True, "frozen": False, "restart": False, "orders": [], "spectators": []}  # nothing is submitted: nothing to differ from
+    assert beat() == {"status": "ok", "setup_current": True, "frozen": False, "restart": False, "orders": [], "spectators": [], "watching": []}  # a game that keeps no stamp is never held
+    assert beat(setup_stamp="anything") == {"status": "ok", "setup_current": True, "frozen": False, "restart": False, "orders": [], "spectators": [], "watching": []}  # nothing is submitted: nothing to differ from
     client.put("/api/game/setup", json={"world_name": "First", "approved": setup.SECTION_IDS})
     client.post("/api/game/setup/submit")
     stamp = client.get("/api/game/pairing/setup", headers=headers).json()["stamp"]

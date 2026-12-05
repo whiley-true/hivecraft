@@ -34,6 +34,7 @@ or not) above it:
 | Start HiveCraft | Starts the app and opens it, however you host |
 | Start the server | Dedicated server only, once the app is running: sets the server up the first time (asking for the pairing key made on the app's Set up game page), then runs it, the window becoming its console |
 | Stop HiveCraft | Stops the app; nothing is deleted. A server stops when `stop` is typed in its console |
+| Restart HiveCraft | Builds the app again and starts it afresh, to take an update (`python cli.py restart`); nothing is deleted. A running game is held while the app is away and carries on when it is back |
 | Open the app | Opens it in the browser |
 | Update the server | Dedicated server only: copies the instance's mods and settings in again, or takes a new pairing key |
 | Check requirements | Says, line by line, whether what HiveCraft needs is on this machine: Docker, a free app port, the game folder, and the HiveCraft mod in it at this copy's version; for a dedicated server also Java 21, enough memory, the server's port and whether it is set up. When something is missing it offers Retry (check again once it is put right) or Continue. The welcome runs it once too |

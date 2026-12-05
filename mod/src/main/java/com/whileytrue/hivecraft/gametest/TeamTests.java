@@ -241,12 +241,29 @@ public class TeamTests {
             helper.assertTrue(ordered(server, "{\"id\": 6, \"kind\": \"leader\", \"team\": 2, \"player\": \"OrdBob\"}")
                     && Teams.leader(roster, Teams.byNumber(2)).id().equals(bob), "and is named");
 
-            helper.assertTrue(ordered(server, "{\"id\": 7, \"kind\": \"ally_offer\", \"team\": 1, \"to\": 2}") && !alliances.allied(1, 2), "an offer is made");
+            helper.assertTrue(ordered(server, "{\"id\": 20, \"kind\": \"ally_offer\", \"team\": 1, \"to\": 2}") && alliances.offersTo(2).contains(1), "an offer is made");
+            helper.assertTrue(ordered(server, "{\"id\": 21, \"kind\": \"ally_withdraw\", \"team\": 1, \"to\": 2}") && alliances.offersTo(2).isEmpty(), "and withdrawn");
+            helper.assertTrue(!ordered(server, "{\"id\": 22, \"kind\": \"ally_withdraw\", \"team\": 1, \"to\": 2}"), "once");
+            helper.assertTrue(ordered(server, "{\"id\": 7, \"kind\": \"ally_offer\", \"team\": 1, \"to\": 2}") && !alliances.allied(1, 2), "an offer is made again");
             helper.assertTrue(ordered(server, "{\"id\": 8, \"kind\": \"ally_offer\", \"team\": 2, \"to\": 1}") && alliances.allied(1, 2), "and taken up");
             helper.assertTrue(ordered(server, "{\"id\": 9, \"kind\": \"ally_leave\", \"team\": 1}") && !alliances.allied(1, 2), "a team leaves its alliance");
             helper.assertTrue(!ordered(server, "{\"id\": 10, \"kind\": \"ally_leave\", \"team\": 1}"), "once");
             helper.assertTrue(ordered(server, "{\"id\": 11, \"kind\": \"ally_set\", \"team\": 3, \"alliance\": \"Bravo\"}") && "Bravo".equals(alliances.of(3)), "the host puts a team in an alliance");
             helper.assertTrue(ordered(server, "{\"id\": 12, \"kind\": \"ally_set\", \"team\": 3, \"alliance\": null}") && alliances.of(3) == null, "and in none");
+
+            com.google.gson.JsonObject clock = com.whileytrue.hivecraft.world.Countdowns.clock(server);
+            helper.assertTrue(clock.get("day").getAsLong() >= 1 && clock.get("time").getAsLong() >= 0 && clock.get("time").getAsLong() < 24000,
+                    "the app is told the day of the world and the time of it");
+
+            com.whileytrue.hivecraft.chest.TeamChestStorage.get(server).stash(Teams.byNumber(1).id()).items
+                    .setItem(2, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_INGOT, 7));
+            com.google.gson.JsonObject held = com.whileytrue.hivecraft.world.TeamReport.holdings(server).get(0).getAsJsonObject();
+            com.google.gson.JsonObject slot = held.getAsJsonObject("chest").getAsJsonArray("slots").get(0).getAsJsonObject();
+            helper.assertTrue(held.get("team").getAsInt() == 1 && slot.get("slot").getAsInt() == 2 && slot.get("count").getAsInt() == 7
+                    && slot.get("item").getAsString().equals("minecraft:iron_ingot"), "the app is told what is in a team's chest");
+            helper.assertTrue(!held.getAsJsonObject("hive").get("founded").getAsBoolean() && held.getAsJsonObject("hive").getAsJsonArray("modules").isEmpty(),
+                    "and that a team with no hive has none, and no modules");
+            com.whileytrue.hivecraft.chest.TeamChestStorage.get(server).stash(Teams.byNumber(1).id()).items.clearContent();
 
             helper.assertTrue(ordered(server, "{\"id\": 13, \"kind\": \"spectate\", \"player\": \"OrdAnn\"}") && roster.teamOf(ann) == TeamRoster.SPECTATOR, "a player is made a spectator");
             helper.assertTrue(!ordered(server, "{\"id\": 14, \"kind\": \"spectate\", \"player\": \"OrdCat\"}") && roster.teamOf(cat) == 2, "while there is room for one");

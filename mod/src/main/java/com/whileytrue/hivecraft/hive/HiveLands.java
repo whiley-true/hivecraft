@@ -3,6 +3,7 @@ package com.whileytrue.hivecraft.hive;
 import com.whileytrue.hivecraft.HiveConfig;
 import com.whileytrue.hivecraft.colony.ColonyRules;
 import com.whileytrue.hivecraft.world.Teams;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -14,6 +15,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -53,6 +55,7 @@ public final class HiveLands extends SavedData {
             ResourceLocation.parse("hivecraft:energized_brewing_stand"));
 
     private final Map<UUID, GlobalPos> hives = new HashMap<>();
+    private final Map<UUID, EnumSet<HiveModule>> fitted = new HashMap<>(); // the modules of each team's hive, as last seen
 
     public static HiveLands get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(HiveLands::new, HiveLands::load), NAME);
@@ -88,6 +91,25 @@ public final class HiveLands extends SavedData {
     /** Where a team's hive is, or null: it has none. */
     public GlobalPos hiveOf(UUID team) {
         return this.hives.get(team);
+    }
+
+    /**
+     * The modules fitted to a team's hive. Read from the HiveMind while its chunk is loaded, and kept, so
+     * that they are known while it is not; none for a team with no hive.
+     */
+    public Set<HiveModule> modulesOf(MinecraftServer server, UUID team) {
+        GlobalPos hive = this.hives.get(team);
+        if (hive == null) return Set.of();
+        ServerLevel level = server.getLevel(hive.dimension());
+        if (level != null && level.isLoaded(hive.pos())) {
+            EnumSet<HiveModule> now = EnumSet.noneOf(HiveModule.class);
+            if (level.getBlockEntity(hive.pos()) instanceof HiveMindBlockEntity mind) now.addAll(mind.modules());
+            if (!now.equals(this.fitted.get(team))) {
+                this.fitted.put(team, now);
+                this.setDirty();
+            }
+        }
+        return this.fitted.getOrDefault(team, EnumSet.noneOf(HiveModule.class));
     }
 
     /** The team whose hive stands at this place, or null. */
@@ -153,6 +175,13 @@ public final class HiveLands extends SavedData {
             if (!hive.hasUUID("team") || dimension == null) continue;
             lands.hives.put(hive.getUUID("team"), GlobalPos.of(ResourceKey.create(Registries.DIMENSION, dimension),
                     new BlockPos(hive.getInt("x"), hive.getInt("y"), hive.getInt("z"))));
+            EnumSet<HiveModule> modules = EnumSet.noneOf(HiveModule.class);
+            for (Tag name : hive.getList("modules", Tag.TAG_STRING)) {
+                for (HiveModule module : HiveModule.values()) {
+                    if (module.id().equals(name.getAsString())) modules.add(module);
+                }
+            }
+            lands.fitted.put(hive.getUUID("team"), modules);
         }
         return lands;
     }
@@ -167,6 +196,9 @@ public final class HiveLands extends SavedData {
             hive.putInt("x", pos.pos().getX());
             hive.putInt("y", pos.pos().getY());
             hive.putInt("z", pos.pos().getZ());
+            ListTag modules = new ListTag();
+            this.fitted.getOrDefault(team, EnumSet.noneOf(HiveModule.class)).forEach(module -> modules.add(StringTag.valueOf(module.id())));
+            hive.put("modules", modules);
             hives.add(hive);
         });
         tag.put("hives", hives);

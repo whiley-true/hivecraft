@@ -12,8 +12,9 @@ Who may ask for what follows the setup the host submitted, and the teams as the 
     the host            anything
     a player            moves themself to a team: with no team, where new players pick their own (or the
                         defeated do); from a team, where the setup has switching on
-    a team's leader     hands the lead to another of the team's players; offers another team an alliance and
-                        leaves one, where the setup has alliances and lets them change
+    a team's leader     hands the lead to another of the team's players; offers another team an alliance,
+                        withdraws an offer and leaves an alliance, where the setup has alliances and lets
+                        them change
 
 A player is known in the game by their Minecraft name, which is the name they log in to the app with. The
 game checks every order again by its own rules (room on the team, a team that is out), so an order the app
@@ -31,7 +32,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .auth import PLAYER_NAME, Login, host, signed_in
 from .db import Base, aware, now, session
-from .game import ONLINE_WITHIN, GameLink, OrderResult, link_of
+from .game import ONLINE_WITHIN, Chest, GameLink, OrderResult, link_of
 
 router = APIRouter(prefix="/api/game/teams", tags=["teams"])
 
@@ -59,7 +60,7 @@ class TeamOrder(Base):
 
 class Order(BaseModel):
     id: int = Field(description="The order's number.")
-    kind: str = Field(description='What was asked: "move", "spectate", "leader", "ally_offer", "ally_leave", "ally_set", "defeat" or "restore"; or "setting", a setting of the world changed by the host (PUT /api/game/settings).')
+    kind: str = Field(description='What was asked: "move", "spectate", "leader", "ally_offer", "ally_withdraw", "ally_leave", "ally_set", "defeat" or "restore"; or "setting", a setting of the world changed by the host (PUT /api/game/settings).')
     status: str = Field(description='"waiting": the game has not said yet (it is handed the order with its next heartbeat, within five seconds). "done": the game carried it out. "refused": it did not; message says why.')
     message: str | None = Field(description="What the game said of it; null while it waits.")
     asked_by: str = Field(description="Who asked, by the name they are logged in with.")
@@ -92,7 +93,55 @@ class Mine(BaseModel):
     may_ally: bool = Field(description="Whether the caller may offer and leave alliances for their team: they lead it, and the setup has alliances that can change.")
     may_hand_over: bool = Field(description="Whether the caller may name another of their team's players its leader: they lead it.")
     manages: bool = Field(description="Whether the caller may do everything else: move anyone, make spectators, name leaders, set alliances, defeat and restore teams. The host.")
+    alliances: bool = Field(description="Whether the submitted setup has alliances at all: with none, no team can be allied and a page shows nothing of them.")
 
+
+class ChestNow(BaseModel):
+    team: int = Field(description="The team's number.")
+    name: str = Field(description="What the team is called.")
+    chest: Chest | None = Field(description="What is in the team's chest: one store, whichever of its team chests is opened. Null while the game has sent none.")
+
+
+class Module(BaseModel):
+    id: str = Field(description='The module\'s id: "rc".')
+    name: str = Field(description="What it is called, without \"HiveMind\" and \"Module\".")
+    advanced: bool = Field(description="Whether it is built on the advanced casing: it reaches beyond the hive's boundary, or builds on another module.")
+    requires: list[str] = Field(description="The ids of the modules that must be fitted before it can be.")
+    what: str = Field(description="What it is for, in a line.")
+    fitted: bool = Field(description="Whether the team has fitted it to its HiveMind. A fitted module cannot be taken out again.")
+
+
+class HiveCard(BaseModel):
+    team: int = Field(description="The team's number.")
+    name: str = Field(description="What the team is called.")
+    known: bool = Field(description="Whether the game has said anything of this team's hive. False = founded is false and no module is fitted only because nothing is known.")
+    founded: bool = Field(description="Whether the team has woken a HiveMind of its own.")
+    modules: list[Module] = Field(description="Every module there is, basic ones first, each with whether the team has fitted it.")
+
+
+# every module a HiveMind takes, as the mod names them (HiveModule, lang/en_us.json): id, name, advanced, requires, what it is for
+MODULES = [
+    ("rc", "RC", False, [], "Remote control of your team's turtles"),
+    ("chat", "Chat", False, [], "Chat features, and free chat inside the hive's boundary"),
+    ("player", "Player", False, [], "Player features, and free detection of friendly players inside the hive's boundary"),
+    ("inventory", "Inventory", False, [], "Work on your players' inventories and backpacks"),
+    ("storage", "Storage", False, [], "Move and export what is in the hive's storage"),
+    ("crafting", "Crafting", False, [], "Crafting at the hive"),
+    ("energy", "Energy", False, [], "Watch the hive's power"),
+    ("colony", "Colony", False, [], "Citizens, requests and what the builders need"),
+    ("survey", "Survey", False, [], "A map of what your scanners and turtles have found"),
+    ("transit", "Transit", False, [], "Your trains: where they are and where they go"),
+    ("audio", "Audio", False, [], "Sound at the hive through its speakers: announcements, alarms and music"),
+    ("magic", "Magic", False, [], "Needed for automated enchanting and brewing"),
+    ("gps", "GPS", True, [], "Positions from the hive, and from a GPS satellite"),
+    ("ar", "AR", True, [], "Work on your players' smart glasses"),
+    ("automation", "Automation", True, ["rc", "crafting"], "Farms and workflows at the hive"),
+    ("security", "Security", True, [], "Enemies inside the hive's boundary, raid alerts and force fields"),
+    ("api", "API", True, [], "A key of your team's for building your own tools"),
+    ("diplomacy", "Diplomacy", True, [], "Alliances and trade with other teams"),
+    ("recall", "Recall", True, [], "Return to the HiveMind, paid for in experience"),
+    ("relay", "Relay", True, [], "Alerts sent outside the game"),
+]
 
 REFUSALS = {401: {"description": "Nobody is logged in."},
             403: {"description": "Whoever is logged in may not ask for this: detail says who may."},
@@ -163,6 +212,24 @@ def leads(teams: list[dict], who: Login, number: int) -> bool:
     return team is not None and team["team"] == number and leader
 
 
+def holding_of(db: Session, who: Login, number: int) -> tuple[dict, dict | None]:
+    """A team as the game last sent it, and what it has, for the host or one of the team's own players: a
+    403 for anyone else, a 404 for a team the game has not."""
+    link = link_of(db)
+    teams = json.loads(link.roster) if link.roster else []
+    if who.role != "host":
+        own, _ = place_of(teams, who.username)
+        if own is None or own["team"] != number:
+            raise HTTPException(status_code=403, detail="Only a team's own players, and the host, see this.")
+    team = team_of(teams, number)
+    if number == 0:
+        raise HTTPException(status_code=404, detail="The team of the defeated has no hive and no chest.")
+    for holding in json.loads(link.holdings) if link.holdings else []:
+        if holding["team"] == number:
+            return team, holding
+    return team, None
+
+
 # ---------------------------------------------------------------- the orders
 
 
@@ -211,8 +278,8 @@ def order(db: Session, link: GameLink, who: Login, kind: str, **body) -> Order:
 def mine(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Mine:
     """For anyone logged in: the team the game has them on, whether they lead it, and which of the changes
     under /api/game/teams they may ask for, by the submitted setup and the teams as the game last sent
-    them. A page shows only the buttons these allow. All false, but for the host's "manages", while the
-    game has sent no teams. The game may still refuse what is allowed here (a full team)."""
+    them, and whether the setup has alliances. A page shows only the buttons these allow. All the "may"s
+    are false while the game has sent no teams. The game may still refuse what is allowed here (a full team)."""
     link = link_of(db)
     teams = json.loads(link.roster) if link.roster else []
     rules = rules_of(db)
@@ -222,7 +289,7 @@ def mine(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Min
                 may_join=bool(teams) and team is None and new_pick(rules),
                 may_switch=playing and switching(rules) == "on",
                 may_ally=playing and leader and alliances_change(rules),
-                may_hand_over=playing and leader, manages=who.role == "host")
+                may_hand_over=playing and leader, manages=who.role == "host", alliances=bool(rules.get("alliances")))
 
 
 @router.get("/orders", response_model=Orders, summary="The changes asked for, and how each went",
@@ -255,6 +322,30 @@ def one_order(order_id: int, db: Session = Depends(session), who: Login = Depend
     if row is None or (who.role != "host" and row.asked_by != who.username):
         raise HTTPException(status_code=404, detail="There is no such order.")
     return shown(row)
+
+
+SEEN = {401: REFUSALS[401], 403: {"description": "Whoever is logged in is neither the host nor on this team."}, 404: REFUSALS[404], 503: REFUSALS[503]}
+
+
+@router.get("/{team}/chest", response_model=ChestNow, summary="What is in a team's chest", responses=SEEN)
+def chest(team: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> ChestNow:
+    """For the players of the team of this number, and the host: what the team keeps in its team chests, slot
+    by slot, as the game last sent it with its heartbeat (within five seconds while the game runs). It is
+    only shown: nothing is moved from the app. A team's chest is never shown to another team."""
+    found, holding = holding_of(db, who, team)
+    return ChestNow(team=team, name=found["name"], chest=holding["chest"] if holding else None)
+
+
+@router.get("/{team}/hive", response_model=HiveCard, summary="A team's hive and its modules", responses=SEEN)
+def hive(team: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> HiveCard:
+    """For the players of the team of this number, and the host: whether the team has founded its hive (woken
+    a HiveMind), and every module there is with whether the team has fitted it, as the game last sent it
+    with its heartbeat. A team's hive is never shown to another team."""
+    found, holding = holding_of(db, who, team)
+    fitted = set(holding["hive"]["modules"]) if holding else set()
+    return HiveCard(team=team, name=found["name"], known=holding is not None, founded=bool(holding and holding["hive"]["founded"]),
+                    modules=[Module(id=id_, name=name, advanced=advanced, requires=requires, what=what, fitted=id_ in fitted)
+                             for id_, name, advanced, requires, what in MODULES])
 
 
 @router.post("/{team}/players", response_model=Order, summary="Put a player on a team", responses=REFUSALS)
@@ -337,6 +428,21 @@ def offer(team: int, body: TeamNumbered, db: Session = Depends(session), who: Lo
         if one.get("defeated"):
             raise HTTPException(status_code=409, detail=f'{one["name"]} is out of the game.')
     return order(db, link, who, "ally_offer", team=team, to=body.team)
+
+
+@router.delete("/{team}/alliance/offers/{to}", response_model=Order, summary="Withdraw an offer of an alliance", responses=REFUSALS)
+def withdraw(team: int, to: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> Order:
+    """For the leader of the team of this number, where the setup has alliances that can change: takes back
+    the offer of an alliance the team made the team numbered "to", which that team has not taken up (the
+    team is among the other's "offers", in GET /api/game/teams). 409 where there is no such offer. Needs
+    mod 2.39.0: an older game refuses the order. Answers with the order, waiting."""
+    link, teams = running(db)
+    team_of(teams, team)
+    other = team_of(teams, to)
+    changing(db, teams, who, team)
+    if team not in other.get("offers", []):
+        raise HTTPException(status_code=409, detail=f'Your team has made {other["name"]} no offer.')
+    return order(db, link, who, "ally_withdraw", team=team, to=to)
 
 
 @router.delete("/{team}/alliance", response_model=Order, summary="Take a team out of its alliance", responses=REFUSALS)

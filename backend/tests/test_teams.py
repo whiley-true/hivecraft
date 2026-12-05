@@ -85,7 +85,7 @@ def test_the_host_manages_everything(client):
     submit(client, alliances=True)
     beat(client, headers, [TEAMS[0], TEAMS[1] | {"alliance": "Alpha"}, TEAMS[2] | {"defeated": True}])
     assert client.get("/api/game/teams/mine").json() == {"role": "host", "team": None, "leader": False, "may_join": False, "may_switch": False,
-                                                         "may_ally": False, "may_hand_over": False, "manages": True}
+                                                         "may_ally": False, "may_hand_over": False, "manages": True, "alliances": True}
     assert client.post("/api/game/teams/9/players", json={"player": "Casey"}).status_code == 404
     assert client.post("/api/game/teams/0/players", json={"player": "Casey"}).status_code == 200
     assert client.post("/api/game/teams/2/players", json={"player": "Alex"}).status_code == 409  # it is out of the game
@@ -129,8 +129,8 @@ def test_a_player_moves_only_themself_and_only_where_the_setup_lets_them(client)
     assert beat(client, headers)[-1] == {"id": joined.json()["id"], "kind": "move", "player": "dana", "team": 2, "by": "player"}
 
     submit(client, team_switching="on")
-    assert alex.get("/api/game/teams/mine").json() | {"may_ally": 0} == {"role": "player", "team": 1, "leader": True, "may_join": False, "may_switch": True,
-                                                                         "may_ally": 0, "may_hand_over": True, "manages": False}
+    assert alex.get("/api/game/teams/mine").json() | {"may_ally": 0, "alliances": 0} == {"role": "player", "team": 1, "leader": True, "may_join": False, "may_switch": True,
+                                                                                         "may_ally": 0, "may_hand_over": True, "manages": False, "alliances": 0}
     assert alex.post("/api/game/teams/2/players", json={"player": "Alex"}).status_code == 200
     # a player sees their own orders, and not another's
     assert [order["asked_by"] for order in alex.get("/api/game/teams/orders").json()["orders"]] == ["Alex"]
@@ -153,6 +153,15 @@ def test_a_leader_speaks_for_their_team(client):
     assert blaze.put("/api/game/teams/1/leader", json={"player": "Blaze"}).status_code == 403
     assert alex.put("/api/game/teams/1/leader", json={"player": "Blaze"}).status_code == 200
     assert [order["kind"] for order in beat(client, headers, allied)] == ["ally_offer", "ally_leave", "leader"]
+    # an offer the game says was made can be withdrawn by the leader who made it, and no other
+    assert alex.delete("/api/game/teams/1/alliance/offers/2").status_code == 409  # the game has sent none
+    offered = [TEAMS[0], TEAMS[1] | {"alliance": "Alpha"}, TEAMS[2] | {"offers": [1]}]
+    beat(client, headers, offered)
+    assert blaze.delete("/api/game/teams/1/alliance/offers/2").status_code == 403
+    assert alex.delete("/api/game/teams/2/alliance/offers/1").status_code == 403  # not their team
+    assert alex.delete("/api/game/teams/1/alliance/offers/9").status_code == 404
+    assert alex.delete("/api/game/teams/1/alliance/offers/2").status_code == 200
+    assert beat(client, headers, offered)[-1] | {"id": 0} == {"id": 0, "kind": "ally_withdraw", "team": 1, "to": 2}
 
     submit(client, alliances=True, alliance_changing=False)
     assert alex.get("/api/game/teams/mine").json()["may_ally"] is False
@@ -160,3 +169,56 @@ def test_a_leader_speaks_for_their_team(client):
     assert client.delete("/api/game/teams/1/alliance").status_code == 200  # the host, whatever the setup says
     submit(client)
     assert alex.delete("/api/game/teams/1/alliance").json()["detail"] == "This game has no alliances."
+
+
+def test_the_game_tells_the_app_its_clock(client):
+    headers = key(client)
+    assert client.get("/api/game/clock").json() == {"clock": None}
+    beat(client, headers, clock={"day": 3, "time": 6000, "played_ticks": 48000, "forfeit_ticks": 1200, "difficulty": 2.5})
+    told = client.get("/api/game/clock").json()["clock"]
+    assert told | {"heard_at": 0} == {"day": 3, "time": 6000, "played_ticks": 48000, "forfeit_ticks": 1200, "difficulty": 2.5,
+                                      "game_ticks_left": None, "heard_at": 0}
+    # a heartbeat without one keeps what the app has; a game not yet begun sends only the day and the time
+    beat(client, headers)
+    assert client.get("/api/game/clock").json()["clock"]["day"] == 3
+    beat(client, headers, clock={"day": 1, "time": 0})
+    assert client.get("/api/game/clock").json()["clock"] | {"heard_at": 0} == {
+        "day": 1, "time": 0, "played_ticks": None, "forfeit_ticks": None, "difficulty": None, "game_ticks_left": None, "heard_at": 0}
+    # with a time limit among the ways to win, the time left of the game's length is counted from the time played
+    submit(client, conditions=["time_limit"], length_days=10)
+    beat(client, headers, clock={"day": 3, "time": 6000, "played_ticks": 48000})
+    assert client.get("/api/game/clock").json()["clock"]["game_ticks_left"] == 10 * 24000 - 48000
+    assert client.post("/api/game/heartbeat", json=WORLD | {"clock": {"day": 0, "time": 24000}}, headers=headers).status_code == 422
+    assert TestClient(app).get("/api/game/clock").status_code == 401
+    key(client)  # a new key lets go of the world, and of its clock
+    assert client.get("/api/game/clock").json() == {"clock": None}
+
+
+def test_a_team_sees_its_own_chest_and_hive_and_no_other(client):
+    headers = key(client)
+    alex, casey = player(client, "Alex"), player(client, "Casey")
+    beat(client, headers)
+    # until the game says what the teams have, nothing is known
+    assert alex.get("/api/game/teams/1/chest").json() == {"team": 1, "name": "Reds", "chest": None}
+    assert alex.get("/api/game/teams/1/hive").json()["known"] is False
+    reds = {"team": 1, "hive": {"founded": True, "modules": ["rc", "gps"]},
+            "chest": {"rows": 3, "slots": [{"slot": 2, "item": "minecraft:iron_ingot", "name": "Iron Ingot", "count": 7}]}}
+    blues = {"team": 2, "hive": {"founded": False, "modules": []}, "chest": {"rows": 3, "slots": []}}
+    beat(client, headers, holdings=[reds, blues])
+    assert alex.get("/api/game/teams/1/chest").json() == {"team": 1, "name": "Reds", "chest": reds["chest"]}
+    card = alex.get("/api/game/teams/1/hive").json()
+    assert card["known"] and card["founded"] and len(card["modules"]) == 20
+    assert [module["id"] for module in card["modules"] if module["fitted"]] == ["rc", "gps"]
+    automation = next(module for module in card["modules"] if module["id"] == "automation")
+    assert automation["advanced"] and automation["requires"] == ["rc", "crafting"] and not automation["fitted"]
+    # another team's is not theirs to see; the host sees every team's; nobody sees one the game has not
+    assert alex.get("/api/game/teams/2/chest").status_code == 403 and alex.get("/api/game/teams/2/hive").status_code == 403
+    assert casey.get("/api/game/teams/2/hive").json()["founded"] is False and casey.get("/api/game/teams/1/chest").status_code == 403
+    assert client.get("/api/game/teams/1/chest").json()["chest"]["slots"][0]["count"] == 7
+    assert client.get("/api/game/teams/9/chest").status_code == 404 and client.get("/api/game/teams/0/hive").status_code == 404
+    assert TestClient(app).get("/api/game/teams/1/chest").status_code == 401
+    # a heartbeat without them keeps what the app has; a new key lets go of them with the world
+    beat(client, headers)
+    assert alex.get("/api/game/teams/1/chest").json()["chest"] == reds["chest"]
+    key(client)
+    assert client.get("/api/game/teams/1/chest").status_code == 404

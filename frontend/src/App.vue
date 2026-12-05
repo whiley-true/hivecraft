@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // The shell every page sits in. There are three:
 //  - nobody logged in: the login page alone (and an invite link's page, alone, whoever is logged in; and the
-//    box a player chooses their world in, straight after logging in);
+//    box a player chooses their world in, straight after logging in; and the View Location window);
 //  - a player: a sidebar on the left that folds to a strip of icons (the HiveCraft name, the way home, and
-//    under it their world with a light that is green while its game runs; at its foot the wiki with its
-//    pages, Settings and Log out), the page on the right;
-//  - the host: a bar across the top (the name, the wiki, then the world with whether its game is running,
+//    under it their world with a light that is green while its game runs, then the Game section, which opens
+//    and shuts over its Score, Team and Map pages (folded to icons, the three pages alone); at its foot
+//    View Location, which opens the player's position in a small window of its own (pages/Location.vue), then Modules, the wiki with its pages, Settings and Log out), the page on the right;
+//  - the host: a bar across the top (the name, Score, Team, Map, Modules and the wiki, then the world with whether its game is running,
 //    the switch that freezes and unfreezes it, and Log out) in colours of its own, so the host's pages are
 //    never taken for a player's.
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from "vue";
@@ -31,6 +32,22 @@ watch(collapsed, (now) => {
     /* ignore */
   }
 });
+
+// the Game section of the sidebar (Score, Team, Map) opens and shuts, and is as it was left
+const gameOpen = ref(true);
+try {
+  gameOpen.value = localStorage.getItem("hc.sidebar.game") !== "closed";
+} catch {
+  /* it starts open */
+}
+watch(gameOpen, (now) => {
+  try {
+    localStorage.setItem("hc.sidebar.game", now ? "open" : "closed");
+  } catch {
+    /* ignore */
+  }
+});
+const inGame = computed(() => ["/game", "/team", "/maps"].includes(route.path));
 
 const isHost = computed(() => auth.me?.role === "host");
 // the host's colours for the host's pages, and for the login page while its Host tab is open
@@ -106,6 +123,12 @@ async function freeze(frozen: boolean) {
   look();
 }
 
+// View Location: a small window of its own (pages/Location.vue), which a stream or a recording of the game
+// does not show; opened again, the one window comes to the front
+function viewLocation() {
+  window.open("/location", "hc-location", "popup,width=340,height=300")?.focus();
+}
+
 async function leave() {
   await logOut();
   if (!auth.me) router.push("/login");
@@ -126,7 +149,7 @@ onUnmounted(() => stop());
 </script>
 
 <template>
-  <RouterView v-if="!auth.me || route.path.startsWith('/invite/') || route.path === '/worlds'" />
+  <RouterView v-if="!auth.me || route.path.startsWith('/invite/') || route.path === '/worlds' || route.path === '/location'" />
 
   <div v-else-if="isHost" class="host-shell">
     <header class="topbar">
@@ -135,6 +158,10 @@ onUnmounted(() => stop());
         <span class="badge">Host</span>
       </RouterLink>
       <nav aria-label="Pages">
+        <RouterLink to="/game" active-class="active">Score</RouterLink>
+        <RouterLink to="/team" active-class="active">Team</RouterLink>
+        <RouterLink to="/maps" active-class="active">Map</RouterLink>
+        <RouterLink to="/modules" active-class="active">Modules</RouterLink>
         <RouterLink to="/wiki" :class="{ active: inWiki }">Wiki</RouterLink>
       </nav>
       <div v-if="hosted" class="game" :class="hosted.kind" role="status" :title="freezeProblem || undefined">
@@ -178,8 +205,37 @@ onUnmounted(() => stop());
         <span class="led" :class="world.led" role="img" :aria-label="world.title" />
         <span class="label">{{ world.name }}</span>
       </div>
+      <nav class="nav" aria-label="The game">
+        <button type="button" class="section" :class="{ within: !gameOpen && inGame }" :aria-expanded="gameOpen" aria-controls="nav-game" :title="gameOpen ? 'Hide the game\'s pages' : 'Show the game\'s pages'" @click="gameOpen = !gameOpen">
+          <span class="icon">⚑</span>
+          <span class="label">Game</span>
+          <span class="chevron" aria-hidden="true">{{ gameOpen ? "▾" : "▸" }}</span>
+        </button>
+        <div id="nav-game" class="group" :class="{ closed: !gameOpen }">
+          <RouterLink to="/game" active-class="active" title="Score">
+            <span class="icon">★</span>
+            <span class="label">Score</span>
+          </RouterLink>
+          <RouterLink to="/team" active-class="active" title="Team">
+            <span class="icon">▣</span>
+            <span class="label">Team</span>
+          </RouterLink>
+          <RouterLink to="/maps" active-class="active" title="Map">
+            <span class="icon">◈</span>
+            <span class="label">Map</span>
+          </RouterLink>
+        </div>
+      </nav>
       <nav class="nav pages" aria-label="Pages">
-        <RouterLink to="/wiki" class="first" :class="{ active: inWiki }" title="Wiki">
+        <button type="button" class="first" title="View Location: your position in the game, in a window of its own" @click="viewLocation">
+          <svg class="icon eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z" /><circle cx="12" cy="12" r="3.2" /></svg>
+          <span class="label">View Location</span>
+        </button>
+        <RouterLink to="/modules" active-class="active" title="Modules">
+          <span class="icon">⬡</span>
+          <span class="label">Modules</span>
+        </RouterLink>
+        <RouterLink to="/wiki" :class="{ active: inWiki }" title="Wiki">
           <span class="icon">?</span>
           <span class="label">Wiki</span>
         </RouterLink>

@@ -65,6 +65,8 @@ class GameLink(Base):
     setup_stamp: Mapped[str | None] = mapped_column(String(64))  # the stamp of the setup the game last said it runs
     setup_current: Mapped[bool | None] = mapped_column(Boolean)  # whether that was the submitted setup's, when it was last heard from
     frozen: Mapped[bool | None] = mapped_column(Boolean)  # whether the host has the game frozen from the app; null = not
+    holdings: Mapped[str | None] = mapped_column(Text)  # each team's hive and team chest as the game last sent them, as JSON; null = it never has
+    clock: Mapped[str | None] = mapped_column(Text)  # the world's time and counters as the game last sent them, as JSON; null = it never has
 
 
 def new_key() -> str:
@@ -150,6 +152,46 @@ class Roster(BaseModel):
     teams: list[RosterTeam] | None = Field(description="The game's teams, in the order of their numbers, each with its players; null while the game has sent none: no world is paired, or its world has no teams.")
 
 
+class ChestSlot(BaseModel):
+    slot: int = Field(ge=0, lt=54, description="The slot, from 0: nine to a row, the top row first.")
+    item: str = Field(max_length=200, description='The item\'s id: "minecraft:iron_ingot".')
+    name: str = Field(max_length=200, description="What the game calls it.")
+    count: int = Field(ge=1, le=9999, description="How many are in the slot.")
+
+
+class Chest(BaseModel):
+    rows: int = Field(ge=1, le=6, description="How many rows of nine slots a team chest shows.")
+    slots: list[ChestSlot] = Field(max_length=54, description="The slots that hold something; the rest are empty.")
+
+
+class Hive(BaseModel):
+    founded: bool = Field(description="Whether the team has woken a HiveMind of its own.")
+    modules: list[str] = Field(max_length=40, description='The ids of the modules fitted to it: "rc", "gps".')
+
+
+class Holding(BaseModel):
+    team: int = Field(ge=1, le=5, description="The team's number.")
+    hive: Hive
+    chest: Chest
+
+
+class Clock(BaseModel):
+    day: int = Field(ge=1, description="The day of the world, from 1.")
+    time: int = Field(ge=0, lt=24000, description="Ticks into that day, 0 to 23999: 0 is six in the morning, 6000 noon, 18000 midnight. A day is 24000 ticks, twenty minutes of the game running.")
+    played_ticks: int | None = Field(default=None, ge=0, description="Ticks of the game running since its players were first let go, 20 to a second. Null until they are.")
+    forfeit_ticks: int | None = Field(default=None, ge=0, description="Ticks left for a team to found its hive; it stands still at the whole time until the players are let go. Null in a world with no limit.")
+    difficulty: float | None = Field(default=None, ge=0, description="The mobs' difficulty, as the pack sets it from the colonies. Null until it has begun.")
+
+
+class GameClock(Clock):
+    game_ticks_left: int | None = Field(description="Ticks left of the game's length, where the submitted setup has a time limit among its ways to win (length_days, counted from when the players were first let go). Null with no time limit, or with no setup submitted.")
+    heard_at: datetime = Field(description="When the game last said so: the counters have run on since, while the game runs.")
+
+
+class ClockNow(BaseModel):
+    clock: GameClock | None = Field(description="The world's time and counters; null while the game has sent none: no world is paired, or its game is older than mod 2.39.0.")
+
+
 class OrderResult(BaseModel):
     id: int = Field(description="The order's number, as a heartbeat's answer gave it.")
     ok: bool = Field(description="Whether the game carried it out.")
@@ -160,16 +202,19 @@ class Heartbeat(BaseModel):
     world_id: str = Field(min_length=8, max_length=64, description="The world's own id.")
     world_name: str = Field(default="", max_length=200, description="The world's name, to show the host.")
     teams: list[RosterTeam] | None = Field(default=None, max_length=6, description="The game's teams and who is on which. Left out by a world with no teams, and what the app has is then kept.")
+    holdings: list[Holding] | None = Field(default=None, max_length=5, description="What each team has: its hive with the modules fitted, and what is in its team chest (GET /api/game/teams/{team}/hive and /chest show them, to that team and the host). Left out by a world with no teams or a game older than mod 2.39.0, and what the app has is then kept.")
+    clock: Clock | None = Field(default=None, description="The world's time and counters (GET /api/game/clock shows them). Left out by a game older than mod 2.39.0, and what the app has is then kept.")
     setup_stamp: str | None = Field(default=None, max_length=64, description="The stamp of the setup the world runs, as GET /api/game/pairing/setup gave it. Left out by a game that keeps none: nothing is then checked.")
     results: list[OrderResult] = Field(default=[], max_length=200, description="How the orders an earlier answer handed the game went (teams.py). The game sends each until a heartbeat carrying it is answered.")
 
 
 class Accepted(BaseModel):
     status: str = Field(description='Always "ok": the app is paired with this world, and the game may run.')
-    orders: list[dict] = Field(default=[], description='The changes asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has "id" and "kind", and by kind: "move" (player, team, by: "host" or "player"), "spectate" (player), "leader" (team, player), "ally_offer" (team, to), "ally_leave" (team), "ally_set" (team, alliance: a name, or null for none), "defeat" (team), "restore" (team); and a setting of the world changed in the app (PUT /api/game/settings): "setting" (setting: its id, value: the number it is now, 0 for off). The game carries each out by its own rules and says how it went in "results" of its next heartbeat; one is handed over again until then, so the game carries out an id once.')
+    orders: list[dict] = Field(default=[], description='The changes asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has "id" and "kind", and by kind: "move" (player, team, by: "host" or "player"), "spectate" (player), "leader" (team, player), "ally_offer" (team, to), "ally_withdraw" (team, to: the offer the team made that one is taken back), "ally_leave" (team), "ally_set" (team, alliance: a name, or null for none), "defeat" (team), "restore" (team); and a setting of the world changed in the app (PUT /api/game/settings): "setting" (setting: its id, value: the number it is now, 0 for off). The game carries each out by its own rules and says how it went in "results" of its next heartbeat; one is handed over again until then, so the game carries out an id once.')
     spectators: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players who said in the app that they will join the game as a spectator (the tick on the login and invite pages). The game puts such a player to watch when they first join, where the setup has room for spectators; one who already has a team is left on it.")
     frozen: bool = Field(default=False, description="Whether the host has the game frozen from the app (PUT /api/game/frozen). True = the game holds every player still, and does not let the world's time pass, until a heartbeat's answer says false again.")
     restart: bool = Field(default=False, description="Whether the game is to restart its world by itself to take the setup: setup_current is false, and the host has App config's restart_on_setup_change on. The game warns its players in chat for half a minute, then stops and starts again. False = it stays held until the host restarts it.")
+    watching: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players whose View Location window is open in the app (GET /api/game/location). The game says where those players are four times a second (POST /api/game/locations) until an answer there names nobody. Since mod 2.40.0.")
     setup_current: bool = Field(description="Whether the stamp sent is that of the setup submitted in the app. False = the setup was changed in the app since this world took it: the game holds every player still, and does not let the world's time pass, until the world is restarted and takes the new setup (GET /api/game/pairing/setup). True where the game sent no stamp, or no setup is submitted.")
 
 
@@ -203,6 +248,28 @@ def teams(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Ro
     return Roster(teams=json.loads(link.roster) if link.roster else None)
 
 
+@router.get("/clock", response_model=ClockNow, summary="The world's time, and its counters",
+            responses={401: {"description": "Nobody is logged in."}, 503: {"description": "The database is not answering."}})
+def clock(db: Session = Depends(session), who: Login = Depends(signed_in)) -> ClockNow:
+    """For anyone logged in, player or host: the day and time of the paired world, how long its game has
+    run, the time left to found a hive (the forfeit) and the mobs' difficulty, as the game last sent them
+    with its heartbeat; and the time left of the game's length, where the submitted setup has a time
+    limit. All in ticks, 20 to a second of the game running. Null while the game has sent none."""
+    from .setup import game_json, known, row_of  # setup.py is built on this module
+
+    link = link_of(db)
+    if not link.clock:
+        return ClockNow(clock=None)
+    said = Clock(**json.loads(link.clock))
+    left = None
+    row = row_of(db)
+    if row is not None and row.submitted:
+        wins = game_json(known(json.loads(row.submitted))).get("win_conditions", {})
+        if "time_limit" in wins.get("conditions", []) and isinstance(wins.get("length_days"), int):
+            left = max(0, wins["length_days"] * 24000 - (said.played_ticks or 0))
+    return ClockNow(clock=GameClock(**said.model_dump(), game_ticks_left=left, heard_at=aware(link.last_heard_at)))
+
+
 @router.post("/key", response_model=NewKey, summary="Make a new pairing key and let go of the world",
              responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 503: {"description": "The database is not answering."}})
 def make_key(db: Session = Depends(session), who: Login = Depends(host)) -> NewKey:
@@ -213,7 +280,7 @@ def make_key(db: Session = Depends(session), who: Login = Depends(host)) -> NewK
     link = link_of(db)
     key = new_key()
     link.key_hash = hashed(key)
-    link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.setup_stamp = link.setup_current = link.frozen = None
+    link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.holdings = link.clock = link.setup_stamp = link.setup_current = link.frozen = None
     db.commit()
     return NewKey(pairing_key=key)
 
@@ -226,7 +293,7 @@ def delete_world(db: Session = Depends(session), who: Login = Depends(host)) -> 
     machine it is played on, are not touched: the app cannot reach them. A new key (POST /api/game/key)
     typed into that world pairs it again. Needs the host's login."""
     link = link_of(db)
-    link.key_hash = link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.setup_stamp = link.setup_current = link.frozen = None
+    link.key_hash = link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.holdings = link.clock = link.setup_stamp = link.setup_current = link.frozen = None
     db.commit()
     return game_of(link)
 
@@ -269,18 +336,21 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
     """For the game, every five seconds, with the pairing key as "Authorization: Bearer <key>". The first
     world to send one is paired with the app. The game runs only while this answers 200; on any other
     answer, or none, it freezes. A world with teams sends them along, each with its players, and the app
-    keeps the last it was sent (GET /api/game/teams). A game that keeps the stamp of its setup sends that
+    keeps the last it was sent (GET /api/game/teams); so with what each team has ("holdings") and the world's time and counters ("clock",
+    GET /api/game/clock). A game that keeps the stamp of its setup sends that
     too: the answer's "setup_current" is false once the host has submitted a different setup in the app,
     and the game then holds everyone still until the world is restarted with the new one; "restart" says
     whether it is to restart by itself (App config's restart_on_setup_change), and "frozen" whether the
     host has the game frozen from the app (PUT /api/game/frozen). The answer also
     hands the game the changes to its teams asked for in the app ("orders"), and the game says how each
     went with its next heartbeat ("results"): see the routes under /api/game/teams. It names, too, the
-    players who said in the app that they will watch ("spectators")."""
+    players who said in the app that they will watch ("spectators"), and those whose View Location window is
+    open ("watching": the game then says where they are, POST /api/game/locations)."""
     from .setup import submitted_stamp  # setup.py is built on this module
     from .teams import settle, waiting  # and so is teams.py
     from .appconfig import config_of
     from .auth import PlayerAccount
+    from .location import watching  # location.py is built on this module
 
     if link.world_id is None:
         link.world_id = beat.world_id
@@ -290,7 +360,15 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
     link.world_name = beat.world_name
     link.last_heard_at = now()
     if beat.teams is not None:
-        link.roster = json.dumps([team.model_dump() for team in beat.teams])
+        from .maps import follow  # maps.py is built on this module
+
+        teams = [team.model_dump() for team in beat.teams]
+        follow(db, link.world_id, json.loads(link.roster) if link.roster else [], teams)  # a player new to a team brings it their map
+        link.roster = json.dumps(teams)
+    if beat.holdings is not None:
+        link.holdings = json.dumps([holding.model_dump() for holding in beat.holdings])
+    if beat.clock is not None:
+        link.clock = beat.clock.model_dump_json()
     try:
         wanted = submitted_stamp(db) if beat.setup_stamp else None
         link.setup_stamp = beat.setup_stamp
@@ -302,4 +380,4 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
         db.commit()
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem
-    return Accepted(status="ok", setup_current=link.setup_current is not False, frozen=bool(link.frozen), restart=restart, orders=orders, spectators=spectators)
+    return Accepted(status="ok", setup_current=link.setup_current is not False, frozen=bool(link.frozen), restart=restart, orders=orders, spectators=spectators, watching=watching())

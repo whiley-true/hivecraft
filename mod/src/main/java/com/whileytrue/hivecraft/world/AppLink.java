@@ -23,6 +23,8 @@ import org.slf4j.Logger;
  * The world's link to the HiveCraft app. A game runs only while the app is running and paired with this
  * world (WorldStart freezes it otherwise).
  *
+ * A world with teams also tells it what each has ("holdings": TeamReport.holdings, its hive and team chest).
+ * Every heartbeat tells the app the world's time and counters ("clock": Countdowns.clock).
  * A world with teams tells the app who is on which with every heartbeat ("teams": Teams.roster). The app's
  * answer hands over the changes to the teams asked for in it ("orders"), which AppOrders carries out, and
  * the next heartbeats say how each went ("results") until one of them is answered. An order is taken once,
@@ -46,6 +48,11 @@ import org.slf4j.Logger;
  * answer also says the world is to restart by itself ("restart": SetupRestart). And it says whether the
  * host has frozen the game from the app ("frozen"), which holds it like anything else does until the host
  * unfreezes it.
+ *
+ * The answer names, too, the players whose View Location window is open in the app ("watching"). While it
+ * names anyone, WorldStart has the world say where those players are four times a second (tellPlaces, POST
+ * /api/game/locations: Whereabouts), and each answer there names who is still watched; an answer that names
+ * nobody, or none, ends it until a heartbeat's answer names someone again.
  *
  * The Host Game screen asks once, before there is a world, whether an address and a key are right (ask())
  * and for the setup the host saved in the app (setup()): a world is created from that setup and no other.
@@ -93,12 +100,16 @@ public final class AppLink {
     private final String key;
     private final JsonObject beat; // what every heartbeat says of the world
     private volatile JsonArray teams; // the game's teams, as each heartbeat says them; null = it has none
+    private volatile JsonArray holdings; // each team's hive and team chest (TeamReport.holdings), as each heartbeat says them
+    private volatile JsonObject clock; // the world's time and counters (Countdowns.clock), as each heartbeat says them
     private final List<JsonObject> results = new ArrayList<>(); // how orders went, each said until a heartbeat with it is answered
     private final Queue<JsonObject> orders = new ConcurrentLinkedQueue<>(); // handed over by the app and not yet carried out
     private final Set<Long> taken = ConcurrentHashMap.newKeySet(); // the ids of every order handed over: each is carried out once
     private final AtomicInteger missed = new AtomicInteger();
     private volatile State state;
     private volatile java.util.Set<String> spectators = java.util.Set.of(); // who said in the app that they will watch
+    private volatile java.util.Set<String> watching = java.util.Set.of(); // whose View Location window is open in the app
+    private final java.util.concurrent.atomic.AtomicBoolean placing = new java.util.concurrent.atomic.AtomicBoolean(); // whether a tellPlaces is on its way
     private volatile boolean frozen; // whether the host has the game frozen from the app (WorldStart holds it)
     private volatile boolean restart; // whether the app says the world is to restart by itself for a changed setup (SetupRestart)
 
@@ -165,6 +176,16 @@ public final class AppLink {
         this.teams = teams;
     }
 
+    /** Each team's hive and team chest (TeamReport.holdings), which the next heartbeats carry. */
+    void tellHoldings(JsonArray holdings) {
+        this.holdings = holdings;
+    }
+
+    /** The world's time and counters (Countdowns.clock), which the next heartbeats carry. */
+    void tell(JsonObject clock) {
+        this.clock = clock;
+    }
+
     /** The next order the app has handed over (AppOrders), or null: there is none waiting. */
     JsonObject order() {
         return this.orders.poll();
@@ -199,6 +220,10 @@ public final class AppLink {
         JsonObject told = this.beat.deepCopy();
         JsonArray teams = this.teams;
         if (teams != null) told.add("teams", teams);
+        JsonArray holdings = this.holdings;
+        if (holdings != null) told.add("holdings", holdings);
+        JsonObject clock = this.clock;
+        if (clock != null) told.add("clock", clock);
         List<JsonObject> said;
         synchronized (this.results) {
             said = List.copyOf(this.results);
@@ -222,6 +247,7 @@ public final class AppLink {
                     if (this.taken.add(order.get("id").getAsLong())) this.orders.add(order);
                 }
                 this.spectators = spectators(response.body());
+                this.watching = watching(response.body());
                 this.restart = restart(response.body());
                 this.frozen = frozen(response.body());
                 this.become(setupCurrent(response.body()) ? State.UP : State.SETUP_CHANGED);
@@ -242,11 +268,42 @@ public final class AppLink {
 
     /** The names in an accepted heartbeat's answer ("spectators"), in lower case; none in an answer without them, or one that cannot be read. */
     public static java.util.Set<String> spectators(String answer) {
+        return names(answer, "spectators");
+    }
+
+    /** The players whose View Location window is open in the app, by name in lower case, as the app's last answer had them. */
+    java.util.Set<String> watching() {
+        return this.watching;
+    }
+
+    /** The names in an answer's "watching", in lower case; none in an answer without them, or one that cannot be read. */
+    public static java.util.Set<String> watching(String answer) {
+        return names(answer, "watching");
+    }
+
+    /** Tells the app where the watched players are (Whereabouts.of; POST /api/game/locations). Its answer
+     *  names who is watched now. One is sent at a time: while the last is unanswered this does nothing.
+     *  An answer that is not 200, or none, leaves nobody watched until the next heartbeat's answer. */
+    void tellPlaces(JsonArray players) {
+        if (this.heartbeat == null || this.key.isEmpty() || !this.placing.compareAndSet(false, true)) return;
+        JsonObject told = new JsonObject();
+        told.add("world_id", this.beat.get("world_id"));
+        told.add("players", players);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(this.heartbeat.toString().replace("/api/game/heartbeat", "/api/game/locations"))).timeout(PATIENCE)
+                .header("Authorization", "Bearer " + this.key).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(told.toString())).build();
+        client().sendAsync(request, HttpResponse.BodyHandlers.ofString()).whenComplete((response, problem) -> {
+            this.watching = problem == null && response.statusCode() == 200 ? watching(response.body()) : java.util.Set.of();
+            this.placing.set(false);
+        });
+    }
+
+    private static java.util.Set<String> names(String answer, String list) {
         java.util.Set<String> names = new java.util.HashSet<>();
         try {
             JsonObject said = JsonParser.parseString(answer).getAsJsonObject();
-            if (said.has("spectators") && said.get("spectators").isJsonArray()) {
-                said.getAsJsonArray("spectators").forEach(name -> names.add(name.getAsString().toLowerCase(java.util.Locale.ROOT)));
+            if (said.has(list) && said.get(list).isJsonArray()) {
+                said.getAsJsonArray(list).forEach(name -> names.add(name.getAsString().toLowerCase(java.util.Locale.ROOT)));
             }
         } catch (RuntimeException e) {
             // nobody, then

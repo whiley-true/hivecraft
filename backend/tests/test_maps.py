@@ -58,3 +58,52 @@ def test_the_game_is_told_who_will_watch(client):
     assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).json()["spectators"] == ["steve"]
     TestClient(app).post("/api/auth/player", json={"username": "Steve", "password": "a good password"})
     assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).json()["spectators"] == []
+
+
+def test_a_team_keeps_a_map_of_its_own_from_what_its_players_bring(client):
+    from test_teams import TEAMS, beat  # Reds: Alex and Blaze; Blues: Casey
+
+    headers = key(client)
+    alex, blaze, casey = player(client, "Alex"), player(client, "Blaze"), player(client, "Casey")
+    # tiles the app held before the game said who is on which team
+    for tile in ("Alex/overworld/0/0", "Blaze/overworld/0/0", "Casey/overworld/0/0"):
+        assert client.put(f"/api/game/pairing/maps/{tile}", content=PNG, headers=headers).status_code == 200
+    assert alex.get("/api/game/teams/1/map").status_code == 404
+    beat(client, headers)
+    # and one that comes in after: each is in the team's map
+    assert client.put("/api/game/pairing/maps/Blaze/overworld/1/0", content=PNG, headers=headers).status_code == 200
+    shared = alex.get("/api/game/teams/1/map").json()
+    assert shared["name"] == "Reds" and shared["tile_blocks"] == 512
+    assert shared["players"] == [{"player": "Alex", "tiles": 1, "left": False}, {"player": "Blaze", "tiles": 2, "left": False}]
+    assert [(tile["x"], tile["z"], [layer["player"] for layer in tile["layers"]]) for tile in shared["tiles"]] == [(0, 0, ["Alex", "Blaze"]), (1, 0, ["Blaze"])]
+    # a tile that comes in again is the newest, and drawn on top
+    client.put("/api/game/pairing/maps/Alex/overworld/0/0", content=PNG + b"newer", headers=headers)
+    assert [layer["player"] for layer in blaze.get("/api/game/teams/1/map").json()["tiles"][0]["layers"]] == ["Blaze", "Alex"]
+    # team mates see the team's pictures, not each other's own maps; another team sees neither
+    assert alex.get("/api/game/teams/1/map/Blaze/overworld/1/0").content == PNG and alex.get("/api/game/maps/Blaze").status_code == 403
+    assert blaze.get("/api/game/teams/1/map/Alex/overworld/0/0").content == PNG + b"newer"
+    assert casey.get("/api/game/teams/1/map").status_code == 403 and casey.get("/api/game/teams/1/map/Alex/overworld/0/0").status_code == 403
+    assert casey.get("/api/game/teams/2/map").json()["players"] == [{"player": "Casey", "tiles": 1, "left": False}]
+    # the host sees every team's; nobody one the game has not, or the team of the defeated's
+    assert len(client.get("/api/game/teams/1/map").json()["tiles"]) == 2 and client.get("/api/game/teams/1/map/Alex/overworld/9/9").status_code == 404
+    assert client.get("/api/game/teams/9/map").status_code == 404 and client.get("/api/game/teams/0/map").status_code == 404
+    assert TestClient(app).get("/api/game/teams/1/map").status_code == 401
+
+    # Blaze changes team: the Blues are brought Blaze's own map and nothing of the Reds'
+    moved = [TEAMS[0], TEAMS[1] | {"players": [TEAMS[1]["players"][0]]}, TEAMS[2] | {"players": TEAMS[2]["players"] + [TEAMS[1]["players"][1]]}]
+    beat(client, headers, moved)
+    blues = casey.get("/api/game/teams/2/map").json()
+    assert blues["players"] == [{"player": "Casey", "tiles": 1, "left": False}, {"player": "Blaze", "tiles": 2, "left": False}]
+    assert all("Alex" not in [layer["player"] for layer in tile["layers"]] for tile in blues["tiles"])
+    assert blaze.get("/api/game/teams/2/map/Blaze/overworld/1/0").status_code == 200 and blaze.get("/api/game/teams/1/map").status_code == 403
+    # the Reds keep what Blaze had brought them, as it was: what Blaze sees from now on is the Blues'
+    client.put("/api/game/pairing/maps/Blaze/overworld/1/0", content=PNG + b"later", headers=headers)
+    client.put("/api/game/pairing/maps/Blaze/overworld/7/7", content=PNG, headers=headers)
+    reds = alex.get("/api/game/teams/1/map").json()
+    assert reds["players"] == [{"player": "Alex", "tiles": 1, "left": False}, {"player": "Blaze", "tiles": 2, "left": True}]
+    assert alex.get("/api/game/teams/1/map/Blaze/overworld/1/0").content == PNG
+    assert casey.get("/api/game/teams/2/map/Blaze/overworld/1/0").content == PNG + b"later"
+    assert next(mapper for mapper in casey.get("/api/game/teams/2/map").json()["players"] if mapper["player"] == "Blaze")["tiles"] == 3
+    # the host deletes a player's map: their own, and what they brought to any team
+    assert client.delete("/api/game/maps/Blaze").status_code == 200
+    assert alex.get("/api/game/teams/1/map").json()["players"] == [{"player": "Alex", "tiles": 1, "left": False}]

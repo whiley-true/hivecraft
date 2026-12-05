@@ -21,6 +21,7 @@ import org.slf4j.Logger;
  *   spectate    player              as /hivecraft team spectate
  *   leader      team, player        as /hivecraft team leader
  *   ally_offer  team, to            as the team's leader's /hivecraft ally with
+ *   ally_withdraw team, to          as the team's leader's /hivecraft ally withdraw
  *   ally_leave  team                as the team's leader's /hivecraft ally leave
  *   ally_set    team, alliance      as /hivecraft ally set; no alliance = none
  *   defeat      team                as /hivecraft team defeat
@@ -84,6 +85,7 @@ public final class AppOrders {
             case "spectate" -> spectate(server, text(order, "player"));
             case "leader" -> leader(server, order.get("team").getAsInt(), text(order, "player"));
             case "ally_offer" -> offer(server, order.get("team").getAsInt(), order.get("to").getAsInt());
+            case "ally_withdraw" -> withdraw(server, order.get("team").getAsInt(), order.get("to").getAsInt());
             case "ally_leave" -> leave(server, order.get("team").getAsInt());
             case "ally_set" -> ally(server, order.get("team").getAsInt(), text(order, "alliance"));
             case "defeat", "restore" -> defeat(server, order.get("team").getAsInt(), kind.equals("defeat"));
@@ -168,6 +170,15 @@ public final class AppOrders {
             case ALLIED -> Outcome.done(Component.translatable("hivecraft.ally.allied", Teams.named(mine), Teams.named(theirs), TeamAlliances.get(server).of(to)));
             default -> Outcome.refused(Component.translatable("hivecraft.ally." + result.name().toLowerCase(java.util.Locale.ROOT), to));
         };
+    }
+
+    private static Outcome withdraw(MinecraftServer server, int from, int to) {
+        Teams.Team mine = Teams.byNumber(from);
+        Teams.Team theirs = Teams.byNumber(to);
+        if (mine == null || theirs == null) return Outcome.refused(Component.translatable("hivecraft.team.unknown", mine == null ? from : to));
+        TeamAlliances.Result result = TeamAlliances.withdrawing(server, mine, to);
+        return result == TeamAlliances.Result.WITHDRAWN ? Outcome.done(Component.translatable("hivecraft.ally.withdrawn", Teams.named(theirs)))
+                : Outcome.refused(Component.translatable("hivecraft.ally." + result.name().toLowerCase(java.util.Locale.ROOT), to));
     }
 
     private static Outcome leave(MinecraftServer server, int number) {

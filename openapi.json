@@ -1139,6 +1139,62 @@
         }
       }
     },
+    "/api/game/clock": {
+      "get": {
+        "tags": [
+          "game"
+        ],
+        "summary": "The world's time, and its counters",
+        "description": "For anyone logged in, player or host: the day and time of the paired world, how long its game has\nrun, the time left to found a hive (the forfeit) and the mobs' difficulty, as the game last sent them\nwith its heartbeat; and the time left of the game's length, where the submitted setup has a time\nlimit. All in ticks, 20 to a second of the game running. Null while the game has sent none.",
+        "operationId": "clock_api_game_clock_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClockNow"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/game/key": {
       "post": {
         "tags": [
@@ -1391,7 +1447,7 @@
           "game"
         ],
         "summary": "The game says its world is running",
-        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change), and \"frozen\" whether the\nhost has the game frozen from the app (PUT /api/game/frozen). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\").",
+        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams); so with what each team has (\"holdings\") and the world's time and counters (\"clock\",\nGET /api/game/clock). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change), and \"frozen\" whether the\nhost has the game frozen from the app (PUT /api/game/frozen). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\"), and those whose View Location window is\nopen (\"watching\": the game then says where they are, POST /api/game/locations).",
         "operationId": "heartbeat_api_game_heartbeat_post",
         "parameters": [
           {
@@ -2050,7 +2106,7 @@
           "teams"
         ],
         "summary": "What whoever is logged in may do with the teams",
-        "description": "For anyone logged in: the team the game has them on, whether they lead it, and which of the changes\nunder /api/game/teams they may ask for, by the submitted setup and the teams as the game last sent\nthem. A page shows only the buttons these allow. All false, but for the host's \"manages\", while the\ngame has sent no teams. The game may still refuse what is allowed here (a full team).",
+        "description": "For anyone logged in: the team the game has them on, whether they lead it, and which of the changes\nunder /api/game/teams they may ask for, by the submitted setup and the teams as the game last sent\nthem, and whether the setup has alliances. A page shows only the buttons these allow. All the \"may\"s\nare false while the game has sent no teams. The game may still refuse what is allowed here (a full team).",
         "operationId": "mine_api_game_teams_mine_get",
         "parameters": [
           {
@@ -2207,6 +2263,148 @@
           },
           "404": {
             "description": "There is no such order, or it is another player's."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/chest": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "What is in a team's chest",
+        "description": "For the players of the team of this number, and the host: what the team keeps in its team chests, slot\nby slot, as the game last sent it with its heartbeat (within five seconds while the game runs). It is\nonly shown: nothing is moved from the app. A team's chest is never shown to another team.",
+        "operationId": "chest_api_game_teams__team__chest_get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChestNow"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is neither the host nor on this team."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/hive": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "A team's hive and its modules",
+        "description": "For the players of the team of this number, and the host: whether the team has founded its hive (woken\na HiveMind), and every module there is with whether the team has fitted it, as the game last sent it\nwith its heartbeat. A team's hive is never shown to another team.",
+        "operationId": "hive_api_game_teams__team__hive_get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HiveCard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is neither the host nor on this team."
+          },
+          "404": {
+            "description": "The game has no team of that number."
           },
           "503": {
             "description": "The database is not answering."
@@ -2509,6 +2707,89 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in may not ask for this: detail says who may."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "409": {
+            "description": "It cannot be asked now: the game is not running, has no teams, or its setup does not allow it. detail says which."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/alliance/offers/{to}": {
+      "delete": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Withdraw an offer of an alliance",
+        "description": "For the leader of the team of this number, where the setup has alliances that can change: takes back\nthe offer of an alliance the team made the team numbered \"to\", which that team has not taken up (the\nteam is among the other's \"offers\", in GET /api/game/teams). 409 where there is no such offer. Needs\nmod 2.39.0: an older game refuses the order. Answers with the order, waiting.",
+        "operationId": "withdraw_api_game_teams__team__alliance_offers__to__delete",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "to",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "To"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2974,13 +3255,138 @@
         }
       }
     },
+    "/api/game/location": {
+      "get": {
+        "tags": [
+          "game"
+        ],
+        "summary": "Where the player asking is, live",
+        "description": "For a player, about themselves alone: where they stand in the game (dimension, x, y, z, the way they\nface) and the block they look at, as the game said within the last three seconds. Asking is what has the\ngame say it: a player who asks is \"watched\" for the next ten seconds, the game learns so with its next\nheartbeat (within five seconds), and then reports four times a second (POST /api/game/locations). So the\nView Location window asks this a few times a second while it is open, gets null at first, and the\nposition from then on. Null too while the game is not running or the player is not in it. Nobody's\nposition is given to anyone else, and none is kept.",
+        "operationId": "location_api_game_location_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Located"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is the host: only a player has a place in the game."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/locations": {
+      "post": {
+        "tags": [
+          "game"
+        ],
+        "summary": "The game says where the watched players are",
+        "description": "For the game, four times a second while a heartbeat's answer or the last answer here named anyone in\n\"watching\", with the pairing key as \"Authorization: Bearer <key>\": where each of those players who is in\nthe game stands, and the block each looks at. The app holds the last it was told for each, in memory,\nfor that player's own View Location window (GET /api/game/location); a player nobody watches is left\nout of what is kept. The answer names who is watched now, so the game goes on, or stops when it is\nempty. Pairs nothing: a world the app is not paired with is refused.",
+        "operationId": "locations_api_game_locations_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Places"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watching"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key sent is not this app's pairing key."
+          },
+          "409": {
+            "description": "The app is paired with another world, or with none."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/game/pairing/maps/{player}/{dimension}/{x}/{z}": {
       "put": {
         "tags": [
           "maps"
         ],
         "summary": "The game hands over one tile of a player's map",
-        "description": "For the game, with the pairing key as \"Authorization: Bearer <key>\": one tile of one player's\nJourneyMap, as the PNG picture that player's own game drew, in the body. \"player\" is their Minecraft\nname, \"dimension\" JourneyMap's folder for it (\"overworld\"), and x and z the tile's place: it covers\n512 blocks each way from x*512, z*512. It replaces the tile the app had there for that player. 2 MB at\nmost.",
+        "description": "For the game, with the pairing key as \"Authorization: Bearer <key>\": one tile of one player's\nJourneyMap, as the PNG picture that player's own game drew, in the body. \"player\" is their Minecraft\nname, \"dimension\" JourneyMap's folder for it (\"overworld\"), and x and z the tile's place: it covers\n512 blocks each way from x*512, z*512. It replaces the tile the app had there for that player. 2 MB at\nmost. It is copied to the map of the team the player is on (GET /api/game/teams/{team}/map).",
         "operationId": "put_tile_api_game_pairing_maps__player___dimension___x___z__put",
         "parameters": [
           {
@@ -3194,7 +3600,7 @@
           "maps"
         ],
         "summary": "Delete a player's map from the app",
-        "description": "For the host: the app forgets every tile of one player's map. The player's own JourneyMap, in their\ngame, is not touched, and only the tiles that change from then on are sent again. Answers \"ok\" whether\nor not there was a map.",
+        "description": "For the host: the app forgets every tile of one player's map, and every tile they brought to a team's\nmap. The player's own JourneyMap, in their\ngame, is not touched, and only the tiles that change from then on are sent again. Answers \"ok\" whether\nor not there was a map.",
         "operationId": "delete_map_api_game_maps__player__delete",
         "parameters": [
           {
@@ -3262,7 +3668,7 @@
           "maps"
         ],
         "summary": "One tile of a player's map, as a picture",
-        "description": "For the host, or the player whose map it is: one tile as the PNG picture the player's game drew, a\npixel to a block, north at the top. Kept by the browser for a minute; the tile's \"updated_at\" says when\nthere is a newer one.",
+        "description": "For the host, or the player whose map it is: one tile as the PNG picture the player's game drew, a\npixel to a block, north at the top, clear wherever the player has not been. Kept by the browser for a minute; the tile's \"updated_at\" says when\nthere is a newer one.",
         "operationId": "tile_picture_api_game_maps__player___dimension___x___z__get",
         "parameters": [
           {
@@ -3333,6 +3739,180 @@
           },
           "403": {
             "description": "A player asked for a map that is not their own."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/map": {
+      "get": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "A team's map: what its players have brought it",
+        "description": "For the players of the team of this number, and the host: the team's map, which is the map of each\nof its players laid one over another. Every place any of them has brought a tile is listed with whose,\nthe newest last; the pictures are fetched one by one\n(GET /api/game/teams/{team}/map/{player}/{dimension}/{x}/{z}) and drawn in that order, each clear\nwherever its player has not been. A player who joins the team brings it their own map; one who leaves\nit leaves what they had brought, which no longer changes, and is listed with \"left\". A team's map is\nnever shown to another team.",
+        "operationId": "team_map_api_game_teams__team__map_get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamMap"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is neither the host nor on this team."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/map/{player}/{dimension}/{x}/{z}": {
+      "get": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "One tile of a team's map, as a picture",
+        "description": "For the players of the team of this number, and the host: one tile a player brought to the team's\nmap, as the PNG picture that player's game drew, a pixel to a block, north at the top, clear wherever\nthe player has not been. Kept by the browser for a minute; the layer's \"updated_at\" says when there is\na newer one.",
+        "operationId": "team_tile_picture_api_game_teams__team__map__player___dimension___x___z__get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "player",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Player"
+            }
+          },
+          {
+            "name": "dimension",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dimension"
+            }
+          },
+          {
+            "name": "x",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "X"
+            }
+          },
+          {
+            "name": "z",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Z"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tile, a PNG picture 512 pixels square: a pixel a block.",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is neither the host nor on this team."
+          },
+          "404": {
+            "description": "The game has no team of that number, or the team's map has no such tile."
           },
           "503": {
             "description": "The database is not answering."
@@ -4054,7 +4634,7 @@
             },
             "type": "array",
             "title": "Orders",
-            "description": "The changes asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has \"id\" and \"kind\", and by kind: \"move\" (player, team, by: \"host\" or \"player\"), \"spectate\" (player), \"leader\" (team, player), \"ally_offer\" (team, to), \"ally_leave\" (team), \"ally_set\" (team, alliance: a name, or null for none), \"defeat\" (team), \"restore\" (team); and a setting of the world changed in the app (PUT /api/game/settings): \"setting\" (setting: its id, value: the number it is now, 0 for off). The game carries each out by its own rules and says how it went in \"results\" of its next heartbeat; one is handed over again until then, so the game carries out an id once.",
+            "description": "The changes asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has \"id\" and \"kind\", and by kind: \"move\" (player, team, by: \"host\" or \"player\"), \"spectate\" (player), \"leader\" (team, player), \"ally_offer\" (team, to), \"ally_withdraw\" (team, to: the offer the team made that one is taken back), \"ally_leave\" (team), \"ally_set\" (team, alliance: a name, or null for none), \"defeat\" (team), \"restore\" (team); and a setting of the world changed in the app (PUT /api/game/settings): \"setting\" (setting: its id, value: the number it is now, 0 for off). The game carries each out by its own rules and says how it went in \"results\" of its next heartbeat; one is handed over again until then, so the game carries out an id once.",
             "default": []
           },
           "spectators": {
@@ -4077,6 +4657,15 @@
             "title": "Restart",
             "description": "Whether the game is to restart its world by itself to take the setup: setup_current is false, and the host has App config's restart_on_setup_change on. The game warns its players in chat for half a minute, then stops and starts again. False = it stays held until the host restarts it.",
             "default": false
+          },
+          "watching": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Watching",
+            "description": "The Minecraft names, in lower case, of the players whose View Location window is open in the app (GET /api/game/location). The game says where those players are four times a second (POST /api/game/locations) until an answer there names nobody. Since mod 2.40.0.",
+            "default": []
           },
           "setup_current": {
             "type": "boolean",
@@ -4216,6 +4805,184 @@
           "values"
         ],
         "title": "Changes"
+      },
+      "Chest": {
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Rows",
+            "description": "How many rows of nine slots a team chest shows."
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/ChestSlot"
+            },
+            "type": "array",
+            "maxItems": 54,
+            "title": "Slots",
+            "description": "The slots that hold something; the rest are empty."
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "slots"
+        ],
+        "title": "Chest"
+      },
+      "ChestNow": {
+        "properties": {
+          "team": {
+            "type": "integer",
+            "title": "Team",
+            "description": "The team's number."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What the team is called."
+          },
+          "chest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Chest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is in the team's chest: one store, whichever of its team chests is opened. Null while the game has sent none."
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "name",
+          "chest"
+        ],
+        "title": "ChestNow"
+      },
+      "ChestSlot": {
+        "properties": {
+          "slot": {
+            "type": "integer",
+            "exclusiveMaximum": 54.0,
+            "minimum": 0.0,
+            "title": "Slot",
+            "description": "The slot, from 0: nine to a row, the top row first."
+          },
+          "item": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Item",
+            "description": "The item's id: \"minecraft:iron_ingot\"."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Name",
+            "description": "What the game calls it."
+          },
+          "count": {
+            "type": "integer",
+            "maximum": 9999.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "description": "How many are in the slot."
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot",
+          "item",
+          "name",
+          "count"
+        ],
+        "title": "ChestSlot"
+      },
+      "Clock": {
+        "properties": {
+          "day": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Day",
+            "description": "The day of the world, from 1."
+          },
+          "time": {
+            "type": "integer",
+            "exclusiveMaximum": 24000.0,
+            "minimum": 0.0,
+            "title": "Time",
+            "description": "Ticks into that day, 0 to 23999: 0 is six in the morning, 6000 noon, 18000 midnight. A day is 24000 ticks, twenty minutes of the game running."
+          },
+          "played_ticks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Played Ticks",
+            "description": "Ticks of the game running since its players were first let go, 20 to a second. Null until they are."
+          },
+          "forfeit_ticks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forfeit Ticks",
+            "description": "Ticks left for a team to found its hive; it stands still at the whole time until the players are let go. Null in a world with no limit."
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difficulty",
+            "description": "The mobs' difficulty, as the pack sets it from the colonies. Null until it has begun."
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "time"
+        ],
+        "title": "Clock"
+      },
+      "ClockNow": {
+        "properties": {
+          "clock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GameClock"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The world's time and counters; null while the game has sent none: no world is paired, or its game is older than mod 2.39.0."
+          }
+        },
+        "type": "object",
+        "required": [
+          "clock"
+        ],
+        "title": "ClockNow"
       },
       "Config": {
         "properties": {
@@ -4626,6 +5393,88 @@
         ],
         "title": "Game"
       },
+      "GameClock": {
+        "properties": {
+          "day": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Day",
+            "description": "The day of the world, from 1."
+          },
+          "time": {
+            "type": "integer",
+            "exclusiveMaximum": 24000.0,
+            "minimum": 0.0,
+            "title": "Time",
+            "description": "Ticks into that day, 0 to 23999: 0 is six in the morning, 6000 noon, 18000 midnight. A day is 24000 ticks, twenty minutes of the game running."
+          },
+          "played_ticks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Played Ticks",
+            "description": "Ticks of the game running since its players were first let go, 20 to a second. Null until they are."
+          },
+          "forfeit_ticks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forfeit Ticks",
+            "description": "Ticks left for a team to found its hive; it stands still at the whole time until the players are let go. Null in a world with no limit."
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difficulty",
+            "description": "The mobs' difficulty, as the pack sets it from the colonies. Null until it has begun."
+          },
+          "game_ticks_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Game Ticks Left",
+            "description": "Ticks left of the game's length, where the submitted setup has a time limit among its ways to win (length_days, counted from when the players were first let go). Null with no time limit, or with no setup submitted."
+          },
+          "heard_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Heard At",
+            "description": "When the game last said so: the counters have run on since, while the game runs."
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "time",
+          "game_ticks_left",
+          "heard_at"
+        ],
+        "title": "GameClock"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -4671,6 +5520,33 @@
             "title": "Teams",
             "description": "The game's teams and who is on which. Left out by a world with no teams, and what the app has is then kept."
           },
+          "holdings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Holding"
+                },
+                "type": "array",
+                "maxItems": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holdings",
+            "description": "What each team has: its hive with the modules fitted, and what is in its team chest (GET /api/game/teams/{team}/hive and /chest show them, to that team and the host). Left out by a world with no teams or a game older than mod 2.39.0, and what the app has is then kept."
+          },
+          "clock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Clock"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The world's time and counters (GET /api/game/clock shows them). Left out by a game older than mod 2.39.0, and what the app has is then kept."
+          },
           "setup_stamp": {
             "anyOf": [
               {
@@ -4700,6 +5576,95 @@
           "world_id"
         ],
         "title": "Heartbeat"
+      },
+      "Hive": {
+        "properties": {
+          "founded": {
+            "type": "boolean",
+            "title": "Founded",
+            "description": "Whether the team has woken a HiveMind of its own."
+          },
+          "modules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Modules",
+            "description": "The ids of the modules fitted to it: \"rc\", \"gps\"."
+          }
+        },
+        "type": "object",
+        "required": [
+          "founded",
+          "modules"
+        ],
+        "title": "Hive"
+      },
+      "HiveCard": {
+        "properties": {
+          "team": {
+            "type": "integer",
+            "title": "Team",
+            "description": "The team's number."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What the team is called."
+          },
+          "known": {
+            "type": "boolean",
+            "title": "Known",
+            "description": "Whether the game has said anything of this team's hive. False = founded is false and no module is fitted only because nothing is known."
+          },
+          "founded": {
+            "type": "boolean",
+            "title": "Founded",
+            "description": "Whether the team has woken a HiveMind of its own."
+          },
+          "modules": {
+            "items": {
+              "$ref": "#/components/schemas/Module"
+            },
+            "type": "array",
+            "title": "Modules",
+            "description": "Every module there is, basic ones first, each with whether the team has fitted it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "name",
+          "known",
+          "founded",
+          "modules"
+        ],
+        "title": "HiveCard"
+      },
+      "Holding": {
+        "properties": {
+          "team": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Team",
+            "description": "The team's number."
+          },
+          "hive": {
+            "$ref": "#/components/schemas/Hive"
+          },
+          "chest": {
+            "$ref": "#/components/schemas/Chest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "hive",
+          "chest"
+        ],
+        "title": "Holding"
       },
       "Impact": {
         "properties": {
@@ -4819,6 +5784,27 @@
           "status"
         ],
         "title": "Kept"
+      },
+      "Layer": {
+        "properties": {
+          "player": {
+            "type": "string",
+            "title": "Player",
+            "description": "The Minecraft name of the player whose tile it is."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "When their tile last came in."
+          }
+        },
+        "type": "object",
+        "required": [
+          "player",
+          "updated_at"
+        ],
+        "title": "Layer"
       },
       "Listed": {
         "properties": {
@@ -4964,6 +5950,40 @@
         ],
         "title": "LiveSettings"
       },
+      "Located": {
+        "properties": {
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Place"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the player is, as the game said within the last three seconds; null = it has not: the window was only just opened, the game is not running, or the player is not in it."
+          },
+          "heard_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heard At",
+            "description": "When the game said so; null with no place."
+          }
+        },
+        "type": "object",
+        "required": [
+          "place",
+          "heard_at"
+        ],
+        "title": "Located"
+      },
       "LoggedOut": {
         "properties": {
           "status": {
@@ -5049,6 +6069,32 @@
         ],
         "title": "Machine"
       },
+      "Mapper": {
+        "properties": {
+          "player": {
+            "type": "string",
+            "title": "Player",
+            "description": "A player who is on the team, or was and brought it some of its map, by Minecraft name."
+          },
+          "tiles": {
+            "type": "integer",
+            "title": "Tiles",
+            "description": "How many tiles they have brought the team; 0 = none has been fetched from their game yet."
+          },
+          "left": {
+            "type": "boolean",
+            "title": "Left",
+            "description": "Whether they are no longer on the team: what they brought stays, and no longer changes."
+          }
+        },
+        "type": "object",
+        "required": [
+          "player",
+          "tiles",
+          "left"
+        ],
+        "title": "Mapper"
+      },
       "Mine": {
         "properties": {
           "role": {
@@ -5097,6 +6143,11 @@
             "type": "boolean",
             "title": "Manages",
             "description": "Whether the caller may do everything else: move anyone, make spectators, name leaders, set alliances, defeat and restore teams. The host."
+          },
+          "alliances": {
+            "type": "boolean",
+            "title": "Alliances",
+            "description": "Whether the submitted setup has alliances at all: with none, no team can be allied and a page shows nothing of them."
           }
         },
         "type": "object",
@@ -5108,9 +6159,57 @@
           "may_switch",
           "may_ally",
           "may_hand_over",
-          "manages"
+          "manages",
+          "alliances"
         ],
         "title": "Mine"
+      },
+      "Module": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The module's id: \"rc\"."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What it is called, without \"HiveMind\" and \"Module\"."
+          },
+          "advanced": {
+            "type": "boolean",
+            "title": "Advanced",
+            "description": "Whether it is built on the advanced casing: it reaches beyond the hive's boundary, or builds on another module."
+          },
+          "requires": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Requires",
+            "description": "The ids of the modules that must be fitted before it can be."
+          },
+          "what": {
+            "type": "string",
+            "title": "What",
+            "description": "What it is for, in a line."
+          },
+          "fitted": {
+            "type": "boolean",
+            "title": "Fitted",
+            "description": "Whether the team has fitted it to its HiveMind. A fitted module cannot be taken out again."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "advanced",
+          "requires",
+          "what",
+          "fitted"
+        ],
+        "title": "Module"
       },
       "NamePassword": {
         "properties": {
@@ -5241,7 +6340,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What was asked: \"move\", \"spectate\", \"leader\", \"ally_offer\", \"ally_leave\", \"ally_set\", \"defeat\" or \"restore\"; or \"setting\", a setting of the world changed by the host (PUT /api/game/settings)."
+            "description": "What was asked: \"move\", \"spectate\", \"leader\", \"ally_offer\", \"ally_withdraw\", \"ally_leave\", \"ally_set\", \"defeat\" or \"restore\"; or \"setting\", a setting of the world changed by the host (PUT /api/game/settings)."
           },
           "status": {
             "type": "string",
@@ -5380,6 +6479,83 @@
         ],
         "title": "Pairing"
       },
+      "Place": {
+        "properties": {
+          "dimension": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Dimension",
+            "description": "The dimension the player is in: \"minecraft:overworld\"."
+          },
+          "x": {
+            "type": "number",
+            "title": "X",
+            "description": "Where their feet are, east of the world's centre. The block they stand in is this rounded down."
+          },
+          "y": {
+            "type": "number",
+            "title": "Y",
+            "description": "How high their feet are."
+          },
+          "z": {
+            "type": "number",
+            "title": "Z",
+            "description": "Where their feet are, south of the world's centre."
+          },
+          "facing": {
+            "type": "string",
+            "maxLength": 10,
+            "title": "Facing",
+            "description": "The way they face: \"north\", \"east\", \"south\" or \"west\".",
+            "default": ""
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Target"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block they look at, within 20 blocks; null = none."
+          }
+        },
+        "type": "object",
+        "required": [
+          "dimension",
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "Place"
+      },
+      "Places": {
+        "properties": {
+          "world_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "World Id",
+            "description": "The world's own id."
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerPlace"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Players",
+            "description": "Where each watched player who is in the game is now."
+          }
+        },
+        "type": "object",
+        "required": [
+          "world_id",
+          "players"
+        ],
+        "title": "Places"
+      },
       "Player": {
         "properties": {
           "username": {
@@ -5515,6 +6691,64 @@
           "player"
         ],
         "title": "PlayerNamed"
+      },
+      "PlayerPlace": {
+        "properties": {
+          "dimension": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Dimension",
+            "description": "The dimension the player is in: \"minecraft:overworld\"."
+          },
+          "x": {
+            "type": "number",
+            "title": "X",
+            "description": "Where their feet are, east of the world's centre. The block they stand in is this rounded down."
+          },
+          "y": {
+            "type": "number",
+            "title": "Y",
+            "description": "How high their feet are."
+          },
+          "z": {
+            "type": "number",
+            "title": "Z",
+            "description": "Where their feet are, south of the world's centre."
+          },
+          "facing": {
+            "type": "string",
+            "maxLength": 10,
+            "title": "Facing",
+            "description": "The way they face: \"north\", \"east\", \"south\" or \"west\".",
+            "default": ""
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Target"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block they look at, within 20 blocks; null = none."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Name",
+            "description": "The player's Minecraft name."
+          }
+        },
+        "type": "object",
+        "required": [
+          "dimension",
+          "x",
+          "y",
+          "z",
+          "name"
+        ],
+        "title": "PlayerPlace"
       },
       "PublicConfig": {
         "properties": {
@@ -5793,6 +7027,41 @@
         ],
         "title": "Saved"
       },
+      "SharedTile": {
+        "properties": {
+          "dimension": {
+            "type": "string",
+            "title": "Dimension",
+            "description": "The dimension, as JourneyMap names its folder: \"overworld\"."
+          },
+          "x": {
+            "type": "integer",
+            "title": "X",
+            "description": "The tile's place west to east: it covers blocks x*512 to x*512+511."
+          },
+          "z": {
+            "type": "integer",
+            "title": "Z",
+            "description": "The tile's place north to south: it covers blocks z*512 to z*512+511."
+          },
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/Layer"
+            },
+            "type": "array",
+            "title": "Layers",
+            "description": "The players who brought the team a tile here, the one that came in last at the end: drawn in this order, the newest is on top."
+          }
+        },
+        "type": "object",
+        "required": [
+          "dimension",
+          "x",
+          "z",
+          "layers"
+        ],
+        "title": "SharedTile"
+      },
       "State": {
         "properties": {
           "me": {
@@ -5827,6 +7096,90 @@
           "host_names"
         ],
         "title": "State"
+      },
+      "Target": {
+        "properties": {
+          "x": {
+            "type": "integer",
+            "title": "X",
+            "description": "The block's x."
+          },
+          "y": {
+            "type": "integer",
+            "title": "Y",
+            "description": "The block's y."
+          },
+          "z": {
+            "type": "integer",
+            "title": "Z",
+            "description": "The block's z."
+          },
+          "block": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Block",
+            "description": "The block's id: \"minecraft:stone\"."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Name",
+            "description": "What the game calls it.",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "z",
+          "block"
+        ],
+        "title": "Target"
+      },
+      "TeamMap": {
+        "properties": {
+          "team": {
+            "type": "integer",
+            "title": "Team",
+            "description": "The team's number."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What the team is called."
+          },
+          "tile_blocks": {
+            "type": "integer",
+            "title": "Tile Blocks",
+            "description": "How many blocks a tile is across: 512."
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/Mapper"
+            },
+            "type": "array",
+            "title": "Players",
+            "description": "The team's players, as the game last sent them, and then those who have left it and brought it tiles while on it, each with how many."
+          },
+          "tiles": {
+            "items": {
+              "$ref": "#/components/schemas/SharedTile"
+            },
+            "type": "array",
+            "title": "Tiles",
+            "description": "Every place any of them has a tile, by dimension and then by place, with whose."
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "name",
+          "tile_blocks",
+          "players",
+          "tiles"
+        ],
+        "title": "TeamMap"
       },
       "TeamNumbered": {
         "properties": {
@@ -6055,6 +7408,23 @@
           "load"
         ],
         "title": "Wanted"
+      },
+      "Watching": {
+        "properties": {
+          "watching": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Watching",
+            "description": "The Minecraft names, in lower case, of the players whose View Location window is open now: the game says where these are, and stops when there are none."
+          }
+        },
+        "type": "object",
+        "required": [
+          "watching"
+        ],
+        "title": "Watching"
       },
       "Weighed": {
         "properties": {

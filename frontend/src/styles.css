@@ -106,6 +106,7 @@ a { color: var(--accent-2); }
 .sidebar .nav a:hover, .sidebar .nav button:hover { color: var(--text); background: var(--panel-2); }
 .sidebar .nav a.active { color: var(--text); background: var(--panel-2); border-color: var(--border); }
 .sidebar .nav .icon { width: 18px; text-align: center; flex: 0 0 auto; color: var(--accent); font-weight: 700; }
+.sidebar .nav svg.icon { height: 18px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
 .sidebar .nav a .label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .shell.collapsed .sidebar .nav a, .shell.collapsed .sidebar .nav button { justify-content: center; padding: 7px 0; }
 .shell.collapsed .sidebar .nav .label { display: none; }
@@ -114,6 +115,16 @@ a { color: var(--accent-2); }
 .sidebar .nav .sub a { padding: 4px 8px; font-size: 13px; }
 .sidebar .nav .sub h2 { margin: 8px 0 2px; padding: 0 8px; font-size: 10px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shell.collapsed .sidebar .nav .sub { display: none; }
+/* the Game section: a heading that opens and shuts the pages under it, which are set in from it like the
+   wiki's; folded to icons there is no heading, and its pages always show */
+.sidebar .nav .section { color: var(--text); font-weight: 600; }
+.sidebar .nav .section .label { flex: 1 1 auto; }
+.sidebar .nav .section .chevron { flex: 0 0 auto; width: 14px; text-align: center; color: var(--muted); font-size: 12px; }
+.sidebar .nav .section.within { background: var(--panel-2); border-color: var(--border); }
+.sidebar .nav .group { display: flex; flex-direction: column; gap: 2px; margin-left: 17px; padding-left: 9px; border-left: 1px solid var(--border); }
+.sidebar .nav .group.closed { display: none; }
+.shell.collapsed .sidebar .nav .section { display: none; }
+.shell.collapsed .sidebar .nav .group, .shell.collapsed .sidebar .nav .group.closed { display: flex; margin-left: 0; padding-left: 0; border-left: 0; }
 .content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 /* a narrow screen has no room for the sidebar's words: it is the strip of icons whatever was chosen */
 @media (max-width: 700px) {
@@ -123,6 +134,8 @@ a { color: var(--accent-2); }
   .sidebar .nav a, .sidebar .nav button { justify-content: center; padding: 7px 0; }
   .sidebar .collapse { display: none; }
   .sidebar .brand { justify-content: center; }
+  .sidebar .nav .section { display: none; }
+  .sidebar .nav .group, .sidebar .nav .group.closed { display: flex; margin-left: 0; padding-left: 0; border-left: 0; }
 }
 
 /* --- the host's shell: a bar across the top instead of the sidebar --- */

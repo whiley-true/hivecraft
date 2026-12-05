@@ -538,6 +538,26 @@ spectator mode of the defeated who watch.
 real roster, and refused where a command would be (a full team, a player not on the team they are to
 lead, a second spectator where one is allowed, a team defeated twice, an order of no known kind). The
 players are not online, and no app is asked: what is tested is `AppOrders.apply`, not the heartbeat.
+Since 2.39.0 an offer of an alliance can be taken back before it is taken up: the leader's
+`/hivecraft ally withdraw <team>`, and the app's order `ally_withdraw` (team, to), which the same test
+covers: withdrawn once, refused the second time. The two teams are told in chat. Since 2.39.0, too, every
+heartbeat tells the app the world's time and counters (`clock`, from `Countdowns.clock`): the day and the
+time of it, the ticks played since the players were let go, the ticks left to found a hive and the mobs'
+difficulty, each left out while it does not apply. The same test checks the day and time are sent.
+A world with teams also tells the app what each team has (`holdings`, from `world/TeamReport`): whether
+it has founded its hive, the modules fitted to it, and what is in its team chest, slot by slot for the
+rows the chest shows. A hive's modules are read from the HiveMind while its chunk is loaded and kept with
+the team's land (`HiveLands`), so they are known while it is not. The same test checks a chest's slot is
+sent, and that a team with no hive has no modules.
+
+Since 2.40.0 the app can be told where a player is (`world/Whereabouts`), for the View Location window of
+the app, which shows a player their own position and nobody else's: the game itself still shows no
+coordinates. A heartbeat's answer names the players whose window is open (`watching`); while it names
+anyone the world says where those players are every five ticks (`POST /api/game/locations`: dimension,
+x, y, z, facing, and the block looked at within 20 blocks, found on the server), and each answer there
+names who is still watched, so it stops by itself. Nothing is sent while nobody watches. `MoreRulesTests`
+checks the names are read from an answer, and that a player's place and the block under their eyes are
+told; a player looking at no block, and the sending itself, are not covered.
 
 `gametest/TeamTests` has a fifth since 2.30.0, for the leader: a team with no players has none; the leader
 the setup names leads, however the name is typed; when they leave another of the team's players leads and

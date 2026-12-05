@@ -14,6 +14,7 @@ import com.whileytrue.hivecraft.world.RaidRules;
 import com.whileytrue.hivecraft.world.StopGuard;
 import com.whileytrue.hivecraft.world.TeamRoster;
 import com.whileytrue.hivecraft.world.Teams;
+import com.whileytrue.hivecraft.world.Whereabouts;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -421,6 +422,21 @@ public class MoreRulesTests {
 
         helper.assertTrue(AppLink.spectators("{\"status\": \"ok\", \"spectators\": [\"Steve\", \"alex\"]}").equals(Set.of("steve", "alex")), "the app's answer names who will watch");
         helper.assertTrue(AppLink.spectators("{\"status\": \"ok\"}").isEmpty() && AppLink.spectators("not json").isEmpty(), "an answer that names nobody puts nobody to watch");
+
+        // whose View Location window is open in the app, and what the app is told of where such a player is
+        helper.assertTrue(AppLink.watching("{\"status\": \"ok\", \"watching\": [\"Steve\"]}").equals(Set.of("steve")), "the app's answer names whose place it wants");
+        helper.assertTrue(AppLink.watching("{\"status\": \"ok\"}").isEmpty() && AppLink.watching("not json").isEmpty(), "an answer that names nobody asks for nobody's place");
+        net.minecraft.world.entity.player.Player looker = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        BlockPos stone = helper.absolutePos(new BlockPos(1, 2, 3));
+        helper.getLevel().setBlockAndUpdate(stone, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        looker.setPos(stone.getX() + 0.5, stone.getY() + 3.0, stone.getZ() + 0.5);
+        looker.setXRot(90.0F); // straight down, at the stone under them
+        JsonObject place = Whereabouts.place(looker);
+        helper.assertTrue(place.get("x").getAsDouble() == stone.getX() + 0.5 && place.get("y").getAsDouble() == stone.getY() + 3.0 && place.get("dimension").getAsString().equals("minecraft:overworld"),
+                "a watched player's place is where they stand");
+        JsonObject target = place.getAsJsonObject("target");
+        helper.assertTrue(target != null && target.get("x").getAsInt() == stone.getX() && target.get("y").getAsInt() == stone.getY() && target.get("z").getAsInt() == stone.getZ()
+                && target.get("block").getAsString().equals("minecraft:stone"), "and the block they look at is told with it");
         helper.succeed();
     }
 

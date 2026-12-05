@@ -85,13 +85,34 @@ public final class Countdowns {
                         }))));
     }
 
-    private static HudPayload payload(MinecraftServer server) {
+    /** Ticks left for a team to found its hive: the whole time until the players are let go; 0 = none left, or no limit. */
+    private static long forfeitLeft(MinecraftServer server) {
+        if (forfeitDays <= 0) return 0;
         HiveWorldData data = HiveWorldData.get(server);
-        long left = 0;
-        if (forfeitDays > 0) {
-            long whole = (long) forfeitDays * TICKS_PER_DAY;
-            left = data.startedAt() < 0 ? whole : Math.max(0, data.startedAt() + whole - server.overworld().getGameTime());
-        }
-        return new HudPayload(left, data.difficulty());
+        long whole = (long) forfeitDays * TICKS_PER_DAY;
+        return data.startedAt() < 0 ? whole : Math.max(0, data.startedAt() + whole - server.overworld().getGameTime());
+    }
+
+    private static HudPayload payload(MinecraftServer server) {
+        return new HudPayload(forfeitLeft(server), HiveWorldData.get(server).difficulty());
+    }
+
+    /**
+     * What the app is told of the world's time with every heartbeat ("clock"): day (the day of the world,
+     * from 1), time (ticks into that day, 0 to 23999, 0 being six in the morning), played_ticks (ticks of
+     * the game running since the players were first let go; left out until they are), forfeit_ticks (ticks
+     * left to found a hive; left out in a world with no limit) and difficulty (the mobs' difficulty; left
+     * out until it has begun).
+     */
+    public static JsonObject clock(MinecraftServer server) {
+        HiveWorldData data = HiveWorldData.get(server);
+        long dayTime = server.overworld().getDayTime();
+        JsonObject clock = new JsonObject();
+        clock.addProperty("day", dayTime / TICKS_PER_DAY + 1);
+        clock.addProperty("time", dayTime % TICKS_PER_DAY);
+        if (data.startedAt() >= 0) clock.addProperty("played_ticks", Math.max(0, server.overworld().getGameTime() - data.startedAt()));
+        if (forfeitDays > 0) clock.addProperty("forfeit_ticks", forfeitLeft(server));
+        if (data.difficulty() != HiveWorldData.NO_DIFFICULTY) clock.addProperty("difficulty", data.difficulty());
+        return clock;
     }
 }

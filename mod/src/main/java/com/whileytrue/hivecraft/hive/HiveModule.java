@@ -35,6 +35,11 @@ public enum HiveModule {
         this.advanced = advanced;
     }
 
+    /** The module's own name, as the app is told it: {@code rc}. */
+    public String id() {
+        return id;
+    }
+
     /** The item's name in the registry: {@code rc_module}. */
     public String itemName() {
         return id + "_module";
