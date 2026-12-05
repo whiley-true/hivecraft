@@ -125,6 +125,14 @@ public final class LiveSettings {
                         })));
     }
 
+    /** A setting as it stands, in the words of the setup's pages: "View Distance: 12 chunks". */
+    public static Component words(MinecraftServer server, Num setting) {
+        int value = values(server).getOrDefault(setting.id(), setting.start());
+        String key = "hivecraft.set." + setting.id();
+        if (setting.zeroUnlimited() && value == 0) return Component.translatable(key + ".off");
+        return Component.translatable(key, setting.divisor() > 1 ? String.format(Locale.ROOT, "%.1f", value / (double) setting.divisor()) : String.format(Locale.ROOT, "%,d", value));
+    }
+
     private static String shown(Num setting, int value) {
         if (setting.zeroUnlimited() && value == 0) return "unlimited";
         return setting.divisor() > 1 ? String.format(Locale.ROOT, "%.1f", value / (double) setting.divisor()) : Integer.toString(value);

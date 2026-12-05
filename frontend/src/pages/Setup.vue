@@ -10,6 +10,11 @@
 // pairing key the world is created with (POST /api/game/key: the first submit makes it without being asked).
 // Opened as /setup?new=1 (Set up new, on the home page) it starts from the starting values with nothing
 // approved.
+//
+// Opened as /setup?world=1 (Change settings, on a created world's row of the home page) it is the setup that
+// world runs, to change what can still be changed: every setting without a tick under Changeable is greyed
+// out, and Save changes sends the rest (PUT /api/game/settings). A running game is handed some at once; the
+// others it takes when it restarts, and is held until then.
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import FieldInput from "../components/FieldInput.vue";
@@ -84,8 +89,16 @@ const impact = ref<Impact | null>(null);
 const recommended = ref<Recommended | null>(null);
 
 const game = computed(() => status.game);
+// a created world's settings: what is fixed is greyed out, and only the rest is sent
+const worldMode = route.query.world !== undefined;
+const sentAs = ref<Record<string, string>>({}); // each changeable setting as the app has it, to send only what differs
+
+/** Whether a setting cannot be changed here: it is fixed once its world is created. */
+function fixed(field: Field): boolean {
+  return worldMode && !field.changeable;
+}
 const fields = computed(() => Object.fromEntries([...(form.value?.size ?? []), ...(form.value?.sections ?? []).flatMap((s) => s.fields)].map((f) => [f.id, f])));
-const steps = computed(() => [...(form.value?.sections ?? []).map((s) => ({ id: s.id, label: s.label })), { id: REVIEW, label: "Review and submit" }]);
+const steps = computed(() => [...(form.value?.sections ?? []).map((s) => ({ id: s.id, label: s.label })), { id: REVIEW, label: worldMode ? "Review" : "Review and submit" }]);
 const allApproved = computed(() => !!form.value && form.value.sections.every((s) => approved.value.includes(s.id)));
 const hiveTeams = computed(() => choices.value?.teams.filter((team) => team.hive).length ?? 0);
 
@@ -226,7 +239,7 @@ function touched(size = false) {
   said.value = "";
   // a team ticked to have a hive beyond the most there may be raises the most: the two are never apart
   if (choices.value && hiveTeams.value > choices.value.max_hives) choices.value.max_hives = hiveTeams.value;
-  if (size) approved.value = approved.value.filter((id) => id !== form.value!.sections[0].id);
+  if (size && !worldMode) approved.value = approved.value.filter((id) => id !== form.value!.sections[0].id);
 }
 
 function onInput(event: Event) {
@@ -257,6 +270,45 @@ function took(saved: Saved) {
   submittedIsDraft.value = saved.submitted_is_draft;
 }
 
+/** The world's setup as the app has it: every page counts as approved, and nothing is changed yet. */
+function tookWorld(setup: Choices) {
+  choices.value = forForm(setup);
+  approved.value = form.value!.sections.map((section) => section.id);
+  sentAs.value = Object.fromEntries(Object.values(fields.value).filter((field) => field.changeable).map((field) => [field.id, JSON.stringify(choices.value![field.id])]));
+  changed.value = false;
+}
+
+/** Save changes, for a created world: sends what was changed of what can be, and says how the world takes it. */
+async function saveWorld() {
+  problems.value = [];
+  if (busy.value || (await pointAtInvalid())) return;
+  const values = Object.fromEntries(Object.keys(sentAs.value).filter((id) => JSON.stringify(choices.value![id]) !== sentAs.value[id]).map((id) => [id, choices.value![id]]));
+  if (!Object.keys(values).length) {
+    changed.value = false;
+    said.value = "Nothing was changed";
+    return;
+  }
+  busy.value = "save";
+  try {
+    const { ok, answer } = await send("/api/game/settings", "PUT", { values });
+    if (!ok) {
+      problems.value = reasons(answer, "It was not saved.");
+      return;
+    }
+    tookWorld(answer.choices);
+    said.value = answer.restart
+      ? "Saved. The world takes it when it restarts" + (answer.running ? ": its game is held until then" : "")
+      : answer.sent
+        ? "Saved, and sent to the game"
+        : "Saved. The world takes it when it next starts";
+    look();
+  } catch {
+    problems.value = ["It was not saved: the app is not answering. Try again."];
+  } finally {
+    busy.value = "";
+  }
+}
+
 async function loadPage() {
   try {
     const [formAnswer, savedAnswer, machineAnswer] = await Promise.all([fetch("/api/game/setup/form"), fetch("/api/game/setup"), fetch("/api/game/setup/machine")]);
@@ -264,6 +316,17 @@ async function loadPage() {
     form.value = await formAnswer.json();
     const saved: Saved = await savedAnswer.json();
     took(saved);
+    if (worldMode) {
+      // the setup the world runs, which is the submitted one and not a draft changed since
+      const response = await fetch("/api/game/settings");
+      const world = response.ok ? await response.json() : null;
+      if (!world?.submitted) {
+        failed.value = "No setup has been submitted yet: there is no world's setup to change.";
+        choices.value = null;
+        return;
+      }
+      tookWorld(world.choices);
+    }
     if (machineAnswer.ok) {
       machine.value = await machineAnswer.json();
       gameGb.value = machine.value!.game_gb;
@@ -353,7 +416,8 @@ async function recommend() {
 }
 
 function useRecommended() {
-  Object.assign(choices.value!, recommended.value!.values);
+  // for a created world, only what can still be changed
+  Object.assign(choices.value!, Object.fromEntries(Object.entries(recommended.value!.values).filter(([id]) => !fields.value[id] || !fixed(fields.value[id]))));
   recommended.value = null;
   touched();
   said.value = "Recommended settings filled in below";
@@ -588,8 +652,15 @@ onMounted(() => {
 <template>
   <main class="page">
     <header class="page-head">
-      <h1>Set up game</h1>
+      <h1>{{ worldMode ? `Settings of ${choices?.world_name || "the world"}` : "Set up game" }}</h1>
       <p v-if="failed" class="err">{{ failed }}</p>
+      <p v-else-if="form && choices && worldMode">
+        This world is created, so most of its setup is fixed: what teams and players build and plan against. A
+        <span class="tick">✓</span> under Changeable marks what can still be changed; everything else is greyed out.
+        <strong>Save changes</strong> sends what you changed. The distances and the limits on computers, turtles and scanners reach a running
+        game within seconds; anything else is taken when the world restarts, and its game is held until then.
+        <RouterLink to="/">Back to the home page</RouterLink>
+      </p>
       <p v-else-if="form && choices">
         Set the size of the game, then fill the pages in order: <strong>Continue</strong> approves a page and opens the next.
         <strong>Save</strong> keeps your work as a draft; <strong>Submit</strong> makes it the setup the game is created from, once every page
@@ -600,7 +671,7 @@ onMounted(() => {
     </header>
 
     <template v-if="form && choices">
-      <section v-if="presets.length" class="card">
+      <section v-if="presets.length && !worldMode" class="card">
         <h2>Presets</h2>
         <p v-if="presetProblem" class="err" role="alert">{{ presetProblem }}</p>
         <ul class="presets">
@@ -627,7 +698,7 @@ onMounted(() => {
         <p class="hint">Loading a preset fills every page in with its settings, keeping the seed typed here. Nothing is saved until you choose Save or Submit.</p>
       </section>
 
-      <form ref="formBox" class="card" novalidate @submit.prevent="submit" @input="onInput" @change="onInput">
+      <form ref="formBox" class="card" novalidate @submit.prevent="worldMode ? saveWorld() : submit()" @input="onInput" @change="onInput">
         <p v-if="fresh" class="fresh" role="status">
           A new setup, from the starting values. Your saved draft <strong>{{ fresh }}</strong> is replaced when you Save or Continue;
           <a href="/setup">go back to it</a> instead.
@@ -636,17 +707,17 @@ onMounted(() => {
         <div class="size" data-section="size">
           <div v-for="field in [form.size[0]]" :key="field.id" class="size-cell">
             <label class="config" :for="'f-' + field.id">{{ field.label }}</label>
-            <input :id="'f-' + field.id" v-model.number="choices[field.id]" type="number" :min="field.low!" :max="field.high!" required />
+            <input :id="'f-' + field.id" v-model.number="choices[field.id]" type="number" :min="field.low!" :max="field.high!" :disabled="fixed(field)" required />
             <p class="hint">{{ sizeNote(field.id) }}</p>
           </div>
           <div class="size-cell">
             <label class="config" for="team-count">Max Teams in the Game</label>
-            <input id="team-count" v-model.number="teamCount" type="number" min="1" :max="form.max_teams" required />
+            <input id="team-count" v-model.number="teamCount" type="number" min="1" :max="form.max_teams" :disabled="worldMode" required />
             <p class="hint">{{ sizeNote("teams") }}</p>
           </div>
           <div v-for="field in form.size.slice(1)" :key="field.id" class="size-cell">
             <label class="config" :for="'f-' + field.id">{{ field.label }}</label>
-            <input :id="'f-' + field.id" v-model.number="choices[field.id]" type="number" :min="field.low!" :max="field.high!" required />
+            <input :id="'f-' + field.id" v-model.number="choices[field.id]" type="number" :min="field.low!" :max="field.high!" :disabled="fixed(field)" required />
             <p class="hint">{{ sizeNote(field.id) }}</p>
           </div>
         </div>
@@ -746,7 +817,10 @@ onMounted(() => {
             </template>
 
             <template v-if="section.id === 'teams'">
-              <TeamsEditor :choices="(choices as any)" :players="players" :colours="form.colours" :max-alliances="form.max_alliances" :alliance-names="form.alliance_names" @touched="touched()" />
+              <!-- the teams are fixed once the world is created: greyed out, as a whole -->
+              <fieldset class="plain" :disabled="worldMode">
+                <TeamsEditor :choices="(choices as any)" :players="players" :colours="form.colours" :max-alliances="form.max_alliances" :alliance-names="form.alliance_names" @touched="touched()" />
+              </fieldset>
               <h3>Rules for teams</h3>
             </template>
 
@@ -773,13 +847,13 @@ onMounted(() => {
                     </span>
                   </div>
                   <div v-for="(words, option) in field.options" :key="option" class="row under" role="row">
-                    <label class="config option" role="cell"><input v-model="choices[field.id]" type="checkbox" :value="option" /> {{ words }}</label>
+                    <label class="config option" role="cell"><input v-model="choices[field.id]" type="checkbox" :value="option" :disabled="fixed(field)" /> {{ words }}</label>
                     <div class="value beside" role="cell">
                       <template v-if="choices[field.id].includes(option)">
                         <!-- a row of tick boxes has labels of its own: it cannot sit inside one -->
                         <component :is="sub.kind === 'picks' ? 'div' : 'label'" v-for="sub in besideOf(field, String(option))" :key="sub.id" class="sub" :title="`${sub.help} ${says(sub)}`">
                           {{ sub.label }}
-                          <FieldInput v-model="choices[sub.id]" :field="sub" :title="`${sub.help} ${says(sub)}`" />
+                          <FieldInput v-model="choices[sub.id]" :field="sub" :title="`${sub.help} ${says(sub)}`" :disabled="fixed(sub)" />
                         </component>
                       </template>
                     </div>
@@ -790,7 +864,7 @@ onMounted(() => {
                 <div v-else-if="!['alliances', 'alliance_changing', 'name'].includes(field.id) && applies(field) && !beside(field)" class="row" :class="{ under: field.when }" role="row">
                   <label class="config" :for="'f-' + field.id" role="cell">{{ field.label }}</label>
                   <div class="value" role="cell">
-                    <FieldInput v-model="choices[field.id]" :field="field" />
+                    <FieldInput v-model="choices[field.id]" :field="field" :disabled="fixed(field)" />
                     <button v-if="field.id === 'seed'" type="button" class="secondary" disabled title="Coming later: bias the seed, for example so teams start near lonely mountains">Use Bias</button>
                   </div>
                   <div v-if="section.id === 'performance'" class="impact" role="cell">
@@ -815,7 +889,7 @@ onMounted(() => {
               </div>
             </div>
 
-            <div class="approve">
+            <div v-if="!worldMode" class="approve">
               <span v-if="approved.includes(section.id)" class="ok">✓ Approved</span>
               <span v-else class="muted">Continue approves this page and opens the next</span>
               <button type="button" class="primary" :disabled="!!busy" @click="approve(section.id)">Continue</button>
@@ -824,7 +898,8 @@ onMounted(() => {
         </template>
 
         <div v-show="page === REVIEW" class="review">
-          <p>Everything the game will be created with. Go back to a page to change it, then <strong>Submit</strong>.</p>
+          <p v-if="worldMode">Everything the world runs with. Go back to a page to change what can be changed, then <strong>Save changes</strong>.</p>
+          <p v-else>Everything the game will be created with. Go back to a page to change it, then <strong>Submit</strong>.</p>
           <section>
             <h3>
               Players
@@ -887,13 +962,20 @@ onMounted(() => {
           <ul v-if="problems.length" class="problems" role="alert">
             <li v-for="problem in problems" :key="problem">{{ problem }}</li>
           </ul>
-          <div v-if="naming" class="btns naming">
+          <div v-if="worldMode" class="btns">
+            <button type="submit" class="primary" :disabled="!!busy">{{ busy === "save" ? "Saving…" : "Save changes" }}</button>
+            <RouterLink to="/" class="secondary">Back</RouterLink>
+            <span v-if="changed" class="warn">Not saved yet</span>
+            <span v-else-if="said" class="ok">{{ said }}</span>
+            <span v-else class="hint">Only what has a ✓ under Changeable can be changed: the rest was fixed when the world was created.</span>
+          </div>
+          <div v-if="naming && !worldMode" class="btns naming">
             <label for="preset-name">Name the preset</label>
             <input id="preset-name" v-model="presetName" maxlength="60" placeholder="for example: 4 teams, weekend game" @keydown.enter.prevent="saveAsPreset" />
             <button type="button" class="primary" @click="saveAsPreset">Save preset</button>
             <button type="button" class="secondary" @click="naming = false">Cancel</button>
           </div>
-          <div class="btns">
+          <div v-if="!worldMode" class="btns">
             <button type="submit" class="primary" :disabled="!!busy || !allApproved" :title="allApproved ? undefined : 'Continue through every page first'">
               {{ busy === "submit" ? "Submitting…" : "Submit" }}
             </button>
@@ -911,7 +993,7 @@ onMounted(() => {
         </div>
       </form>
 
-      <section v-if="game" ref="keyBox" class="card">
+      <section v-if="game && !worldMode" ref="keyBox" class="card">
         <h2>Create the world</h2>
         <p v-if="!submittedAt" class="muted">Submit the setup first. The pairing key to create its world with is shown here after that.</p>
         <template v-else>
@@ -961,6 +1043,17 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* what is fixed once a world is created is greyed out as a whole, with no box of its own */
+fieldset.plain {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+fieldset.plain:disabled {
+  opacity: 0.6;
+}
+
 form.card {
   padding-bottom: 0;
 }

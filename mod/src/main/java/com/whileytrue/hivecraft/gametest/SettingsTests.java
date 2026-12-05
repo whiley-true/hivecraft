@@ -58,6 +58,10 @@ public class SettingsTests {
         helper.assertTrue(value(server, SystemSettings.VIEW.id()) == 12, "a value out of range is refused");
 
         helper.assertFalse(set(server, "view_distance", 99), "and the app is told so");
+        helper.assertTrue(AppOrders.notice(server, "view_distance").getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents words
+                && words.getKey().equals("hivecraft.setting.changed") && words.getArgs()[0] instanceof net.minecraft.network.chat.Component setting
+                && setting.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents said
+                && said.getKey().equals("hivecraft.set.view_distance") && said.getArgs()[0].equals("12"), "every player is told what the host changed, and what it is now");
         helper.assertFalse(set(server, "nonsense", 1), "as it is of a setting there is none of");
         helper.assertTrue(server.getCommands().getDispatcher().findNode(java.util.List.of("hivecraft", "set")) == null, "no command changes a setting: the app does");
 

@@ -97,7 +97,32 @@ was on the game menu from 2.15.0, is gone, with its packets) and no command that
 What is fixed is refused in the game too (`world/LiveSettings`), whatever the app asks. A change is
 written into the world's setup. View distance and simulation distance take effect
 at once: a dedicated server is told them, and at each start too; a host's own game has them put into its
-setup's radius, which may be less than the random distance.
+setup's radius, which may be less than the random distance. Since 2.37.0 every player is told in chat when
+one is changed, with what it now is ("The host changed a setting. View Distance: 12 chunks"): a change
+made in the app shows nowhere else in the game.
+
+### A setup changed in the app, and restarting for it
+
+Anything else changed in a submitted setup needs the world restarted, which is when it takes the app's
+setup (`world/SetupSync`); until then the game is held. For a created world that is what the app's
+Changeable column ticks and is not in the table above (difficulty, raids, the API's limits, backups, the
+map, downtime): the host changes it from the world's row on the app's home page. Since 2.37.0 the world can restart by itself
+(`world/SetupRestart`), where the host has **Restart on setup change** on in the app's App config (off
+unless turned on; the app's answer to a heartbeat carries it as `restart`). The players are warned in
+chat 30 seconds ahead, at 10, and for each of the last 5; then everyone but the host is sent off with a
+line saying why, and:
+
+| Where | How it restarts |
+| --- | --- |
+| A dedicated server | leaves `hivecraft-restart` in its folder and stops; `run_cli server` (`tools/server.py`), which started it, sees the file and starts it again. It sets `HIVECRAFT_RESTARTS` in the server's environment, and a server without it (started straight from `run.bat` or `run.sh`) never stops itself: it stays held, as before |
+| A world hosted from a PC | the host's own game leaves the world and opens it again (`client/HiveCraftClient.reopen`), and it is opened to the other players again as it always is |
+
+A world restarts once for a setup: one that comes back still running the setup it had (the app did not
+answer as it started) stays held and waits for the host (`restartedFor`, kept in the world). Turning the
+switch off, or putting the setup back, during the 30 seconds calls the restart off. On Windows
+`run_cli server` now runs the server's one line itself and not `run.bat`, whose `pause` would hold a
+restart until a key was pressed. Built and covered by game tests as far as the countdown and the app's
+word go; a server stopping and starting again, and a PC's game reopening its world, have not been played.
 
 ## Each player's map
 
@@ -529,6 +554,9 @@ the tile reaching the app, a watcher put to watch as they join, and Chunky makin
 Since 2.36.0 `SettingsTests` changes the settings as the app's orders do and checks that no command changes
 one, `NewRulesTests` that a setup that differs is taken whatever its stamp, and `MoreRulesTests` when a new
 player's map is first asked for. Not covered: a player's game waiting for JourneyMap's first tile.
+Since 2.37.0 `SettingsTests` checks the line the players are sent when a setting changes, and
+`NewRulesTests` the app's word that a world is to restart, when the players are warned, and that a world
+restarts once for a setup. Not covered: the restart itself, on a server or a PC.
 One more in `MoreRulesTests` since 2.35.0: a stopping server gives up on its chunks past its limit and
 not before, and the game's chunk keeper carries the patch. Seven more since 2.34.0. The setup's other raid settings are read, MineColonies' difficulty goes in step,
 and its protected blocks are spared; the settings are then read back out of MineColonies itself

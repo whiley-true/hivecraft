@@ -27,7 +27,7 @@ import org.slf4j.Logger;
  *   restore     team                as /hivecraft team restore
  *   setting     setting, value      one of the System settings the host may change while the world runs
  *                                   (LiveSettings): its id and the number it is now, 0 for off. The only
- *                                   way one is changed; it needs no teams
+ *                                   way one is changed; it needs no teams. Every player is told in chat
  *
  * The app has already seen to who may ask for what (the host, a player for themself, a team's leader). What
  * is checked here is what the game alone knows for sure: room on a team, a team that is out, who is on it.
@@ -74,6 +74,8 @@ public final class AppOrders {
         String kind = order.get("kind").getAsString();
         if (kind.equals("setting")) {
             String refused = LiveSettings.set(server, text(order, "setting"), order.get("value").getAsDouble());
+            // every player is told: a change made in the app shows nowhere else in the game
+            if (refused == null) server.getPlayerList().broadcastSystemMessage(notice(server, text(order, "setting")), false);
             return new Outcome(refused == null, refused == null ? text(order, "setting") + " is now " + order.get("value").getAsString() : refused);
         }
         if (Teams.all().isEmpty()) return Outcome.refused(Component.translatable("hivecraft.team.none"));
@@ -87,6 +89,11 @@ public final class AppOrders {
             case "defeat", "restore" -> defeat(server, order.get("team").getAsInt(), kind.equals("defeat"));
             default -> new Outcome(false, "This game knows no order \"" + kind + "\".");
         };
+    }
+
+    /** The line every player is sent in chat when the host changes a setting in the app. */
+    public static Component notice(MinecraftServer server, String setting) {
+        return Component.translatable("hivecraft.setting.changed", LiveSettings.words(server, SystemSettings.byId(setting)));
     }
 
     private static String text(JsonObject from, String name) {

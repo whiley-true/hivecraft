@@ -267,8 +267,8 @@ def test_the_game_is_told_when_its_setup_was_changed_in_the_app(client):
     headers = key(client)
     world = {"world_id": "11111111-1111-1111-1111-111111111111", "world_name": "First"}
     beat = lambda **more: client.post("/api/game/heartbeat", json=world | more, headers=headers).json()  # noqa: E731
-    assert beat() == {"status": "ok", "setup_current": True, "orders": [], "spectators": []}  # a game that keeps no stamp is never held
-    assert beat(setup_stamp="anything") == {"status": "ok", "setup_current": True, "orders": [], "spectators": []}  # nothing is submitted: nothing to differ from
+    assert beat() == {"status": "ok", "setup_current": True, "restart": False, "orders": [], "spectators": []}  # a game that keeps no stamp is never held
+    assert beat(setup_stamp="anything") == {"status": "ok", "setup_current": True, "restart": False, "orders": [], "spectators": []}  # nothing is submitted: nothing to differ from
     client.put("/api/game/setup", json={"world_name": "First", "approved": setup.SECTION_IDS})
     client.post("/api/game/setup/submit")
     stamp = client.get("/api/game/pairing/setup", headers=headers).json()["stamp"]
@@ -278,5 +278,10 @@ def test_the_game_is_told_when_its_setup_was_changed_in_the_app(client):
     assert beat(setup_stamp=stamp)["setup_current"] is True
     client.post("/api/game/setup/submit")
     assert beat(setup_stamp=stamp)["setup_current"] is False and client.get("/api/game").json()["world"]["setup_current"] is False
+    # held until the host restarts it, unless App config says a world restarts by itself
+    assert beat(setup_stamp=stamp)["restart"] is False
+    assert client.put("/api/config", json={"restart_on_setup_change": True}).json()["restart_on_setup_change"] is True
+    assert beat(setup_stamp=stamp)["restart"] is True
     # the world restarts, takes the setup, and sends its stamp
-    assert beat(setup_stamp=client.get("/api/game/pairing/setup", headers=headers).json()["stamp"])["setup_current"] is True
+    restarted = beat(setup_stamp=client.get("/api/game/pairing/setup", headers=headers).json()["stamp"])
+    assert restarted["setup_current"] is True and restarted["restart"] is False  # nothing to restart for

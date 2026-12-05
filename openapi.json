@@ -1319,7 +1319,7 @@
           "game"
         ],
         "summary": "The game says its world is running",
-        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one. The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\").",
+        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\").",
         "operationId": "heartbeat_api_game_heartbeat_post",
         "parameters": [
           {
@@ -2786,7 +2786,7 @@
           "game settings"
         ],
         "summary": "The settings that can be changed once the world is created",
-        "description": "For the host: the settings of the submitted setup that can still be changed once its world is created\n(the distances, and what a team may have of computers, turtles and scanners), each with its range and\nwhat it stands at, and whether the world's game is running now. This is the only place they are\nchanged: the game has no screen or command for it. Empty while no setup is submitted.",
+        "description": "For the host: the submitted setup as it stands (\"choices\"), which of its settings can still be changed\nonce its world is created (\"changeable\"), and of those the ones a running world is handed at once\n(\"settings\": the distances, and what a team may have of computers, turtles and scanners, each with its\nrange), with whether the world's game is running now. This is the only place they are changed: the\ngame has no screen or command for it. Empty while no setup is submitted.",
         "operationId": "read_settings_api_game_settings_get",
         "parameters": [
           {
@@ -2843,7 +2843,7 @@
           "game settings"
         ],
         "summary": "Change settings of a world that is already created",
-        "description": "For the host: changes the settings sent, in the submitted setup and in the draft. A game that is\nrunning is handed each change with the answer to its next heartbeat, within five seconds, and applies\nit at once (\"sent\" says how many; each is an order, GET /api/game/teams/orders). A world that is not\nrunning takes them when it next starts. The game is not held for it: these settings are no part of the\nsetup's stamp. Any setting that is not one of GET /api/game/settings is refused: the rest of a setup\nis fixed once its world is created, or changed on the Set up game page before.",
+        "description": "For the host: changes the settings sent, in the submitted setup and in the draft. Only what can be\nchanged once a world is created is taken (\"changeable\" in GET /api/game/settings): anything else is\nrefused, being fixed from then on, or changed on the Set up game page before. A setting a running world\ncan be handed is sent to it with the answer to its next heartbeat, within five seconds, and applied at\nonce (\"sent\" says how many; each is an order, GET /api/game/teams/orders), without holding the game.\nAny other needs the world restarted (\"restart\": true): a game that is running is held from its next\nheartbeat until it is, by the host or, where App config has restart_on_setup_change on, by itself.",
         "operationId": "change_settings_api_game_settings_put",
         "parameters": [
           {
@@ -2897,7 +2897,7 @@
             "description": "No setup has been submitted: there is nothing to change yet."
           },
           "422": {
-            "description": "Something sent is not one of these settings, or not a value it can have; detail lists each."
+            "description": "Something sent is not a setting that can be changed once the world is created, or not a value it can have; detail lists each."
           }
         }
       }
@@ -3994,6 +3994,12 @@
             "description": "The Minecraft names, in lower case, of the players who said in the app that they will join the game as a spectator (the tick on the login and invite pages). The game puts such a player to watch when they first join, where the setup has room for spectators; one who already has a team is left on it.",
             "default": []
           },
+          "restart": {
+            "type": "boolean",
+            "title": "Restart",
+            "description": "Whether the game is to restart its world by itself to take the setup: setup_current is false, and the host has App config's restart_on_setup_change on. The game warns its players in chat for half a minute, then stops and starts again. False = it stays held until the host restarts it.",
+            "default": false
+          },
           "setup_current": {
             "type": "boolean",
             "title": "Setup Current",
@@ -4069,6 +4075,12 @@
             "description": "How many days a browser stays logged in.",
             "default": 30
           },
+          "restart_on_setup_change": {
+            "type": "boolean",
+            "title": "Restart On Setup Change",
+            "description": "Whether a world restarts by itself when the setup submitted here is no longer the one it runs. On: the game warns its players in chat, and half a minute later stops, takes the new setup and starts again (a dedicated server started from the HiveCraft menu; a world hosted from a PC leaves and reopens it), and its players join again. Off: the game is held until the host restarts the world by hand. Settings a running world is handed as they change (GET /api/game/settings) never need a restart.",
+            "default": false
+          },
           "support_link": {
             "type": "string",
             "maxLength": 300,
@@ -4115,12 +4127,10 @@
       "Changes": {
         "properties": {
           "values": {
-            "additionalProperties": {
-              "type": "number"
-            },
+            "additionalProperties": true,
             "type": "object",
             "title": "Values",
-            "description": "The settings to change, by id, each with its new value. Only those sent are changed. 0 is off where the setting can be off."
+            "description": "The settings to change, by id, each with its new value, of the kind GET /api/game/setup/form gives for it. Only those sent are changed. For a number, 0 is off where the setting can be off."
           }
         },
         "type": "object",
@@ -4173,6 +4183,12 @@
             "title": "Login Days",
             "description": "How many days a browser stays logged in.",
             "default": 30
+          },
+          "restart_on_setup_change": {
+            "type": "boolean",
+            "title": "Restart On Setup Change",
+            "description": "Whether a world restarts by itself when the setup submitted here is no longer the one it runs. On: the game warns its players in chat, and half a minute later stops, takes the new setup and starts again (a dedicated server started from the HiveCraft menu; a world hosted from a PC leaves and reopens it), and its players join again. Off: the game is held until the host restarts the world by hand. Settings a running world is handed as they change (GET /api/game/settings) never need a restart.",
+            "default": false
           },
           "support_link": {
             "type": "string",
@@ -4817,7 +4833,29 @@
             },
             "type": "array",
             "title": "Settings",
-            "description": "The settings that can be changed once the world is created, in the order of the Set up game page."
+            "description": "The settings a running world is handed as they change, with no restart, in the order of the Set up game page."
+          },
+          "changeable": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changeable",
+            "description": "The ids of every setting that can be changed once the world is created (PUT /api/game/settings takes these and no others): those in settings, and the ones the world takes when it next starts.",
+            "default": []
+          },
+          "choices": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Choices",
+            "description": "The submitted setup, every setting by its id with teams, alliance_names, defeated_team and starting_players, as GET /api/game/setup gives the draft. Empty while none is submitted.",
+            "default": {}
+          },
+          "restart": {
+            "type": "boolean",
+            "title": "Restart",
+            "description": "In the answer to a change: whether what was changed needs the world restarted to take it. A game that is running is then held from its next heartbeat until it is restarted.",
+            "default": false
           },
           "sent": {
             "type": "integer",

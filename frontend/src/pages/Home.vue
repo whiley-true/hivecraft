@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // The home page. The host's: whether the app is well, the settings of a world that is already created, the
 // app's own settings, the players, and the worlds the app knows, with the way to set a new one up. A
-// player's has none of that for now: a welcome, until their own pages are built.
+// player's has none of that, and is empty until their own pages are built.
 // The app is paired with one world at a time (backend/app/game.py), so the list is that world, the setup
 // submitted since it was paired, which no world has been created from yet, and the draft the host has
 // saved and not submitted. The host opens a setup by choosing its row: it can be changed until its world
-// is created.
+// is created. A created world's row opens its settings instead: what can still be changed of them, with
+// the rest greyed out (/setup?world=1).
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { auth } from "../auth";
@@ -100,14 +101,6 @@ const game = computed(() => {
 
 <template>
   <main class="page">
-    <section v-if="!isHost" class="card">
-      <h2>Welcome</h2>
-      <p class="welcome">
-        You are logged in as <strong>{{ auth.me?.username }}</strong
-        >. The wiki, on the left, has what there is to know about the game.
-      </p>
-    </section>
-
     <section v-if="isHost" class="card">
       <h2>Status</h2>
       <p v-if="status.failed" class="err">The app is not answering.</p>
@@ -171,7 +164,13 @@ const game = computed(() => {
               </template>
               <td v-if="isHost" class="actions">
                 <RouterLink v-if="row.edit" to="/setup" class="secondary small" @click.stop>Edit setup</RouterLink>
-                <span v-else-if="row.key !== 'setup'" class="hint" title="A world that has been created keeps the setup it was created with">created: setup fixed</span>
+                <RouterLink
+                  v-else-if="row.key !== 'setup' && status.setup?.submitted_at"
+                  :to="{ path: '/setup', query: { world: '1' } }"
+                  class="secondary small"
+                  title="Change what can still be changed now the world is created: the rest of its setup is fixed"
+                  >Change settings</RouterLink
+                >
                 <button type="button" class="secondary small danger" @click.stop="remove(row)">Delete</button>
               </td>
             </tr>
@@ -185,9 +184,6 @@ const game = computed(() => {
 </template>
 
 <style scoped>
-.welcome {
-  margin: 0;
-}
 .held {
   margin: 12px 0 0;
 }

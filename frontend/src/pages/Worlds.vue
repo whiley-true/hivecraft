@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // Where a player lands after logging in: a small box to choose the world they are here for, and then the
 // app's pages. The worlds are the ones the app knows (GET /api/game): it is paired with one at a time, so
-// today the box lists that one, or says there is none yet. The choice is kept for this tab (world.ts).
-import { onMounted, ref } from "vue";
+// today the box lists that one, or says there is none yet. It is asked again every few seconds, so a world
+// that is paired, or whose game starts or stops, shows without the page being loaded again. The choice is
+// kept for this tab (world.ts).
+import { onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { auth, logOut } from "../auth";
 import type { Game, World } from "../status";
@@ -17,7 +19,7 @@ async function load() {
   if (busy.value) return;
   busy.value = true;
   try {
-    const response = await fetch("/api/game");
+    const response = await fetch("/api/game", { cache: "no-store" });
     if (!response.ok) throw new Error();
     const game: Game = await response.json();
     worlds.value = game.world ? [game.world] : [];
@@ -38,7 +40,13 @@ async function leave() {
   if (!auth.me) router.push("/login");
 }
 
-onMounted(load);
+// as often as the game sends its heartbeat (status.ts)
+let timer = 0;
+onMounted(() => {
+  load();
+  timer = window.setInterval(load, 5000);
+});
+onUnmounted(() => window.clearInterval(timer));
 </script>
 
 <template>
@@ -52,7 +60,7 @@ onMounted(load);
       <ul v-else class="worlds">
         <li v-for="world in worlds" :key="world.id">
           <button type="button" class="world" :title="world.online ? 'Its game is running' : 'Its game is not running'" @click="choose(world)">
-            <span class="led" :class="world.online ? 'on' : 'dim'" />
+            <span class="led" :class="world.online ? 'world-on' : 'world-off'" />
             <span class="title">{{ world.name || "A world with no name" }}</span>
             <span class="state">{{ world.online ? "Running" : "Not running" }}</span>
           </button>
@@ -60,7 +68,6 @@ onMounted(load);
       </ul>
       <div class="foot">
         <span class="muted who" :title="`Logged in as ${auth.me?.username}`">{{ auth.me?.username }}</span>
-        <button v-if="failed || (worlds && !worlds.length)" type="button" class="secondary" :disabled="busy" @click="load">Check again</button>
         <button type="button" class="secondary" @click="leave">Log out</button>
       </div>
     </section>

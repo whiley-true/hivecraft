@@ -1,7 +1,9 @@
 """A dedicated server for HiveCraft, set up from the instance the host plays in. cli.py runs it:
 
     python cli.py server-setup [--key <key>] [--eula] [--world <save>]    install or update the server
-    python cli.py server                                    run it; its console is this window
+    python cli.py server                                    run it; its console is this window. Where the
+                                                            app has the game restart to take a changed setup,
+                                                            the server stops and is started again here
 
 server-setup, in the server's folder (SERVER_DIR in .env; server/ beside cli.py when that is empty):
 
@@ -348,12 +350,35 @@ def setup(eula: bool = False, world: str | None = None, key: str | None = None) 
     print("Then, in its console: hivecraft pair <key from the app's Set up game page>, and op <your Minecraft name>.")
 
 
+# The mod stops a server to take a setup changed in the app (world/SetupRestart.java) only where it is told
+# it will be started again: this variable says so, and the file, left in the server's folder as it stops,
+# is what asks for the start.
+RESTARTS = "HIVECRAFT_RESTARTS"
+RESTART = "hivecraft-restart"
+
+
+def start_command(folder: Path, java: str) -> list[str]:
+    """What starts the server. On Windows the server's own run.bat ends in "pause", which would hold a
+    restart until someone pressed a key, so its one line is run here instead."""
+    arguments = sorted(folder.glob("libraries/net/neoforged/neoforge/*/win_args.txt"))
+    if WINDOWS and arguments:
+        return [java, "@user_jvm_args.txt", f"@{arguments[-1].relative_to(folder).as_posix()}", "nogui"]
+    return [str(folder / "run.bat"), "nogui"] if WINDOWS else ["bash", str(folder / "run.sh"), "nogui"]
+
+
 def start() -> None:
     folder = server_dir()
     if not installed(folder):
         raise Problem(f"There is no server in {folder}. Set one up first: run_cli server-setup")
-    script = [str(folder / "run.bat")] if WINDOWS else ["bash", str(folder / "run.sh")]
+    java = find_java()
+    again = folder / RESTART
+    again.unlink(missing_ok=True)
     print(f"Starting the server in {folder}. This window is its console: type stop to save and stop it.\n")
-    code = subprocess.run([*script, "nogui"], cwd=folder, env=with_java(find_java())).returncode
-    if code != 0:
-        raise Problem(f"The server stopped with an error ({code}); the lines above and {folder / 'logs'} say why.")
+    while True:
+        code = subprocess.run(start_command(folder, java), cwd=folder, env=with_java(java) | {RESTARTS: "1"}).returncode
+        if code != 0:
+            raise Problem(f"The server stopped with an error ({code}); the lines above and {folder / 'logs'} say why.")
+        if not again.exists():
+            return
+        again.unlink()
+        print("\nThe server stopped to take a setup changed in the app. Starting it again.\n")

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // The app's own settings (backend/app/appconfig.py), on the host's home page between Status and Players:
 // where the app is reached from outside, which the links it writes are made with, and how long an invite
-// link and a login last. Nothing here is about a game: that is the game's setup.
+// link and a login last, and whether a world restarts by itself when its setup is changed. Nothing else here
+// is about a game: that is the game's setup.
 import { computed, onMounted, ref } from "vue";
 
-type Config = { domain: string; https: boolean; url_prefix: string; game_address: string; invite_days: number; login_days: number; support_link: string };
+type Config = { domain: string; https: boolean; url_prefix: string; game_address: string; invite_days: number; login_days: number; support_link: string; restart_on_setup_change: boolean };
 
 const emit = defineEmits<{ saved: [] }>();
 const config = ref<Config | null>(null);
@@ -105,6 +106,11 @@ onMounted(load);
         <span>Logins last (days)</span>
         <input v-model.number="config.login_days" type="number" min="1" max="365" step="1" required />
         <small>How long a browser stays logged in before the name and password are asked for again.</small>
+      </label>
+      <label class="tick">
+        <span>Restart on setup change</span>
+        <span class="box"><input v-model="config.restart_on_setup_change" type="checkbox" /> A world restarts itself to take a changed setup</span>
+        <small>On: the game warns in chat, then restarts half a minute later, and players join again. Off: it is held until you restart it.</small>
       </label>
       <label>
         <span>Help link</span>

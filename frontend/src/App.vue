@@ -2,14 +2,15 @@
 // The shell every page sits in. There are three:
 //  - nobody logged in: the login page alone (and an invite link's page, alone, whoever is logged in; and the
 //    box a player chooses their world in, straight after logging in);
-//  - a player: a sidebar on the left that folds to a strip of icons (the HiveCraft name, the way home; at
-//    its foot the wiki with its pages, Settings and Log out), the page on the right;
+//  - a player: a sidebar on the left that folds to a strip of icons (the HiveCraft name, the way home, and
+//    under it their world with a light that is green while its game runs; at its foot the wiki with its
+//    pages, Settings and Log out), the page on the right;
 //  - the host: a bar across the top (the name, the wiki, Log out) in colours of its own, so the host's pages
 //    are never taken for a player's.
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { auth, logOut, loginTab } from "./auth";
-import { watchStatus } from "./status";
+import { status, watchStatus } from "./status";
 import { theme } from "./theme";
 
 type PageInfo = { slug: string; title: string; category: string; order: number };
@@ -59,6 +60,16 @@ async function loadWiki() {
     /* the sidebar keeps the Wiki link alone */
   }
 }
+
+// the player's world, under the name: asked again every few seconds (status.ts), so the light follows the game
+const world = computed(() => {
+  if (status.failed) return { led: "", name: "The app is not answering", title: "The app is not answering" };
+  if (!status.game) return null; // not asked yet
+  const paired = status.game.world;
+  if (!paired) return { led: "world-off", name: "No world yet", title: "No world is paired with this app yet" };
+  const name = paired.name || "A world with no name";
+  return { led: paired.online ? "world-on" : "world-off", name, title: `${name}: ${paired.online ? "its game is running" : "its game is not running"}` };
+});
 
 async function leave() {
   await logOut();
@@ -111,6 +122,10 @@ onUnmounted(() => stop());
         <RouterLink to="/" title="Home">
           <h1><span>H<i>IVE</i></span><em>C<i>RAFT</i></em></h1>
         </RouterLink>
+      </div>
+      <div v-if="world" class="world" :title="world.title">
+        <span class="led" :class="world.led" role="img" :aria-label="world.title" />
+        <span class="label">{{ world.name }}</span>
       </div>
       <nav class="nav pages" aria-label="Pages">
         <RouterLink to="/wiki" class="first" :class="{ active: inWiki }" title="Wiki">

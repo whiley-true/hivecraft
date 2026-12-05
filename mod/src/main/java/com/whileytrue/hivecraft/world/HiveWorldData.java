@@ -37,6 +37,7 @@ public class HiveWorldData extends SavedData {
     private int simulationDistance; // 0 = not set: the game's own
     private String setup = "";
     private String setupStamp = ""; // the app's stamp of the setup this world runs; blank = it has none (SetupSync)
+    private String restartedFor = ""; // the stamp the world ran when it last restarted by itself; blank = it has not, or took a setup since (SetupRestart)
     private String app = ""; // where the app answers; blank = the address in the mod's settings file (HiveConfig.appAddress)
     private String appKey = ""; // the app's pairing key, as the host typed it; blank = not paired
     private String worldId = ""; // made the first time it is asked for
@@ -61,6 +62,7 @@ public class HiveWorldData extends SavedData {
         data.simulationDistance = tag.getInt("simulationDistance");
         data.setup = tag.getString("setup");
         data.setupStamp = tag.getString("setupStamp");
+        data.restartedFor = tag.getString("restartedFor");
         data.app = tag.getString("app");
         data.appKey = tag.getString("appKey");
         data.worldId = tag.getString("worldId");
@@ -83,6 +85,7 @@ public class HiveWorldData extends SavedData {
         tag.putInt("simulationDistance", this.simulationDistance);
         tag.putString("setup", this.setup);
         tag.putString("setupStamp", this.setupStamp);
+        tag.putString("restartedFor", this.restartedFor);
         tag.putString("app", this.app);
         tag.putString("appKey", this.appKey);
         tag.putString("worldId", this.worldId);
@@ -157,6 +160,16 @@ public class HiveWorldData extends SavedData {
     }
 
     /** The app's stamp of the setup this world runs, sent back with every heartbeat; blank = none. */
+    /** The stamp of the setup the world ran when it last restarted by itself to take another; blank = none. */
+    public String restartedFor() {
+        return this.restartedFor;
+    }
+
+    void setRestartedFor(String stamp) {
+        this.restartedFor = stamp;
+        this.setDirty();
+    }
+
     public String setupStamp() {
         return this.setupStamp;
     }

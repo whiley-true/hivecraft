@@ -67,7 +67,7 @@ import org.slf4j.Logger;
  * was made, and for every world on a server that runs on its own: one with no pairing key is held until it
  * has one. It is held too once the host has submitted another setup in the app than the one this world
  * took when it started: restarting the world takes the new one (SetupSync), and until then nothing in it
- * moves. Only a world with no setup in a player's own game, and the test server, are left alone. The
+ * moves; where the host has said so in the app, the world restarts by itself (SetupRestart). Only a world with no setup in a player's own game, and the test server, are left alone. The
  * host has two commands for it, and is the player whose own game is the server, an operator of level 4, or
  * the console:
  *
@@ -187,6 +187,7 @@ public final class WorldStart {
         progress = 0;
         hold = Hold.NONE;
         places.clear();
+        SetupRestart.stopped();
     }
 
     /** Whether the players may move: the game is not held, for whatever reason. The forfeit is counted
@@ -206,6 +207,7 @@ public final class WorldStart {
             if (!Teams.all().isEmpty()) app.tell(Teams.roster(server));
             app.check();
         }
+        if (app != null) SetupRestart.tick(server, app.restart(), app.up()); // a changed setup, where the host has restarts on
         if (applies && !data.pregenerated() && !begun && ticks >= BEGIN_AFTER) {
             begun = true;
             boolean running = radius > 0 && pregenerate(server, data.pregenerationBegun());

@@ -1,6 +1,8 @@
 """The app's own settings: where it is reached from outside, and how long its links and logins last. The
 host fills them in on the home page, under App config (the routes are in hostconfig.py). They are about the
-app and not about a game: a game's settings are its setup (setup.py).
+app and not about a game: a game's settings are its setup (setup.py). One is about how a setup reaches a
+game: whether a world restarts by itself when its setup is changed here (game.py tells the game with each
+heartbeat). It is kept here and not in the setup, so that switching it never changes a setup.
 
 Kept as one row of JSON, so a setting added later needs no migration: one that is not in the row has its
 starting value.
@@ -39,6 +41,7 @@ class AppConfig(BaseModel):
     game_address: str = Field(default="", max_length=260, description="The address players type into Minecraft to join the game, where it is not the app's own: a name or number, with no port (the port is the setup's). Empty = the same as the app's.")
     invite_days: int = Field(default=7, ge=0, le=90, description="How many days a player's invite link works for. 0 = it never runs out.")
     login_days: int = Field(default=30, ge=1, le=365, description="How many days a browser stays logged in.")
+    restart_on_setup_change: bool = Field(default=False, description="Whether a world restarts by itself when the setup submitted here is no longer the one it runs. On: the game warns its players in chat, and half a minute later stops, takes the new setup and starts again (a dedicated server started from the HiveCraft menu; a world hosted from a PC leaves and reopens it), and its players join again. Off: the game is held until the host restarts the world by hand. Settings a running world is handed as they change (GET /api/game/settings) never need a restart.")
     support_link: str = Field(default="", max_length=300, description="Where players ask the host for help, as in a Discord invite: shown on the login and invite pages. An https:// or http:// address, or empty for none.")
 
     @field_validator("domain", "game_address")

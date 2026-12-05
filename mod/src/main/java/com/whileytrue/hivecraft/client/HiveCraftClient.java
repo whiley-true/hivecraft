@@ -6,11 +6,13 @@ import com.whileytrue.hivecraft.chest.TeamChestBlockEntity;
 import com.whileytrue.hivecraft.net.HoldPayload;
 import com.whileytrue.hivecraft.net.HudPayload;
 import com.whileytrue.hivecraft.potion.Trespass;
+import com.whileytrue.hivecraft.world.SetupRestart;
 import com.whileytrue.hivecraft.world.WorldRules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
@@ -58,6 +60,7 @@ public class HiveCraftClient {
             openingTried = false;
         });
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::openToPlayers);
+        SetupRestart.reopen = HiveCraftClient::reopen; // a world hosted here restarts to take a setup changed in the app
         NeoForge.EVENT_BUS.addListener(MapSender::tick); // the server asks for this player's map, and it is sent
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::replaceScreens);
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::changeOptions);
@@ -140,6 +143,20 @@ public class HiveCraftClient {
         if (minecraft.getSingleplayerServer().isPublished()) return;
         boolean opened = minecraft.getSingleplayerServer().publishServer(null, false, port);
         minecraft.gui.getChat().addMessage(opened ? PublishCommand.getSuccessMessage(port) : Component.translatable("hivecraft.port.taken", port));
+    }
+
+    /** Leaves the world this game is hosting and opens it again, as the host would by hand: it takes the
+     *  app's setup as it starts (SetupSync), and is opened to the other players again once the host is back
+     *  in it (openToPlayers). Asked for from the server's thread (SetupRestart); done on the game's own. If
+     *  the world cannot be opened again the host is left at the title screen. */
+    private static void reopen(String folder) {
+        Minecraft minecraft = Minecraft.getInstance();
+        minecraft.execute(() -> {
+            if (minecraft.level == null || !minecraft.hasSingleplayerServer()) return;
+            minecraft.level.disconnect();
+            minecraft.disconnect(new GenericMessageScreen(Component.translatable("hivecraft.restart.now")));
+            minecraft.createWorldOpenFlows().openWorld(folder, () -> minecraft.setScreen(new TitleScreen()));
+        });
     }
 
     private static boolean isOneOf(Component message, String... keys) {

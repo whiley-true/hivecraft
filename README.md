@@ -176,7 +176,9 @@ send them: a page of the app where they choose their password. The host never se
 is used the host can copy it again (a button: the link itself is not put on the page) or make a new one, which ends the old; after that the host can only
 invite the player again, which ends the password they chose. A link runs out after the days set under
 **App config** on the same page, where the host also says at what address people outside reach the app
-(domain, https, path prefix), so the links are written for it (`backend/app/appconfig.py`). A player
+(domain, https, path prefix), so the links are written for it (`backend/app/appconfig.py`), and whether a
+world restarts by itself to take a setup changed in the app (Restart on setup change, off unless turned
+on: `mod/README.md`). A player
 logging in can tick that they will join the game as a spectator, which the host sees in the list. The host
 has an entry there too, for playing: its password is not the host login's. Only players in that list can log in (`backend/app/players.py`). The
 **host** has a name and a password, chosen once: `run_cli` asks for them the first time it starts the app,
@@ -188,8 +190,12 @@ has the sidebar, and chooses light (the default) or dark on the Settings page. A
 first chooses their world in a small box (`frontend/src/pages/Worlds.vue`: the world the app is paired
 with, until it knows more than one), and then has the wiki and Settings; their own pages are still to be
 built. The game's setup and the pairing key are the host's alone (`backend/app/auth.py`), and so are the
-settings of a world that is already created: Game settings on the host's home page is the only place they
-are changed (`backend/app/livesettings.py`), the game having no screen for it.
+settings of a world that is already created, which are changed in the app alone
+(`backend/app/livesettings.py`), the game having no screen for it. Game settings on the host's home page
+has the few a running game takes at once; **Change settings** on the world's row there opens its whole
+setup (the Set up game page, as `/setup?world=1`) with everything that is fixed greyed out, to change
+what has a tick under Changeable: the API's limits, difficulty, raids, backups and the rest. Those the
+world takes when it restarts, and its game is held until then.
 
 ## Setting up a game
 
@@ -233,7 +239,8 @@ key** replaces the key and lets go of that world, which freezes it until it is g
 container, say) is told where the app is with `/hivecraft app <address>`. The mod's side is in
 `mod/README.md`.
 
-A dedicated server is set up by `run_cli server-setup` and run by `run_cli server` (`tools/server.py`). The
+A dedicated server is set up by `run_cli server-setup` and run by `run_cli server` (`tools/server.py`), which
+also starts it again when it stops itself to take a setup changed in the app. The
 setup installs NeoForge's server into `SERVER_DIR` (`server/`, not in git, when that is empty), copies the
 `mods`, `config`, `kubejs` and `defaultconfigs` of the instance in `GAME_DIR` less the four jars that crash a
 server (Sodium, Iris, More Overlays, Freecam), asks the host to agree to Minecraft's licence, and writes

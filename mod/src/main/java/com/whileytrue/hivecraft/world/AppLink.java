@@ -42,7 +42,8 @@ import org.slf4j.Logger;
  * Each heartbeat also carries the stamp of the setup the world runs (HiveWorldData.setupStamp), as the app
  * gave it with that setup. When the host has submitted another setup in the app since, the app's answer
  * says so ("setup_current": false) and the link is down, SETUP_CHANGED, until the world is restarted:
- * a world takes the app's setup each time it starts (SetupSync).
+ * a world takes the app's setup each time it starts (SetupSync). Where the host has it on in the app, the
+ * answer also says the world is to restart by itself ("restart": SetupRestart).
  *
  * The Host Game screen asks once, before there is a world, whether an address and a key are right (ask())
  * and for the setup the host saved in the app (setup()): a world is created from that setup and no other.
@@ -96,6 +97,7 @@ public final class AppLink {
     private final AtomicInteger missed = new AtomicInteger();
     private volatile State state;
     private volatile java.util.Set<String> spectators = java.util.Set.of(); // who said in the app that they will watch
+    private volatile boolean restart; // whether the app says the world is to restart by itself for a changed setup (SetupRestart)
 
     /** @param address where the app answers, as the host typed it: http:// is assumed where no scheme is given */
     AppLink(String address, String key, String worldId, String worldName) {
@@ -217,6 +219,7 @@ public final class AppLink {
                     if (this.taken.add(order.get("id").getAsLong())) this.orders.add(order);
                 }
                 this.spectators = spectators(response.body());
+                this.restart = restart(response.body());
                 this.become(setupCurrent(response.body()) ? State.UP : State.SETUP_CHANGED);
             } else if (status == 401) {
                 this.become(State.WRONG_KEY);
@@ -260,6 +263,22 @@ public final class AppLink {
             });
         } catch (IllegalArgumentException e) {
             LOGGER.warn("HiveCraft: {} is no place on the app", path);
+        }
+    }
+
+    /** Whether the app's last accepted answer said the world is to restart by itself to take a changed setup. */
+    boolean restart() {
+        return this.state == State.SETUP_CHANGED && this.restart;
+    }
+
+    /** Whether an accepted heartbeat's answer says the world is to restart by itself ("restart"): the host has
+     *  that on in the app. An app from before it said either way, or an answer that cannot be read, is no. */
+    public static boolean restart(String answer) {
+        try {
+            JsonObject said = JsonParser.parseString(answer).getAsJsonObject();
+            return said.has("restart") && said.get("restart").getAsBoolean();
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 

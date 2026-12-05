@@ -10,6 +10,7 @@ import com.whileytrue.hivecraft.world.AppLink;
 import com.whileytrue.hivecraft.world.FirstStart;
 import com.whileytrue.hivecraft.world.HiveWorldData;
 import com.whileytrue.hivecraft.world.PocketLimit;
+import com.whileytrue.hivecraft.world.SetupRestart;
 import com.whileytrue.hivecraft.world.SetupSync;
 import com.whileytrue.hivecraft.world.TeamLimits;
 import com.whileytrue.hivecraft.world.TeamRoster;
@@ -94,6 +95,11 @@ public class NewRulesTests {
             helper.assertFalse(SetupSync.take(server, data, setup, "stamp-three"), "a new stamp on the setup the world has changes nothing");
             helper.assertTrue(data.setupStamp().equals("stamp-three"), "but its stamp is kept");
 
+            helper.assertTrue(AppLink.restart("{\"status\": \"ok\", \"setup_current\": false, \"restart\": true}"), "the app says the world is to restart by itself");
+            helper.assertFalse(AppLink.restart("{\"status\": \"ok\", \"setup_current\": false}") || AppLink.restart("not json"), "an app that does not say so leaves the world held");
+            helper.assertTrue(SetupRestart.said(600) && SetupRestart.said(200) && SetupRestart.said(20) && !SetupRestart.said(400) && !SetupRestart.said(590), "the players are warned half a minute ahead, and again as it nears");
+            helper.assertTrue(SetupRestart.once("stamp-one", "") && SetupRestart.once("stamp-two", "stamp-one") && !SetupRestart.once("stamp-one", "stamp-one"),
+                    "a world restarts once for a setup: not again while it still runs the one it restarted for");
             helper.assertTrue(AppLink.setupCurrent("{\"status\": \"ok\", \"setup_current\": true}"), "the app says the setup is current");
             helper.assertFalse(AppLink.setupCurrent("{\"status\": \"ok\", \"setup_current\": false}"), "the app says the setup was changed");
             helper.assertTrue(AppLink.setupCurrent("{\"status\": \"ok\"}") && AppLink.setupCurrent("not json"), "an app that does not say holds nothing");
