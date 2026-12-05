@@ -126,6 +126,8 @@ public class HiveCraft {
             Countdowns.stopped();
         });
         NeoForge.EVENT_BUS.addListener(WorldStart::tick);
+        com.whileytrue.hivecraft.world.Earned.register(); // experience and kills that count for the score: not a spawner's
+        com.whileytrue.hivecraft.world.GameEvents.register(); // deaths, bosses and first journeys, for the app's Events page
         NeoForge.EVENT_BUS.addListener(WorldStart::joined);
         NeoForge.EVENT_BUS.addListener(WorldStart::left);
         NeoForge.EVENT_BUS.addListener(WorldStart::respawned);

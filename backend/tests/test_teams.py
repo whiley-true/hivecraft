@@ -211,7 +211,7 @@ def test_a_team_sees_its_own_chest_and_hive_and_no_other(client):
     assert len(alex.get("/api/game/teams/1/hive").json()["hivemind"]) == 8
     assert alex.get("/api/game/teams/1/chest").json() == {"team": 1, "name": "Reds", "chest": reds["chest"]}
     card = alex.get("/api/game/teams/1/hive").json()
-    assert card["known"] and card["founded"] and len(card["modules"]) == 20
+    assert card["known"] and card["founded"] and len(card["modules"]) == 21
     assert [module["id"] for module in card["modules"] if module["fitted"]] == ["rc", "gps"]
     automation = next(module for module in card["modules"] if module["id"] == "automation")
     assert automation["advanced"] and automation["requires"] == ["rc", "crafting"] and not automation["fitted"]

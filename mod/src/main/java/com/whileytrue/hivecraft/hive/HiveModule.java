@@ -15,6 +15,7 @@ public enum HiveModule {
     ENERGY("energy", false),
     COLONY("colony", false),
     SURVEY("survey", false),
+    MAPPING("mapping", false),
     TRANSIT("transit", false),
     AUDIO("audio", false),
     MAGIC("magic", false),

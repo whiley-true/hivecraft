@@ -23,7 +23,8 @@ import org.slf4j.Logger;
  * The world's link to the HiveCraft app. A game runs only while the app is running and paired with this
  * world (WorldStart freezes it otherwise).
  *
- * A world with teams also tells it what each has ("holdings": TeamReport.holdings, its hive and team chest).
+ * A world with teams also tells it what each has ("holdings": TeamReport.holdings, its hive and team chest),
+ * what each online player has done ("stats": PlayerStats) and what has happened ("events": GameEvents).
  * Every heartbeat tells the app the world's time and counters ("clock": Countdowns.clock).
  * A world with teams tells the app who is on which with every heartbeat ("teams": Teams.roster). The app's
  * answer hands over the changes to the teams asked for in it ("orders"), which AppOrders carries out, and
@@ -104,6 +105,7 @@ public final class AppLink {
     private final JsonObject beat; // what every heartbeat says of the world
     private volatile JsonArray teams; // the game's teams, as each heartbeat says them; null = it has none
     private volatile JsonArray holdings; // each team's hive and team chest (TeamReport.holdings), as each heartbeat says them
+    private volatile JsonArray stats; // what each online player has done (PlayerStats), as each heartbeat says it
     private volatile JsonObject clock; // the world's time and counters (Countdowns.clock), as each heartbeat says them
     private final List<JsonObject> results = new ArrayList<>(); // how orders went, each said until a heartbeat with it is answered
     private final Queue<JsonObject> orders = new ConcurrentLinkedQueue<>(); // handed over by the app and not yet carried out
@@ -185,6 +187,11 @@ public final class AppLink {
         this.holdings = holdings;
     }
 
+    /** What each online player has done (PlayerStats.of), which the next heartbeats carry. */
+    void tellStats(JsonArray stats) {
+        this.stats = stats;
+    }
+
     /** The world's time and counters (Countdowns.clock), which the next heartbeats carry. */
     void tell(JsonObject clock) {
         this.clock = clock;
@@ -228,6 +235,14 @@ public final class AppLink {
         if (holdings != null) told.add("holdings", holdings);
         JsonObject clock = this.clock;
         if (clock != null) told.add("clock", clock);
+        JsonArray stats = this.stats;
+        if (stats != null) told.add("stats", stats);
+        List<JsonObject> noted = GameEvents.waiting(); // what has happened that the app has not taken yet
+        if (!noted.isEmpty()) {
+            JsonArray events = new JsonArray();
+            noted.forEach(events::add);
+            told.add("events", events);
+        }
         List<JsonObject> said;
         synchronized (this.results) {
             said = List.copyOf(this.results);
@@ -247,6 +262,7 @@ public final class AppLink {
                 synchronized (this.results) {
                     this.results.removeAll(said); // the app has them
                 }
+                GameEvents.taken(noted);
                 for (JsonObject order : orders(response.body())) {
                     if (this.taken.add(order.get("id").getAsLong())) this.orders.add(order);
                 }

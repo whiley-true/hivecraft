@@ -13,8 +13,17 @@ def player(client, name: str) -> TestClient:
     return browser
 
 
+def paired(client):
+    """A key, and the world paired with it: a player's map is a map of that world."""
+    headers = key(client)
+    assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).status_code == 200
+    return headers
+
+
 def test_the_game_hands_over_tiles_and_each_player_has_a_map_of_their_own(client):
     headers = key(client)
+    assert client.put("/api/game/pairing/maps/Steve/overworld/0/-1", content=PNG, headers=headers).status_code == 409  # no world is paired yet
+    assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).status_code == 200
     assert client.put("/api/game/pairing/maps/Steve/overworld/0/-1", content=PNG).status_code == 401  # no key
     assert client.put("/api/game/pairing/maps/Steve/overworld/0/-1", content=PNG, headers=headers).json() == {"status": "ok"}
     assert client.put("/api/game/pairing/maps/Steve/overworld/1/-1", content=PNG, headers=headers).status_code == 200
@@ -37,7 +46,7 @@ def test_the_game_hands_over_tiles_and_each_player_has_a_map_of_their_own(client
 
 
 def test_a_player_sees_their_own_map_and_the_host_everyones(client):
-    headers = key(client)
+    headers = paired(client)
     client.put("/api/game/pairing/maps/Steve/overworld/0/0", content=PNG, headers=headers)
     client.put("/api/game/pairing/maps/Alex/overworld/0/0", content=PNG, headers=headers)
     steve = player(client, "Steve")
@@ -63,7 +72,7 @@ def test_the_game_is_told_who_will_watch(client):
 def test_a_team_keeps_a_map_of_its_own_from_what_its_players_bring(client):
     from test_teams import TEAMS, beat  # Reds: Alex and Blaze; Blues: Casey
 
-    headers = key(client)
+    headers = paired(client)
     alex, blaze, casey = player(client, "Alex"), player(client, "Blaze"), player(client, "Casey")
     # tiles the app held before the game said who is on which team
     for tile in ("Alex/overworld/0/0", "Blaze/overworld/0/0", "Casey/overworld/0/0"):

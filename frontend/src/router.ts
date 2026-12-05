@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from "vue-router";
 import { auth, loadAuth } from "./auth";
+import Events from "./pages/Events.vue";
 import Game from "./pages/Game.vue";
 import Home from "./pages/Home.vue";
 import Invite from "./pages/Invite.vue";
@@ -7,6 +8,7 @@ import Location from "./pages/Location.vue";
 import Login from "./pages/Login.vue";
 import Maps from "./pages/Maps.vue";
 import Settings from "./pages/Settings.vue";
+import Social from "./pages/Social.vue";
 import Modules from "./pages/Modules.vue";
 import Setup from "./pages/Setup.vue";
 import Team from "./pages/Team.vue";
@@ -23,10 +25,13 @@ const router = createRouter({
     { path: "/", component: Home },
     { path: "/setup", component: Setup, meta: { only: "host" } },
     { path: "/settings", component: Settings, meta: { only: "player" } },
-    { path: "/game", component: Game },
-    { path: "/team", component: Team },
-    { path: "/modules", component: Modules },
-    { path: "/maps", component: Maps },
+    // the game's own pages are the players': the host sets the game up and does not look into a team's
+    { path: "/game", component: Game, meta: { only: "player" } },
+    { path: "/team", component: Team, meta: { only: "player" } },
+    { path: "/modules", component: Modules, meta: { only: "player" } },
+    { path: "/maps", component: Maps, meta: { only: "player" } },
+    { path: "/social", component: Social, meta: { only: "player" } },
+    { path: "/events", component: Events, meta: { only: "player" } },
     { path: "/location", component: Location, meta: { only: "player" } },
     { path: "/wiki", component: Wiki },
     { path: "/wiki/:slug", component: Wiki },
@@ -42,7 +47,7 @@ router.beforeEach(async (to) => {
   if (!auth.loaded) await loadAuth();
   if (to.path.startsWith("/invite/")) return true;
   if (!auth.me) return to.path === "/login" ? true : { path: "/login" };
-  if (to.path === "/login") return { path: "/" };
+  if (to.path === "/login") return { path: auth.me.role === "player" ? "/game" : "/" };
   if (to.meta.only && to.meta.only !== auth.me.role) return { path: "/" };
   if (auth.me.role === "player" && !chosenWorld.value && to.path !== "/worlds" && to.path !== "/location") return { path: "/worlds" };
   return true;

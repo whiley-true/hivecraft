@@ -8,7 +8,8 @@
 //    under it their world with a light that is green while its game runs and, beside its name (folded,
 //    beneath the light), the symbol that opens Modules; then the Game section, which opens
 //    and shuts over its Score, Team and Map pages (folded to icons, the three pages alone); at its foot the wiki with its pages, Settings and Log out), the page on the right;
-//  - the host: a bar across the top (the name, Score, Team, Map, Modules and the wiki, then the world with whether its game is running,
+//  - the host: a bar across the top (the name and the wiki: the game's own pages are the players'; then the active world with whether its game is running,
+//    which a right click or a click opens the host's worlds from, to choose which is active,
 //    the switch that freezes and unfreezes it, and Log out) in colours of its own, so the host's pages are
 //    never taken for a player's.
 import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from "vue";
@@ -16,6 +17,9 @@ import { useRoute, useRouter } from "vue-router";
 import { auth, logOut, loginTab } from "./auth";
 import { look, status, watchStatus } from "./status";
 import { theme } from "./theme";
+import Notices from "./components/Notices.vue";
+import WorldSwitch from "./components/WorldSwitch.vue";
+import { type Aside, askSwitch, loadWorlds, worlds } from "./worlds";
 
 type PageInfo = { slug: string; title: string; category: string; order: number };
 
@@ -49,7 +53,7 @@ watch(gameOpen, (now) => {
     /* ignore */
   }
 });
-const inGame = computed(() => ["/game", "/team", "/maps"].includes(route.path));
+const inGame = computed(() => ["/game", "/team", "/maps", "/social", "/events"].includes(route.path));
 
 const isHost = computed(() => auth.me?.role === "host");
 // the host's colours for the host's pages, and for the login page while its Host tab is open
@@ -131,6 +135,21 @@ function viewLocation() {
   window.open("/location", "hc-location", "popup,width=340,height=300")?.focus();
 }
 
+// the host chooses the active world from the bar: a right click (or a click) on the world opens the list,
+// and choosing one asks first, always (components/WorldSwitch.vue)
+const choosing = ref(false);
+function openWorlds() {
+  choosing.value = true;
+  loadWorlds();
+}
+function pick(aside: Aside) {
+  choosing.value = false;
+  askSwitch(aside);
+}
+function shutWorlds() {
+  choosing.value = false;
+}
+
 async function leave() {
   await logOut();
   if (!auth.me) router.push("/login");
@@ -146,7 +165,11 @@ watch(
   },
   { immediate: true },
 );
-onMounted(loadWiki);
+onMounted(() => {
+  loadWiki();
+  window.addEventListener("click", shutWorlds);
+  window.addEventListener("keydown", (event) => event.key === "Escape" && shutWorlds());
+});
 onUnmounted(() => stop());
 </script>
 
@@ -160,16 +183,31 @@ onUnmounted(() => stop());
         <span class="badge">Host</span>
       </RouterLink>
       <nav aria-label="Pages">
-        <RouterLink to="/game" active-class="active">Score</RouterLink>
-        <RouterLink to="/team" active-class="active">Team</RouterLink>
-        <RouterLink to="/maps" active-class="active">Map</RouterLink>
-        <RouterLink to="/modules" active-class="active">Modules</RouterLink>
         <RouterLink to="/wiki" :class="{ active: inWiki }">Wiki</RouterLink>
       </nav>
-      <div v-if="hosted" class="game" :class="hosted.kind" role="status" :title="freezeProblem || undefined">
+      <div v-if="hosted" class="game" :class="hosted.kind" role="status" :title="freezeProblem || 'Right-click to choose the active world'" @contextmenu.prevent="openWorlds">
         <span class="led" :class="hosted.led" />
-        <strong v-if="hosted.name" class="world-name">{{ hosted.name }}</strong>
-        <span class="state">{{ freezeProblem || hosted.state }}</span>
+        <button type="button" class="pick" aria-haspopup="menu" :aria-expanded="choosing" title="Choose the active world" @click.stop="choosing ? (choosing = false) : openWorlds()">
+          <strong v-if="hosted.name" class="world-name">{{ hosted.name }}</strong>
+          <span class="state">{{ freezeProblem || hosted.state }}</span>
+          <span class="chevron" aria-hidden="true">▾</span>
+        </button>
+        <div v-if="choosing" class="worlds-menu" role="menu" aria-label="The active world" @click.stop>
+          <h3>Active world</h3>
+          <div class="one now" role="menuitemradio" aria-checked="true">
+            <span class="tick" aria-hidden="true">✓</span>
+            <span class="name">{{ worlds?.active.name ?? "None yet" }}</span>
+          </div>
+          <template v-if="worlds?.aside.length">
+            <h3>Put aside</h3>
+            <button v-for="aside in worlds.aside" :key="aside.id" type="button" class="one" role="menuitemradio" aria-checked="false" :title="`Make ${aside.name} the active world`" @click="pick(aside)">
+              <span class="tick" aria-hidden="true" />
+              <span class="name">{{ aside.name }}</span>
+              <span class="what">{{ aside.paired ? "world created" : aside.submitted ? "set up" : "draft" }}</span>
+            </button>
+          </template>
+          <p v-else class="none">No other worlds. Set up new, on the home page, keeps this one and starts another.</p>
+        </div>
         <button
           v-if="status.game?.world"
           type="button"
@@ -191,6 +229,7 @@ onUnmounted(() => stop());
     <div class="content">
       <RouterView />
     </div>
+    <WorldSwitch />
   </div>
 
   <div v-else class="shell" :class="{ collapsed }">
@@ -226,9 +265,17 @@ onUnmounted(() => stop());
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.2" /><path d="M2 20c0-3.6 2.6-6 6-6s6 2.4 6 6" /><circle cx="17" cy="8.5" r="2.7" /><path d="M16 14.2c3.4-.6 6 1.8 6 5.8" /></svg>
             <span class="label">Team</span>
           </RouterLink>
-          <RouterLink to="/maps" active-class="active" title="Map">
+          <RouterLink to="/maps" active-class="active" title="World Map">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2" /><path d="M2.8 12h18.4M12 2.8c3 3.2 3 15.2 0 18.4M12 2.8c-3 3.2-3 15.2 0 18.4" /></svg>
-            <span class="label">Map</span>
+            <span class="label">World Map</span>
+          </RouterLink>
+          <RouterLink to="/social" active-class="active" title="Social">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4Z" /><path d="M8 9h8M8 12h5" /></svg>
+            <span class="label">Social</span>
+          </RouterLink>
+          <RouterLink to="/events" active-class="active" title="Events">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2" /><path d="M12 6.5V12l3.6 2.4" /></svg>
+            <span class="label">Events</span>
           </RouterLink>
         </div>
       </nav>
@@ -258,5 +305,6 @@ onUnmounted(() => stop());
     <div class="content">
       <RouterView />
     </div>
+    <Notices />
   </div>
 </template>

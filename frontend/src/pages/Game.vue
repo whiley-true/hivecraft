@@ -3,8 +3,11 @@
 //  - World: the day and time of the world, how long the game has run, and its counters (the time left to
 //    found a hive, the time left of the game's length, the mobs' difficulty), as the game last sent them
 //    (GET /api/game/clock). They are counted on here, second by second, while the game runs.
-//  - Scores: the place each team's score will show, with a bar towards the score to reach. The game
-//    keeps no score yet, so every team shows a dash and an empty bar.
+//  - Progress: a graph of every team's score over the game, or of one of the things behind it
+//    (components/ScoreGraph.vue).
+//  - Scores: each team's score now, with a bar against the highest, the points of each of its parts
+//    (experience, hive, combat) and, opened, what was counted for each (GET /api/game/scores). Everyone
+//    sees every team's.
 //  - Teams: every team with its players, its leader, its alliance and whether it is out
 //    (GET /api/game/teams), and the changes whoever is logged in may ask for (GET /api/game/teams/mine
 //    says which, so only those buttons are shown): a player joins a team while on none, and switches where
@@ -14,12 +17,17 @@
 // it went. The last one asked for here is shown in a line over the teams until the next.
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { auth } from "../auth";
+import ScoreGraph from "../components/ScoreGraph.vue";
+import { useLooks } from "../looks";
 import { status } from "../status";
 
 type Player = { id: string; name: string };
 type Team = { team: number; id: string; name: string; colour: string; hive: boolean; players: Player[]; leader: string | null; alliance: string | null; defeated: boolean; offers: number[] };
 type Mine = { role: string; team: number | null; leader: boolean; may_join: boolean; may_switch: boolean; may_ally: boolean; may_hand_over: boolean; manages: boolean; alliances: boolean };
 type Clock = { day: number; time: number; played_ticks: number | null; forfeit_ticks: number | null; difficulty: number | null; game_ticks_left: number | null };
+type ScoreLine = { name: string; count: number; points: number };
+type ScorePart = { id: string; name: string; points: number; lines: ScoreLine[] };
+type TeamScore = { team: number; name: string; colour: string; defeated: boolean; total: number; parts: ScorePart[] };
 type Order = { id: number; kind: string; status: string; message: string | null; asked_by: string; asked_at: string; settled_at: string | null };
 
 // Minecraft's own team colours, as the game shows them
@@ -29,7 +37,11 @@ const TICKS_A_DAY = 24000;
 const NEW = "\u0000new"; // the alliance select's "New alliance…"
 
 const teams = ref<Team[] | null>(null);
+const { load: loadLooks, flag } = useLooks(); // each team's flag, beside its colour in the Teams section
 const loaded = ref(false);
+const scores = ref<TeamScore[] | null>(null); // each team's score and what it is made of
+const counted = ref(true); // whether the game has said what its players have done
+const highest = computed(() => Math.max(1, ...(scores.value ?? []).map((team) => team.total)));
 const mine = ref<Mine | null>(null);
 const asked = ref<Order | null>(null); // the last change asked for on this page, and how it went
 const clock = ref<Clock | null>(null);
@@ -120,14 +132,20 @@ async function get<T>(path: string): Promise<T | null> {
 }
 
 async function load() {
-  const [roster, allowed, time, order] = await Promise.all([
+  const [roster, allowed, time, order, scored] = await Promise.all([
     get<{ teams: Team[] | null }>("/api/game/teams"),
     get<Mine>("/api/game/teams/mine"),
     get<{ clock: Clock | null }>("/api/game/clock"),
     waiting.value ? get<Order>(`/api/game/teams/orders/${asked.value!.id}`) : null,
+    get<{ counted: boolean; teams: TeamScore[] | null }>("/api/game/scores"),
   ]);
+  if (scored) {
+    scores.value = scored.teams;
+    counted.value = scored.counted;
+  }
   if (roster) teams.value = roster.teams;
   if (allowed) mine.value = allowed;
+  loadLooks();
   if (time) {
     clock.value = time.clock;
     clockAt.value = nowAt.value = Date.now();
@@ -248,18 +266,58 @@ onUnmounted(() => {
       </dl>
     </section>
 
-    <section v-if="teams" class="card">
+    <ScoreGraph v-if="teams && scores" :teams="scores" />
+
+    <section v-if="teams && scores" class="card">
       <div class="card-head row-between">
         <h2>Scores</h2>
-        <span class="badge" title="The game keeps no score yet: this is where each team's will show">Coming later</span>
+        <span class="muted">Experience earned, the hive, and combat. A spawner's mobs count for nothing. Open a team for what was counted.</span>
       </div>
-      <ul class="scores" aria-label="Each team's score: not kept yet">
-        <li v-for="team in playing" :key="team.team" :class="{ out: team.defeated }" :style="{ '--team': HEX[team.colour] ?? 'var(--muted)' }">
-          <span class="who"><span class="swatch" />{{ team.name }}</span>
-          <strong class="muted">–</strong>
-          <span class="track" />
+      <ul class="scores" aria-label="Each team's score">
+        <li v-for="team in scores" :key="team.team" :class="{ out: team.defeated }" :style="{ '--team': HEX[team.colour] ?? 'var(--muted)' }">
+          <details>
+            <summary>
+              <span class="who"><span class="swatch" />{{ team.name }}</span>
+              <strong>{{ team.total.toLocaleString() }}</strong>
+              <span class="track"><span :style="{ width: Math.max(0, Math.min(100, (team.total / highest) * 100)) + '%' }" /></span>
+              <span class="parts">
+                <span v-for="part in team.parts" :key="part.id"
+                  >{{ part.name }} <b>{{ part.points.toLocaleString() }}</b></span
+                >
+              </span>
+            </summary>
+            <table class="list breakdown">
+              <thead>
+                <tr>
+                  <th>Counted</th>
+                  <th class="num">How many</th>
+                  <th class="num">Points</th>
+                </tr>
+              </thead>
+              <tbody v-for="part in team.parts" :key="part.id">
+                <tr v-for="line in part.lines" :key="line.name">
+                  <td>{{ line.name }}</td>
+                  <td class="num">{{ line.count.toLocaleString() }}</td>
+                  <td class="num" :class="{ err: line.points < 0 }">{{ line.points.toLocaleString() }}</td>
+                </tr>
+                <tr class="sum">
+                  <td>{{ part.name }}</td>
+                  <td />
+                  <td class="num">{{ part.points.toLocaleString() }}</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>Score</td>
+                  <td />
+                  <td class="num">{{ team.total.toLocaleString() }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </details>
         </li>
       </ul>
+      <p v-if="!counted" class="hint later">Experience and combat are not counted yet: the game running this world is older than the mod that reports them. They show once the game is restarted with the current mod.</p>
     </section>
 
     <div v-if="teams" class="section-head row-between">
@@ -282,7 +340,7 @@ onUnmounted(() => {
     <div v-if="teams" class="teams">
       <section v-for="team in [...playing, ...(fallen ? [fallen] : [])]" :key="team.team" class="card team" :class="{ own: team.team === mine?.team, out: team.defeated || team.team === 0 }" :style="{ '--team': HEX[team.colour] ?? 'var(--muted)' }">
         <div class="team-head">
-          <h2><span class="swatch" />{{ team.name }}</h2>
+          <h2><img v-if="flag(team.team)" class="flag" :src="flag(team.team)" :alt="`The flag of ${team.name}`" /><span class="swatch" />{{ team.name }}</h2>
           <span v-if="team.team === mine?.team" class="badge warn">your team</span>
           <span v-if="team.defeated" class="badge err">defeated</span>
           <span v-if="allied(team)" class="badge ok">your ally</span>
@@ -397,11 +455,56 @@ dl.world dd strong {
   gap: 12px 20px;
 }
 .scores li {
+  min-width: 0;
+}
+.scores summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 6px 8px;
-  min-width: 0;
+  cursor: pointer;
+  list-style: none;
+}
+.scores summary::-webkit-details-marker {
+  display: none;
+}
+.scores summary:hover .who {
+  color: var(--accent);
+}
+/* the points of each part, under the bar */
+.scores .parts {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.scores .parts b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.breakdown {
+  margin-top: 8px;
+}
+.breakdown th,
+.breakdown td {
+  padding: 4px 8px;
+}
+.breakdown .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.breakdown .sum td,
+.breakdown tfoot td {
+  font-weight: 600;
+}
+.breakdown tfoot td {
+  border-top: 2px solid var(--border);
+  border-bottom: 0;
+}
+.later {
+  margin-top: 12px;
 }
 .scores li.out {
   opacity: 0.6;
@@ -420,13 +523,19 @@ dl.world dd strong {
   font-size: 18px;
   font-variant-numeric: tabular-nums;
 }
-/* the bar towards the score to reach: empty until there is a score */
+/* the bar: the team's score against the highest there is */
 .scores .track {
   grid-column: 1 / -1;
   height: 6px;
   border-radius: 999px;
   background: var(--panel-2);
   border: 1px solid var(--border);
+  overflow: hidden;
+}
+.scores .track span {
+  display: block;
+  height: 100%;
+  background: var(--team);
 }
 /* the teams side by side, as many as fit, each as wide as its share of the page */
 .teams {
@@ -468,6 +577,15 @@ dl.world dd strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* a team's flag: a banner's face, twenty pixels by forty, drawn small beside its colour */
+.flag {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 28px;
+  border-radius: 2px;
+  image-rendering: pixelated;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 25%, transparent);
 }
 .swatch {
   flex: 0 0 auto;

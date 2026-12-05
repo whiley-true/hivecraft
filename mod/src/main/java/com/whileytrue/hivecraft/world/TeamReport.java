@@ -23,6 +23,12 @@ import net.minecraft.world.item.ItemStack;
  *           each slot of those rows that holds something, slot (from 0), item (its id:
  *           "minecraft:iron_ingot"), name (as the game shows it) and count
  *
+ *   limits  every kind of thing a team may have only so many of (TeamLimits.Kind), each with kind (its
+ *           name in small letters: "computer", "enchanting_table"), count (how many the team has placed
+ *           that are counted against it) and limit (how many it may have; 0 = any number); and after
+ *           them the two things a team may hold only so many of, wherever its players carry them:
+ *           "pocket_computer" (PocketLimit) and "trespass_potion" (TrespassLimit)
+ *
  * The app shows a team's only to that team's players and to the host: that is the app's to see to.
  */
 public final class TeamReport {
@@ -31,10 +37,19 @@ public final class TeamReport {
     private TeamReport() {
     }
 
+    private static JsonObject held(String kind, int count, int limit) {
+        JsonObject one = new JsonObject();
+        one.addProperty("kind", kind);
+        one.addProperty("count", count);
+        one.addProperty("limit", Math.max(0, limit));
+        return one;
+    }
+
     public static JsonArray holdings(MinecraftServer server) {
         JsonArray list = new JsonArray();
         TeamChestStorage chests = TeamChestStorage.get(server);
         HiveLands lands = HiveLands.get(server);
+        TeamLimits limits = TeamLimits.get(server);
         int rows = HiveConfig.CHEST_ROWS.get();
         for (Teams.Team team : Teams.all()) {
             if (team.number() == Teams.DEFEATED) continue;
@@ -75,6 +90,19 @@ public final class TeamReport {
             }
             chestSaid.add("slots", slots);
             entry.add("chest", chestSaid);
+
+            JsonArray limited = new JsonArray();
+            for (TeamLimits.Kind kind : TeamLimits.Kind.values()) {
+                JsonObject one = new JsonObject();
+                one.addProperty("kind", kind.name().toLowerCase(java.util.Locale.ROOT));
+                one.addProperty("count", limits.count(team.id(), kind));
+                one.addProperty("limit", Math.max(0, kind.limit(server)));
+                limited.add(one);
+            }
+            // and what a team may hold only so many of, wherever its players carry them (PocketLimit, TrespassLimit)
+            limited.add(held("pocket_computer", PocketLimit.held(server, team), PocketLimit.limit(server)));
+            limited.add(held("trespass_potion", com.whileytrue.hivecraft.potion.TrespassLimit.held(server, team), com.whileytrue.hivecraft.potion.TrespassLimit.limit()));
+            entry.add("limits", limited);
             list.add(entry);
         }
         return list;

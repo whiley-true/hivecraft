@@ -259,7 +259,7 @@ def test_each_raid_has_its_own_rules_and_the_rest_of_the_new_settings_reach_the_
     assert rules["shamble"] == {"mobs": ["minecraft:zombie", "minecraft:husk"], "min_colony_level": 1, "weight": 10, "by_day": True}
     assert game["world"]["commands"] == "starting_vote" and game["world"]["command_vote_percent"] == 51
     assert game["hivecraft"]["colony"]["colony_drain_kills"] is False
-    assert game["hivecraft"]["offices"] == {"hive_officers": 4, "officers_enchant_equipment": False}
+    assert game["hivecraft"]["officers"] == {"hive_officers": 4, "officers_enchant_equipment": False}
     assert game["system"]["team_limits"]["pocket_computers_per_team"] == "unlimited"
     start = setup.defaults()
     assert start["forfeit_days"] == 21 and start["hive_officers"] == 10 and start["colony_drain_kills"] is True

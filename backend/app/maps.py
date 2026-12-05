@@ -46,10 +46,11 @@ TILE_BLOCKS = 512
 
 
 class MapTile(Base):
-    """One tile of one player's map."""
+    """One tile of one player's map of one world."""
 
     __tablename__ = "map_tile"
 
+    world_id: Mapped[str] = mapped_column(String(64), primary_key=True)  # a player has a map to a world: the host may keep several (worlds.py)
     player: Mapped[str] = mapped_column(String(16), primary_key=True)  # the name in lower case
     dimension: Mapped[str] = mapped_column(String(40), primary_key=True)
     x: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -154,7 +155,7 @@ def share(db: Session, world_id: str, team: int, player: str) -> None:
     db.execute(insert(TeamTile).from_select(
         ["world_id", "team", "player", "dimension", "x", "z", "username", "png", "updated_at"],
         select(literal(world_id), literal(team), MapTile.player, MapTile.dimension, MapTile.x, MapTile.z, MapTile.username, MapTile.png, MapTile.updated_at)
-        .where(MapTile.player == player)))
+        .where(MapTile.world_id == world_id, MapTile.player == player)))
 
 
 def follow(db: Session, world_id: str, before: list[dict], after: list[dict]) -> None:
@@ -177,29 +178,33 @@ def checked(player: str, dimension: str, x: int, z: int) -> None:
 
 
 @router.put("/pairing/maps/{player}/{dimension}/{x}/{z}", response_model=Kept, summary="The game hands over one tile of a player's map",
-            responses={401: {"description": "The key sent is not this app's pairing key."}, 413: {"description": "The picture is over 2 MB."},
+            responses={401: {"description": "The key sent is not this app's pairing key."}, 409: {"description": "The app is paired with no world yet: a heartbeat pairs it."},
+                       413: {"description": "The picture is over 2 MB."},
                        422: {"description": "The name, dimension or place is not one, or the body is not a PNG picture."}, **DOWN})
 async def put_tile(player: str, dimension: str, x: int, z: int, request: Request, link: GameLink = Depends(keyed), db: Session = Depends(session)) -> Kept:
     """For the game, with the pairing key as "Authorization: Bearer <key>": one tile of one player's
     JourneyMap, as the PNG picture that player's own game drew, in the body. "player" is their Minecraft
     name, "dimension" JourneyMap's folder for it ("overworld"), and x and z the tile's place: it covers
-    512 blocks each way from x*512, z*512. It replaces the tile the app had there for that player. 2 MB at
-    most. It is copied to the map of the team the player is on (GET /api/game/teams/{team}/map)."""
+    512 blocks each way from x*512, z*512. It replaces the tile the app had there for that player in the
+    paired world: a player's map is kept by world, so one who plays in two of the host's worlds has a map of
+    each. 2 MB at most. It is copied to the map of the team the player is on (GET /api/game/teams/{team}/map)."""
     checked(player, dimension, x, z)
     png = await request.body()
     if len(png) > LARGEST_TILE:
         raise HTTPException(status_code=413, detail="A tile is 2 MB at most.")
     if not png.startswith(PNG):
         raise HTTPException(status_code=422, detail="A tile is a PNG picture.")
+    if not link.world_id:
+        raise HTTPException(status_code=409, detail="The app is paired with no world yet: send a heartbeat first.")
     try:
-        tile = db.get(MapTile, (player.lower(), dimension, x, z))
+        tile = db.get(MapTile, (link.world_id, player.lower(), dimension, x, z))
         if tile is None:
-            tile = MapTile(player=player.lower(), dimension=dimension, x=x, z=z)
+            tile = MapTile(world_id=link.world_id, player=player.lower(), dimension=dimension, x=x, z=z)
             db.add(tile)
         tile.username, tile.png, tile.updated_at = player, png, now()
         # and it goes to the map of the team the player is on, as the game last said
         team = places(json.loads(link.roster) if link.roster else []).get(player.lower())
-        if team is not None and link.world_id:
+        if team is not None:
             shared = db.get(TeamTile, (link.world_id, team, player.lower(), dimension, x, z))
             if shared is None:
                 shared = TeamTile(world_id=link.world_id, team=team, player=player.lower(), dimension=dimension, x=x, z=z)
@@ -213,11 +218,12 @@ async def put_tile(player: str, dimension: str, x: int, z: int, request: Request
 
 @router.get("/maps", response_model=list[PlayerMap], summary="The players whose maps the app holds", responses={**IN, **DOWN})
 def maps(db: Session = Depends(session), who: Login = Depends(signed_in)) -> list[PlayerMap]:
-    """For anyone logged in: the players the app holds a map of, by name, with how many tiles and when the
+    """For anyone logged in: the players the app holds a map of in the paired world, by name, with how many tiles and when the
     last came in. The host is given every player's; a player only their own, so the list is theirs or
     empty. A map is there once the game has fetched it from that player's own game (the setup's "map_pull")."""
     try:
-        query = select(MapTile.player, func.max(MapTile.username), func.count(), func.max(MapTile.updated_at)).group_by(MapTile.player).order_by(MapTile.player)
+        query = (select(MapTile.player, func.max(MapTile.username), func.count(), func.max(MapTile.updated_at))
+                 .where(MapTile.world_id == (link_of(db).world_id or "")).group_by(MapTile.player).order_by(MapTile.player))
         if who.role != "host":
             query = query.where(MapTile.player == who.username.lower())
         return [PlayerMap(player=name, tiles=tiles, updated_at=aware(at)) for _, name, tiles, at in db.execute(query).all()]
@@ -233,7 +239,7 @@ def one_map(player: str, db: Session = Depends(session), who: Login = Depends(si
     may_see(who, player)
     try:
         rows = db.execute(select(MapTile.username, MapTile.dimension, MapTile.x, MapTile.z, MapTile.updated_at)
-                          .where(MapTile.player == player.lower()).order_by(MapTile.dimension, MapTile.z, MapTile.x)).all()
+                          .where(MapTile.world_id == (link_of(db).world_id or ""), MapTile.player == player.lower()).order_by(MapTile.dimension, MapTile.z, MapTile.x)).all()
     except SQLAlchemyError as problem:
         raise broken(problem) from problem
     return TheMap(player=rows[0][0] if rows else player, tile_blocks=TILE_BLOCKS,
@@ -249,7 +255,7 @@ def tile_picture(player: str, dimension: str, x: int, z: int, db: Session = Depe
     there is a newer one."""
     may_see(who, player)
     try:
-        tile = db.get(MapTile, (player.lower(), dimension, x, z))
+        tile = db.get(MapTile, (link_of(db).world_id or "", player.lower(), dimension, x, z))
     except SQLAlchemyError as problem:
         raise broken(problem) from problem
     if tile is None:
@@ -288,7 +294,7 @@ def team_map(team: int, db: Session = Depends(session), who: Login = Depends(sig
         brought = set(db.scalars(select(TeamTile.player).where(*mine).distinct()))
         # a player whose map the app held before they were on the team, and has not brought it yet
         late = [player for player in names if player not in brought]
-        if late and db.scalar(select(func.count()).select_from(MapTile).where(MapTile.player.in_(late))):
+        if late and db.scalar(select(func.count()).select_from(MapTile).where(MapTile.world_id == link.world_id, MapTile.player.in_(late))):
             for player in late:
                 share(db, link.world_id, team, player)
             db.commit()
@@ -328,13 +334,14 @@ def team_tile_picture(team: int, player: str, dimension: str, x: int, z: int, db
 @router.delete("/maps/{player}", response_model=Kept, summary="Delete a player's map from the app",
                responses={**IN, 403: {"description": "Whoever is logged in is not the host."}, **DOWN})
 def delete_map(player: str, db: Session = Depends(session), who: Login = Depends(host)) -> Kept:
-    """For the host: the app forgets every tile of one player's map, and every tile they brought to a team's
-    map. The player's own JourneyMap, in their
+    """For the host: the app forgets every tile of one player's map of the paired world, and every tile they
+    brought to a team's map there. Their maps of the host's other worlds are kept. The player's own JourneyMap, in their
     game, is not touched, and only the tiles that change from then on are sent again. Answers "ok" whether
     or not there was a map."""
     try:
-        db.execute(delete(MapTile).where(MapTile.player == player.lower()))
-        db.execute(delete(TeamTile).where(TeamTile.player == player.lower()))
+        world = link_of(db).world_id or ""
+        db.execute(delete(MapTile).where(MapTile.world_id == world, MapTile.player == player.lower()))
+        db.execute(delete(TeamTile).where(TeamTile.world_id == world, TeamTile.player == player.lower()))
         db.commit()
     except SQLAlchemyError as problem:
         raise broken(problem) from problem

@@ -190,6 +190,7 @@ public final class WorldStart {
         progress = 0;
         hold = Hold.NONE;
         places.clear();
+        GameEvents.stopped();
         SetupRestart.stopped();
     }
 
@@ -210,6 +211,8 @@ public final class WorldStart {
             if (!Teams.all().isEmpty()) {
                 app.tell(Teams.roster(server));
                 app.tellHoldings(TeamReport.holdings(server));
+                app.tellStats(PlayerStats.of(server));
+                GameEvents.lunar(server);
             }
             app.tell(Countdowns.clock(server));
             app.check();

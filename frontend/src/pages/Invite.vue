@@ -26,7 +26,7 @@ async function submit() {
   busy.value = true;
   problem.value = await acceptInvite(token, password.value, spectator.value);
   busy.value = false;
-  if (!problem.value) router.push("/");
+  if (!problem.value) router.push("/game"); // a player lands on Score
 }
 
 onMounted(async () => {

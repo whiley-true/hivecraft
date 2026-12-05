@@ -413,6 +413,9 @@ public class MoreRulesTests {
         helper.assertTrue(!rules.clock() && rules.hours() == 2, "the setup's hours of play are read");
         helper.assertTrue(MapPull.read(SETUP.replace("\"play\"", "\"real\"")).clock() && MapPull.read(SETUP.replace("\"play\"", "\"off\"")).hours() == 0 && MapPull.read("").hours() == 0,
                 "and the clock's, and never");
+        helper.assertTrue(MapPull.fetched("{\"system\": {\"map_pull\": \"on\"}}") && MapPull.fetched(SETUP) && !MapPull.fetched("{\"system\": {\"map_pull\": \"off\"}}")
+                && !MapPull.fetched("{\"system\": {}}") && !MapPull.fetched(""), "the maps are fetched where the setup says so, in today's word or an older setup's, and not otherwise");
+        helper.assertTrue(MapPull.read("{\"system\": {\"map_pull\": \"on\"}}").hours() == 0, "a setup of today names no hours: nobody is asked all at once");
         helper.assertTrue(!MapPull.due(rules, 0, 143_999) && MapPull.due(rules, 0, 144_000), "two hours of play are 144,000 ticks");
         helper.assertFalse(MapPull.due(rules, -1, 1_000_000), "nothing is due before there is a first time to count from");
         helper.assertTrue(MapPull.due(new MapPull.Rules(true, 1), 0, 3_600_000) && !MapPull.due(new MapPull.Rules(true, 1), 0, 3_599_999), "an hour by the clock is an hour");

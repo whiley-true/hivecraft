@@ -42,3 +42,10 @@ export function useMyTeam() {
 
   return { teams, team, number, picked, isHost, loaded, down, load };
 }
+
+/** Ticks into a day of the world as its time of day: a day begins at six in the morning. */
+export function timeOfDay(ticks: number) {
+  const hour = (Math.floor(ticks / 1000) + 6) % 24;
+  const minute = Math.floor(((ticks % 1000) * 60) / 1000);
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}

@@ -498,10 +498,10 @@ onUnmounted(() => {
       <p v-else-if="got" class="empty">
         <template v-if="isHost && !teams.length">The game has sent no teams yet. A team's map shows here once its world is running.</template>
         <template v-else-if="isHost">
-          No map yet for this team. The game fetches each player's own JourneyMap from their game while they are online, as often as the setup's
-          <strong>The app fetches the map</strong> says. To fetch them now, run <code>/hivecraft map pull</code> in the game.
+          No map yet for this team. The game fetches each player's own JourneyMap from their game while they are online, a player of each team every minute, unless the setup's
+          <strong>The app fetches the map</strong> is Never. To fetch them all now, run <code>/hivecraft map pull</code> in the game.
         </template>
-        <template v-else>No map yet. Each player's map is fetched from their game while they are playing, as often as your host has set.</template>
+        <template v-else>No map yet. Each player's map is fetched from their game while they are playing, a player of each team every minute.</template>
       </p>
       <p v-else-if="!problem" class="muted">Loading…</p>
     </section>

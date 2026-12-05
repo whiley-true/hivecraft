@@ -102,6 +102,14 @@ def start(open_browser: bool = True, afresh: bool = False) -> bool:
     os.environ.setdefault("HOST_NAMES", ",".join(prism_names()))
     for name, value in machine().items():  # and what the game's settings are weighed against (backend/app/performance.py)
         os.environ.setdefault(name, str(value))
+    # nor can it reach the world's own files unless it is handed the folders: the game's folder (its saves,
+    # and JourneyMap's and JEI's data for a world) and the dedicated server's folder, so the host can
+    # delete a world's files with the world (backend/app/worldfiles.py)
+    saves = Path(env_value("GAME_DIR")) / "saves" if env_value("GAME_DIR") else None
+    if saves is not None and saves.is_dir():
+        os.environ.setdefault("WORLD_GAME_DIR", str(saves.parent))
+    if server.server_dir().is_dir():
+        os.environ.setdefault("WORLD_SERVER_DIR", str(server.server_dir()))
     if run("docker", "compose", "up", "-d", "--build", "--wait", *(["--force-recreate"] if afresh else [])) != 0:
         raise Problem('HiveCraft did not start. The lines above say why; "docker compose logs" has more.')
     click.secho(f"\nHiveCraft is running at {app_url()}", fg="green")
@@ -674,11 +682,11 @@ def make_host_login() -> bool:
     login page, filled in for the host: the address carries a ticket the app made for this (good once, for
     five minutes), not the password. True when it did. Does nothing once the app has a host.
     It can be skipped: the app's login page makes the host's login too, on its Host tab."""
-    import questionary
-
     status, state = app_asked("/api/auth")
     if status != 200 or state.get("host_exists"):
         return False
+    import questionary  # only to ask: an app that has its host needs none of it
+
     click.echo("\nThis app has no host yet. Choose the host's login: the Minecraft name you play as, and a password.")
     other, skip = object(), object()
     try:

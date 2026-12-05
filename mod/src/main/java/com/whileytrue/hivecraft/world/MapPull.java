@@ -24,7 +24,10 @@ import org.slf4j.Logger;
  * The app is given each player's own map: the JourneyMap their own game has drawn of what they have seen. A
  * server has no such map, so it asks each player's game for theirs and passes it on.
  *
- * When ("map_pull" in the setup's system): "play", every map_pull_hours hours of the game running (an hour
+ * Whether ("map_pull" in the setup's system): "off" is never; anything else is yes, and the maps are then
+ * kept up to date as below, a player of each team a minute. A setup from before app and mod 2.47.0 also
+ * said when every player online was to be asked at once, which is still done for a world that has such a
+ * setup: "play", every map_pull_hours hours of the game running (an hour
  * is 72,000 ticks; time the game is held does not count); "real", every so many hours by the clock; "off",
  * never. The host can ask at once: /hivecraft map pull, or /hivecraft map pull all for every tile and not
  * only those that changed. Only the players online are asked: a player who is away is asked the next time.
@@ -72,6 +75,7 @@ public final class MapPull {
 
     private static final Rules NEVER = new Rules(false, 0);
     private static Rules rules = NEVER;
+    private static boolean on; // whether the setup has the maps fetched at all
     private static final Map<UUID, Map<Tile, Half>> coming = new HashMap<>();
     private static final Map<UUID, UUID> turns = new HashMap<>(); // a team -> the player of it asked last, a minute at a time
     private static final Map<UUID, Integer> waited = new HashMap<>(); // looks each player not yet asked for their first map has been in the running game
@@ -82,16 +86,30 @@ public final class MapPull {
     public static void started(MinecraftServer server) {
         stopped();
         rules = read(HiveWorldData.get(server).setup());
+        on = fetched(HiveWorldData.get(server).setup());
     }
 
     public static void stopped() {
         rules = NEVER;
+        on = false;
         coming.clear();
         waited.clear();
         turns.clear();
     }
 
-    /** When a setup has the maps fetched; never, for a world with no setup or one that cannot be read. */
+    /** Whether a setup has the maps fetched: it names "map_pull", and not as "off". Not for a world with no
+     *  setup, or one that cannot be read. */
+    public static boolean fetched(String setup) {
+        try {
+            JsonObject system = JsonParser.parseString(setup).getAsJsonObject().getAsJsonObject("system");
+            return system.has("map_pull") && !system.get("map_pull").getAsString().equals("off");
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** When a setup from before 2.47.0 has every player online asked at once; never, for a setup that names
+     *  no hours (as every setup since), a world with no setup, or one that cannot be read. */
     public static Rules read(String setup) {
         try {
             JsonObject system = JsonParser.parseString(setup).getAsJsonObject().getAsJsonObject("system");
@@ -112,7 +130,7 @@ public final class MapPull {
 
     public static void tick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
-        if (rules.hours() <= 0 || server.getTickCount() % LOOK_EVERY != 0 || !WorldStart.running()) return;
+        if (!on || server.getTickCount() % LOOK_EVERY != 0 || !WorldStart.running()) return;
         HiveWorldData data = HiveWorldData.get(server);
         long gameTime = server.overworld().getGameTime(), millis = System.currentTimeMillis();
         long last = data.mapPulledAt(rules.clock());

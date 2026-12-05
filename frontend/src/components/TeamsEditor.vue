@@ -5,7 +5,8 @@
 // A flag is made from the PNG the host picks in BannerEditor, which cuts and sizes it to a banner.
 // It changes the page's own draft in place and says so ("touched"); how many teams there are is the
 // page's, above its pages.
-import { computed, ref } from "vue";
+import { computed, onUnmounted, ref } from "vue";
+import { sounding, stopSound, toggleSound } from "../looks";
 import BannerEditor from "./BannerEditor.vue";
 import NameInput from "./NameInput.vue";
 
@@ -35,7 +36,6 @@ const FILES = [
 ] as const;
 
 const problem = ref("");
-const playing = ref<HTMLAudioElement | null>(null);
 // the picture being made into a flag, whose it is, and how the finished flag is given to them
 const cutting = ref<{ file: File; owner: string; give: (file: TeamFile) => void } | null>(null);
 
@@ -115,11 +115,12 @@ async function upload(owner: string, kind: "flag" | "anthem" | "war_cry", body: 
   }
 }
 
-function play(file: { id: number }) {
-  playing.value?.pause();
-  playing.value = new Audio(`/api/game/setup/files/${file.id}`);
-  playing.value.play().catch(() => (problem.value = "The sound could not be played here."));
+// a sound is played by its button and stopped by the same button, or by playing another
+const address = (file: { id: number }) => `/api/game/setup/files/${file.id}`;
+async function play(file: { id: number }) {
+  if (!(await toggleSound(address(file)))) problem.value = "The sound could not be played here.";
 }
+onUnmounted(stopSound);
 </script>
 
 <template>
@@ -203,7 +204,9 @@ function play(file: { id: number }) {
           <span class="what">{{ file.label }}</span>
           <template v-if="team[file.kind]">
             <img v-if="file.kind === 'flag'" :src="`/api/game/setup/files/${team.flag!.id}`" alt="" />
-            <button v-else type="button" class="secondary small" :title="`Play ${team[file.kind]!.name}`" @click="play(team[file.kind]!)">▶</button>
+            <button v-else type="button" class="secondary small" :class="{ sounding: sounding === address(team[file.kind]!) }" :title="sounding === address(team[file.kind]!) ? 'Stop' : `Play ${team[file.kind]!.name}`" @click="play(team[file.kind]!)">
+              {{ sounding === address(team[file.kind]!) ? "■" : "▶" }}
+            </button>
             <span class="file-name" :title="team[file.kind]!.name">{{ team[file.kind]!.name }}</span>
             <button type="button" class="secondary small danger" :aria-label="`Remove the ${file.label.toLowerCase()} of ${team.name}`" @click="team[file.kind] = null; emit('touched')">Remove</button>
           </template>
@@ -240,7 +243,9 @@ function play(file: { id: number }) {
           <span class="what">{{ file.label }}</span>
           <template v-if="choices.defeated_team[file.kind as 'flag' | 'war_cry']">
             <img v-if="file.kind === 'flag'" :src="`/api/game/setup/files/${choices.defeated_team.flag!.id}`" alt="" />
-            <button v-else type="button" class="secondary small" title="Play it" @click="play(choices.defeated_team.war_cry!)">▶</button>
+            <button v-else type="button" class="secondary small" :class="{ sounding: sounding === address(choices.defeated_team.war_cry!) }" :title="sounding === address(choices.defeated_team.war_cry!) ? 'Stop' : 'Play it'" @click="play(choices.defeated_team.war_cry!)">
+              {{ sounding === address(choices.defeated_team.war_cry!) ? "■" : "▶" }}
+            </button>
             <span class="file-name">{{ choices.defeated_team[file.kind as "flag" | "war_cry"]!.name }}</span>
             <button
               type="button"
@@ -280,6 +285,10 @@ h3 {
 }
 .head h3 {
   margin: 0;
+}
+.sounding {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .small {
   padding: 3px 9px;

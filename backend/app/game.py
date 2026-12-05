@@ -31,13 +31,14 @@ import json
 import secrets
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, DateTime, String, Text, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .auth import Login, host, signed_in
+from . import worldfiles
 from .db import Base, aware, now, session  # noqa: F401  (setup.py and the tests take them from here)
 
 router = APIRouter(prefix="/api/game", tags=["game"])
@@ -170,10 +171,17 @@ class Hive(BaseModel):
     components: list[str] | None = Field(default=None, max_length=4, description='Which of the HiveMind\'s four components the team has made: "power", "computer", "storage", "peripheral". All four once it has a hive. Left out by a game older than mod 2.43.0: nothing is then known of them.')
 
 
+class Limited(BaseModel):
+    kind: str = Field(max_length=40, description='What is limited, as the mod names it: "chest", "projector", "enchanting_table", "brewing_stand", "computer", "turtle", "geo_scanner", "environment_detector"; and, held and not placed, "pocket_computer", "trespass_potion".')
+    count: int = Field(ge=0, le=100000, description="How many of them the team has placed and are counted against it.")
+    limit: int = Field(ge=0, le=100000, description="How many it may have; 0 = any number.")
+
+
 class Holding(BaseModel):
     team: int = Field(ge=1, le=5, description="The team's number.")
     hive: Hive
     chest: Chest
+    limits: list[Limited] | None = Field(default=None, max_length=40, description="Everything a team may have only so many of, with how many it has. Left out by a game older than mod 2.45.0: nothing is then known of them.")
 
 
 class Clock(BaseModel):
@@ -206,6 +214,8 @@ class Heartbeat(BaseModel):
     holdings: list[Holding] | None = Field(default=None, max_length=5, description="What each team has: its hive with the modules fitted, and what is in its team chest (GET /api/game/teams/{team}/hive and /chest show them, to that team and the host). Left out by a world with no teams or a game older than mod 2.39.0, and what the app has is then kept.")
     clock: Clock | None = Field(default=None, description="The world's time and counters (GET /api/game/clock shows them). Left out by a game older than mod 2.39.0, and what the app has is then kept.")
     setup_stamp: str | None = Field(default=None, max_length=64, description="The stamp of the setup the world runs, as GET /api/game/pairing/setup gave it. Left out by a game that keeps none: nothing is then checked.")
+    stats: list[dict] | None = Field(default=None, max_length=200, description='What each player who is online has done, for the scores (GET /api/game/scores) and the Events page\'s stats: each with "id" and "name" (the player\'s Minecraft id and name), "xp" (the experience points they hold now), "xp_earned" (the experience they have picked up that counts for the score: not what a spawner\'s mobs dropped; since mod 2.51.0, and 0 from an older game), "mob_kills" (since mod 2.51.0 without a spawner\'s mobs), "player_kills", "deaths" (the game\'s own counts for them in this world) and "life_ticks" (ticks played since they last died). The app keeps the last it heard of each player. Since mod 2.50.0; left out by an older game, and experience and combat then score nothing.')
+    events: list[dict] = Field(default=[], max_length=50, description='What has happened that everyone may know, for the timeline (GET /api/game/events): each with "id" (its own, made by the game), "kind" ("death", "boss", "travel", "lunar"), "text" (the line to show), and where they apply "player" (whom it is about) and "once" (only the first event with this is kept: "travel:the_nether:1"). The game sends each until a heartbeat carrying it is answered, and the app takes an id once. Since mod 2.50.0.')
     results: list[OrderResult] = Field(default=[], max_length=200, description="How the orders an earlier answer handed the game went (teams.py). The game sends each until a heartbeat carrying it is answered.")
 
 
@@ -289,12 +299,31 @@ def make_key(db: Session = Depends(session), who: Login = Depends(host)) -> NewK
 
 @router.delete("/world", response_model=Game, summary="Delete the paired world from the app, with its key",
                responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 503: {"description": "The database is not answering."}})
-def delete_world(db: Session = Depends(session), who: Login = Depends(host)) -> Game:
+def delete_world(files: bool = Query(default=False, description="Also delete the Minecraft world itself: its folder, on this machine, and what the game kept under its name (JourneyMap's map and waypoints, JEI's bookmarks). Only while the world is not running, and only where the app can reach it (GET /api/game/world/files says). It cannot be undone."),
+                 db: Session = Depends(session), who: Login = Depends(host)) -> Game:
     """For the host: the app forgets the world it is paired with, and the pairing key with it, so the world
-    cannot pair itself again: its game freezes from its next heartbeat. The world's own files, on the
-    machine it is played on, are not touched: the app cannot reach them. A new key (POST /api/game/key)
-    typed into that world pairs it again. Needs the host's login."""
+    cannot pair itself again: its game freezes from its next heartbeat. A new key (POST /api/game/key)
+    typed into that world pairs it again. The world's own files are left alone unless "files" is true: then
+    the world's folder is deleted too, for good, and the app forgets the world only once it is gone. With a
+    world among the game's saves go JourneyMap's map and waypoints and JEI's bookmarks for it, which the
+    game keeps under the world's name: a new world of that name would open with them otherwise. That
+    is refused while the world is running, where the app cannot find the folder, and where the game still
+    has it open: nothing is deleted or forgotten then. Needs the host's login."""
     link = link_of(db)
+    if files:
+        if link.world_id is None:
+            raise HTTPException(status_code=409, detail="The app is paired with no world: there are no files to delete.")
+        if game_of(link).world.online:
+            raise HTTPException(status_code=409, detail="The world is running. Stop it first: its files can only be deleted while it is closed.")
+        there = worldfiles.find(link.world_id)
+        if there is None:
+            raise HTTPException(status_code=409, detail="The app cannot find this world's files on this machine. Nothing was deleted.")
+        try:
+            worldfiles.delete(there[1], there[0])
+        except worldfiles.InUse as problem:
+            raise HTTPException(status_code=409, detail="The world's folder is in use: close the game or the server first. Nothing was deleted.") from problem
+        except OSError as problem:
+            raise HTTPException(status_code=500, detail=f"The world's folder could not be removed completely: what is left of it is beside where it was, with \".hivecraft-deleting\" in its name. ({problem})") from problem
     link.key_hash = link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.holdings = link.clock = link.setup_stamp = link.setup_current = link.frozen = None
     db.commit()
     return game_of(link)
@@ -302,6 +331,26 @@ def delete_world(db: Session = Depends(session), who: Login = Depends(host)) -> 
 
 class Freeze(BaseModel):
     frozen: bool = Field(description="True to freeze the game, false to let it run again.")
+
+
+class WorldFiles(BaseModel):
+    found: bool = Field(description="Whether the app can reach the paired world's own folder on this machine: it holds the mod's data with this world's id.")
+    where: str | None = Field(description='Where it is: "saves" (the saves of the game the host plays in) or "server" (the dedicated server\'s folder); null where it was not found.')
+    folder: str | None = Field(description="The folder's name; null where it was not found.")
+    running: bool = Field(description="Whether the world is running now: its files cannot be deleted while it is.")
+
+
+@router.get("/world/files", response_model=WorldFiles, summary="Whether the paired world's own files can be deleted from the app",
+            responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 503: {"description": "The database is not answering."}})
+def world_files(db: Session = Depends(session), who: Login = Depends(host)) -> WorldFiles:
+    """For the host, before deleting a world: whether the app can find the world's folder on the machine it
+    runs on (among the game's saves, or the dedicated server's world), and whether the world is running.
+    DELETE /api/game/world with files=true deletes the folder with the world. Nothing is changed by
+    asking. Needs the host's login."""
+    link = link_of(db)
+    there = worldfiles.find(link.world_id)
+    return WorldFiles(found=there is not None, where=there[0] if there else None, folder=there[1].name if there else None,
+                      running=bool(link.world_id) and game_of(link).world.online)
 
 
 @router.put("/frozen", response_model=Game, summary="Freeze the paired world's game, or unfreeze it",
@@ -319,6 +368,34 @@ def freeze(body: Freeze, db: Session = Depends(session), who: Login = Depends(ho
     link.frozen = body.frozen
     db.commit()
     return game_of(link)
+
+
+def chronicle(db: Session, link: GameLink, beat: Heartbeat, before: dict) -> None:
+    """What a heartbeat means for the scores and the timeline: the players' counts are kept, each team's score
+    is written down every five minutes, and what the game says has happened, or the app can see has changed
+    since the last heartbeat, joins the events. What a heartbeat says of these that cannot be read is left out."""
+    from pydantic import ValidationError
+
+    from . import events, scores  # both are built on this module
+
+    after = {"teams": json.loads(link.roster) if link.roster else None, "holdings": json.loads(link.holdings) if link.holdings else None, "clock": json.loads(link.clock) if link.clock else None}
+    day, time = (after["clock"] or {}).get("day"), (after["clock"] or {}).get("time")
+    said, told = [], []
+    for one in beat.stats or []:
+        try:
+            said.append(scores.Said.model_validate(one))
+        except ValidationError:
+            pass
+    for one in beat.events:
+        try:
+            told.append(events.Told.model_validate(one))
+        except ValidationError:
+            pass
+    scores.take(db, link.world_id, said)
+    events.take(db, link.world_id, told, after["teams"] or [], day, time)
+    events.noticed(db, link.world_id, before, after, day, time)
+    if after["teams"]:
+        scores.mark(db, link)
 
 
 @router.get("/pairing", response_model=Pairing, summary="Check a pairing key without pairing",
@@ -348,7 +425,9 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
     went with its next heartbeat ("results"): see the routes under /api/game/teams. It names, too, the
     players who said in the app that they will watch ("spectators"), and those whose View Location window is
     open ("watching": the game then says where they are, POST /api/game/locations); and it lists the
-    waypoints set on the app's Map page ("waypoints"), which the game shows each player in their own map."""
+    waypoints set on the app's Map page ("waypoints"), which the game shows each player in their own map.
+    A game of mod 2.50.0 also says what each online player has done ("stats", for the scores) and what has
+    happened ("events", for the timeline)."""
     from .setup import submitted_stamp  # setup.py is built on this module
     from .teams import settle, waiting  # and so is teams.py
     from .appconfig import config_of
@@ -363,6 +442,7 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
         raise HTTPException(status_code=409, detail=f'This app is paired with another world, "{link.world_name}".')
     link.world_name = beat.world_name
     link.last_heard_at = now()
+    before = {"teams": json.loads(link.roster) if link.roster else None, "holdings": json.loads(link.holdings) if link.holdings else None, "clock": json.loads(link.clock) if link.clock else None}
     if beat.teams is not None:
         from .maps import follow  # maps.py is built on this module
 
@@ -378,6 +458,7 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
         link.setup_stamp = beat.setup_stamp
         link.setup_current = None if beat.setup_stamp is None else wanted is None or wanted == beat.setup_stamp
         settle(db, link.world_id, beat.results)
+        chronicle(db, link, beat, before)
         orders = waiting(db, link.world_id)
         spectators = sorted(db.scalars(select(PlayerAccount.key).where(PlayerAccount.spectator.is_(True))).all())
         restart = link.setup_current is False and config_of(db).restart_on_setup_change

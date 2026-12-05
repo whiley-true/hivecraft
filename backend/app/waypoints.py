@@ -146,7 +146,7 @@ def set_waypoint(new: NewWaypoint, db: Session = Depends(session), who: Login = 
             raise HTTPException(status_code=409, detail="You are on no team: set a personal waypoint.")
         tile = (new.dimension, new.x // TILE_BLOCKS, new.z // TILE_BLOCKS)
         if team is None:
-            explored = db.scalar(select(func.count()).select_from(MapTile).where(MapTile.player == me, MapTile.dimension == tile[0], MapTile.x == tile[1], MapTile.z == tile[2]))
+            explored = db.scalar(select(func.count()).select_from(MapTile).where(MapTile.world_id == world, MapTile.player == me, MapTile.dimension == tile[0], MapTile.x == tile[1], MapTile.z == tile[2]))
         else:
             explored = db.scalar(select(func.count()).select_from(TeamTile).where(TeamTile.world_id == world, TeamTile.team == team, TeamTile.dimension == tile[0], TeamTile.x == tile[1], TeamTile.z == tile[2]))
         if not explored:

@@ -27,6 +27,13 @@ class Settings(BaseSettings):
     machine_threads: int = 0
     machine_memory_gb: int = 0
     game_memory_gb: int = 0
+    # where the paired world's own files may be found, to delete them with the world (worldfiles.py). In
+    # the container cli.py start mounts the two and docker-compose.yml names them here; outside it (dev.py
+    # run) the .env's own GAME_DIR and SERVER_DIR are read. Empty = not in reach
+    saves_dir: str = ""  # a folder of the game's saves
+    server_root: str = ""  # the dedicated server's folder
+    game_dir: str = ""  # the instance's minecraft folder: its saves/ is used where saves_dir is empty; what JourneyMap and JEI keep for a world is beside saves/
+    server_dir: str = ""  # the server's folder, where server_root is empty; empty too = server/ at the top of the repo
 
     @property
     def wiki_path(self) -> Path:

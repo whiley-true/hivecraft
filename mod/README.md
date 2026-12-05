@@ -159,6 +159,28 @@ online player of each team is asked for their changed tiles, the team's players 
 which `MoreRulesTests` checks). A minute is how often JourneyMap 6.0.0-beta.50 writes changed tiles to
 disk, so a tile reaches the app within about two minutes of its player's turn. A player on no team is a team
 of one here, and is asked every minute. Not where `map_pull` is off.
+Since 2.47.0 that is all the setup says of it: `map_pull` is `on` or `off`, with no hours (the app's
+setting is Yes or Never). A setup from before, with `play` or `real` and `map_pull_hours`, is read as it
+was, and its world still asks every player at once on those hours as well; a mod older than 2.47.0 given
+today's `on` fetches nothing, as it finds no hours.
+
+Since 2.51.0 what a spawner's mobs give counts for nothing in the scores. `Earned` marks a mob that a
+spawner or a trial spawner made, and the experience orbs it drops; a player's `xp_earned` is every orb they
+pick up but those, and their `mob_kills` every mob they kill themself but those. Both are kept on the player
+through death, only go up, and are what `stats` now says (the game's own count of every mob is no longer
+sent). A machine's kill in a player's name is nobody's.
+
+Since 2.50.0 a heartbeat also carries, for the app's scores and its Events page: `stats`, what each player
+who is online has done (the experience they hold in points, and the game's own counts of their mob kills,
+player kills, deaths and ticks since they last died; `PlayerStats`), and `events`, what has happened that
+everyone may know (a player's death with the game's own line for it, a boss killed, the first of a team
+into the Nether and the End, and a lunar event of Enhanced Celestials beginning; `GameEvents`). An event
+waits until a heartbeat carrying it is answered, and none says where anything is.
+
+Since 2.48.0 the Game Setup screen, shown before a world is created, no longer prints the setup's own text
+(JSON) or the old whitelist heading, and has no Copy button: it says in words what the game is told as the
+world is made (name, difficulty, seed, view and simulation distance, port) and that the rest is as set in
+the app. Not seen in a game: a screen is a player's own game's.
 
 Since 2.43.0 the waypoints players set on the app's Map page show in their own games. The app's answer to
 a heartbeat lists the world's waypoints (`waypoints`); `world/AppWaypoints` tells each player online their
@@ -174,6 +196,12 @@ in a team's `hive`, from `HiveLands.componentsOf`): one a player of the team cra
 seen to hold (its team chest, or the pockets of a player of it who is online, looked at with each
 heartbeat), is made and stays made; all four are once the team has a hive. `TeamTests` checks a component
 held is told, and stays told when it is gone.
+
+Since 2.45.0 the app is told what each team has of everything it may have only so many of (`limits` in a
+team's holdings: for each `TeamLimits.Kind` its count and its limit, 0 for none), which the app's Team page
+shows. `TeamTests` checks every kind is told. Since 2.46.0 the list ends with the two things a team may
+hold only so many of, counted wherever its players carry them: pocket computers (`PocketLimit`) and Potions
+of Trespass (`TrespassLimit`).
 
 Since 2.44.0 a HiveMind component is made by a player's hand and no other way. The four recipes are of a
 kind of their own, `hivecraft:hand_crafted` (`hive/HandCraftedRecipe`: a shaped recipe, written as one),
@@ -359,7 +387,7 @@ are saved with the block and told to the clients, which do not show them yet.
 | HiveMind (`hivemind`) | a block | a caged plinth, a glass tank, a cap and an aerial, nearly two blocks tall. Two looks, `active=false` (asleep, how it is placed) and `active=true` (awake, light 10); a right click wakes it |
 | Power, Computer, Storage and Peripheral Component (`hivemind_<name>_component`) | blocks | one casing, four faces; each faces whoever placed it |
 | Module Casing, Advanced Module Casing (`module_casing`, `advanced_module_casing`) | items | gunmetal rim and gold rim |
-| 20 modules (`<name>_module`, listed in `HiveModule`) | items, never placed | a hexagonal cartridge, the casing's rim, a colour and a mark each; the tooltip says what the module is for and which casing it is on |
+| 21 modules (`<name>_module`, listed in `HiveModule`) | items, never placed | a hexagonal cartridge, the casing's rim, a colour and a mark each; the tooltip says what the module is for and which casing it is on |
 
 All of them are in a creative tab of their own, HiveMind. The blocks are mined with a pickaxe, as slowly
 as the team chest, drop themselves and are not moved by pistons. The HiveMind, the components and the
@@ -392,6 +420,7 @@ A module is its signature item above its casing, with the same item on either si
 | Energy | basic | energy detector | energy tablet |
 | Colony | basic | colony integrator | clipboard (MineColonies) |
 | Survey | basic | geo scanner | empty map |
+| Mapping | basic | cartography table | spyglass |
 | Transit | basic | train station (Create) | detector rail |
 | Audio | basic | speaker | note block |
 | Magic | basic | enchanting table | brewing stand |

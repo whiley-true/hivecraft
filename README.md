@@ -217,7 +217,10 @@ description says what the setting's present value means, and changes as the valu
 - **Set up new** on the home page starts from the starting values with nothing approved. A draft or a
   submitted setup that has no world yet is opened from its row under Worlds.
 - **Delete** on a row under Worlds throws away a draft, takes back a submitted setup, or has the app forget
-  a paired world and its key. The world's own files are never touched: the app cannot reach them.
+  a paired world and its key. For a paired world that is not running and whose
+  folder is on this machine, the window offers to delete the Minecraft world too; with a world among the
+  game's saves go its JourneyMap map and waypoints and its JEI bookmarks, so a new world of the same name
+  starts clean.
 - **Victory** has each way to win in a row with its own settings beside it. Every page's settings are in
   named boxes. **Mod** holds colony protection (explosions, harming colonists, entering an enemy colony) and
   raids (which types come, and the mods and blocks raiders never break). Where defeated players go to a team

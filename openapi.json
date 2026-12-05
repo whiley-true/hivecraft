@@ -335,7 +335,7 @@
           "login"
         ],
         "summary": "Log in as the host",
-        "description": "Logs this browser in as the host, with the name and password the host's login was made with\n(POST /api/auth/host/setup). The name is matched whatever its capitals. Sets the hc_session cookie.\n401 for anything else, and while there is no host.",
+        "description": "Logs this browser in as the host, with the name and password the host's login was made with\n(POST /api/auth/host/setup), or the login name and password the host has chosen since (PUT\n/api/auth/host/login). The name is matched whatever its capitals. Sets the hc_session cookie.\n401 for anything else, and while there is no host.",
         "operationId": "host_login_api_auth_host_post",
         "requestBody": {
           "content": {
@@ -360,6 +360,132 @@
           },
           "401": {
             "description": "That is not the host's name and password."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/host/login": {
+      "get": {
+        "tags": [
+          "login"
+        ],
+        "summary": "The names the host logs in with",
+        "description": "For the host: their Minecraft name, and the login name of their own choosing if they have one. Needs\nthe host's login.",
+        "operationId": "host_login_names_api_auth_host_login_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostLogin"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "login"
+        ],
+        "summary": "Change the name and password the host logs in with",
+        "description": "For the host: gives their host login a name of its own, a new password, or both. The host plays under\nthe same Minecraft name as they host under, so a browser that keeps passwords cannot tell the two\nlogins apart: with a login name of its own (and a password of its own) it keeps both. The login name\nlogs in as the host from then on, and so does the Minecraft name still; the host is known by the\nMinecraft name everywhere else, as before. Sending the Minecraft name, or null, takes the chosen name\naway. Needs the password as it is now. Every browser logged in as the host stays logged in.",
+        "operationId": "change_host_login_api_auth_host_login_put",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangedHostLogin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostLogin"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in, or the current password sent is not the host's."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
           },
           "503": {
             "description": "The database is not answering."
@@ -1260,9 +1386,21 @@
           "game"
         ],
         "summary": "Delete the paired world from the app, with its key",
-        "description": "For the host: the app forgets the world it is paired with, and the pairing key with it, so the world\ncannot pair itself again: its game freezes from its next heartbeat. The world's own files, on the\nmachine it is played on, are not touched: the app cannot reach them. A new key (POST /api/game/key)\ntyped into that world pairs it again. Needs the host's login.",
+        "description": "For the host: the app forgets the world it is paired with, and the pairing key with it, so the world\ncannot pair itself again: its game freezes from its next heartbeat. A new key (POST /api/game/key)\ntyped into that world pairs it again. The world's own files are left alone unless \"files\" is true: then\nthe world's folder is deleted too, for good, and the app forgets the world only once it is gone. With a\nworld among the game's saves go JourneyMap's map and waypoints and JEI's bookmarks for it, which the\ngame keeps under the world's name: a new world of that name would open with them otherwise. That\nis refused while the world is running, where the app cannot find the folder, and where the game still\nhas it open: nothing is deleted or forgotten then. Needs the host's login.",
         "operationId": "delete_world_api_game_world_delete",
         "parameters": [
+          {
+            "name": "files",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Also delete the Minecraft world itself: its folder, on this machine, and what the game kept under its name (JourneyMap's map and waypoints, JEI's bookmarks). Only while the world is not running, and only where the app can reach it (GET /api/game/world/files says). It cannot be undone.",
+              "default": false,
+              "title": "Files"
+            },
+            "description": "Also delete the Minecraft world itself: its folder, on this machine, and what the game kept under its name (JourneyMap's map and waypoints, JEI's bookmarks). Only while the world is not running, and only where the app can reach it (GET /api/game/world/files says). It cannot be undone."
+          },
           {
             "name": "hc_session",
             "in": "cookie",
@@ -1287,6 +1425,65 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Game"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/world/files": {
+      "get": {
+        "tags": [
+          "game"
+        ],
+        "summary": "Whether the paired world's own files can be deleted from the app",
+        "description": "For the host, before deleting a world: whether the app can find the world's folder on the machine it\nruns on (among the game's saves, or the dedicated server's world), and whether the world is running.\nDELETE /api/game/world with files=true deletes the folder with the world. Nothing is changed by\nasking. Needs the host's login.",
+        "operationId": "world_files_api_game_world_files_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorldFiles"
                 }
               }
             }
@@ -1447,7 +1644,7 @@
           "game"
         ],
         "summary": "The game says its world is running",
-        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams); so with what each team has (\"holdings\") and the world's time and counters (\"clock\",\nGET /api/game/clock). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change), and \"frozen\" whether the\nhost has the game frozen from the app (PUT /api/game/frozen). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\"), and those whose View Location window is\nopen (\"watching\": the game then says where they are, POST /api/game/locations); and it lists the\nwaypoints set on the app's Map page (\"waypoints\"), which the game shows each player in their own map.",
+        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams); so with what each team has (\"holdings\") and the world's time and counters (\"clock\",\nGET /api/game/clock). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change), and \"frozen\" whether the\nhost has the game frozen from the app (PUT /api/game/frozen). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\"), and those whose View Location window is\nopen (\"watching\": the game then says where they are, POST /api/game/locations); and it lists the\nwaypoints set on the app's Map page (\"waypoints\"), which the game shows each player in their own map.\nA game of mod 2.50.0 also says what each online player has done (\"stats\", for the scores) and what has\nhappened (\"events\", for the timeline).",
         "operationId": "heartbeat_api_game_heartbeat_post",
         "parameters": [
           {
@@ -2100,6 +2297,293 @@
         }
       }
     },
+    "/api/game/teams/looks": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Every team's flag, anthem and war cry",
+        "description": "For anyone logged in: which flag, anthem and war cry each team of the paired world has, by file id and\nname (the files themselves: GET /api/game/teams/{team}/files/{kind}), and whether the one asking may\nchange them. A team's are the ones its leader or the host last put in place, else those the host gave it\nin the setup. No teams while the game has sent none.",
+        "operationId": "looks_api_game_teams_looks_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Looks"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/files/{kind}": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "A team's flag, anthem or war cry",
+        "description": "For anyone logged in: the flag (a PNG picture), anthem or war cry (OGG sound) a team has now. The\naddress stays the same when the file changes: add the file's id from GET /api/game/teams/looks as a\nquery (?v=) to be given the new one.",
+        "operationId": "look_file_api_game_teams__team__files__kind__get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file itself: image/png or audio/ogg.",
+            "content": {
+              "image/png": {},
+              "audio/ogg": {}
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "404": {
+            "description": "The game has no team of that number, or the team has no such file."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Change a team's flag, anthem or war cry",
+        "description": "For the team's leader, and the host: gives the team a new flag (\"flag\": a PNG picture of 20 by 40\npixels, 512 KB at most), anthem (\"anthem\": OGG sound, 4 MB at most) or war cry (\"war_cry\": OGG sound, 1 MB\nat most), in place of the one it had. Send the file itself as the request's body, nothing around it.\nIt is the app's from then on, on the Score and Team pages; the setup is not changed, and the file the\ngame took when its world was created stays as it was.",
+        "operationId": "change_api_game_teams__team__files__kind__put",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "The file's name, to show beside it.",
+              "title": "Name"
+            },
+            "description": "The file's name, to show beside it."
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Look"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Only the team's leader, and the host, change these."
+          },
+          "404": {
+            "description": "The game has no team of that number, or the team has no such file."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "413": {
+            "description": "The file is larger than its kind may be."
+          },
+          "422": {
+            "description": "The kind is not one there is, the name is empty, or the file is not a PNG picture of 20 by 40 pixels (flag) or an OGG sound (anthem, war cry)."
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Go back to the setup's flag, anthem or war cry",
+        "description": "For the team's leader, and the host: takes away the file put in place from the Team page, so the team\nhas the one the host gave it in the setup again, or none where the setup gave none. Nothing happens\nwhere none was put in place.",
+        "operationId": "restore_api_game_teams__team__files__kind__delete",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Look"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Only the team's leader, and the host, change these."
+          },
+          "404": {
+            "description": "The game has no team of that number, or the team has no such file."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "The kind is not one there is."
+          }
+        }
+      }
+    },
     "/api/game/teams/mine": {
       "get": {
         "tags": [
@@ -2322,6 +2806,77 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChestNow"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is neither the host nor on this team."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/limits": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "What a team has of the things it may have only so many of",
+        "description": "For the players of the team of this number, and the host: every kind of thing a team is limited in\n(team chests, force field projectors, energized tables and stands, computers, turtles, geo scanners and\nenvironment detectors), with how many the team has placed and how many it may, as the game last sent\nthem with its heartbeat. What counts is what a player of the team placed: a thing that is gone is\nstruck off the next time the team places one of its kind. Computers and turtles are each counted\ntogether, normal and advanced: the limit is on both. Pocket computers and Potions of Trespass (since\nmod 2.46.0) are counted where they are held: on the team's players, in their backpacks and in its team\nchest. Before those come the hive's own: the one\nHiveMind, its four components, and the modules fitted. Never shown to another team.",
+        "operationId": "limits_api_game_teams__team__limits_get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitsNow"
                 }
               }
             }
@@ -2771,6 +3326,89 @@
             "schema": {
               "type": "integer",
               "title": "To"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in may not ask for this: detail says who may."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "409": {
+            "description": "It cannot be asked now: the game is not running, has no teams, or its setup does not allow it. detail says which."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/alliance/offers/from/{other}": {
+      "delete": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Refuse an alliance another team has offered",
+        "description": "For the leader of the team of this number, where the setup has alliances that can change: refuses\nthe alliance the team numbered \"other\" has offered theirs (that team is among this one's \"offers\", in\nGET /api/game/teams). The offer is taken back, as if the team that made it had withdrawn it; it may\noffer again. 409 where there is no such offer. Answers with the order, waiting.",
+        "operationId": "refuse_api_game_teams__team__alliance_offers_from__other__delete",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "other",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Other"
             }
           },
           {
@@ -3386,7 +4024,7 @@
           "maps"
         ],
         "summary": "The game hands over one tile of a player's map",
-        "description": "For the game, with the pairing key as \"Authorization: Bearer <key>\": one tile of one player's\nJourneyMap, as the PNG picture that player's own game drew, in the body. \"player\" is their Minecraft\nname, \"dimension\" JourneyMap's folder for it (\"overworld\"), and x and z the tile's place: it covers\n512 blocks each way from x*512, z*512. It replaces the tile the app had there for that player. 2 MB at\nmost. It is copied to the map of the team the player is on (GET /api/game/teams/{team}/map).",
+        "description": "For the game, with the pairing key as \"Authorization: Bearer <key>\": one tile of one player's\nJourneyMap, as the PNG picture that player's own game drew, in the body. \"player\" is their Minecraft\nname, \"dimension\" JourneyMap's folder for it (\"overworld\"), and x and z the tile's place: it covers\n512 blocks each way from x*512, z*512. It replaces the tile the app had there for that player in the\npaired world: a player's map is kept by world, so one who plays in two of the host's worlds has a map of\neach. 2 MB at most. It is copied to the map of the team the player is on (GET /api/game/teams/{team}/map).",
         "operationId": "put_tile_api_game_pairing_maps__player___dimension___x___z__put",
         "parameters": [
           {
@@ -3456,6 +4094,9 @@
           "401": {
             "description": "The key sent is not this app's pairing key."
           },
+          "409": {
+            "description": "The app is paired with no world yet: a heartbeat pairs it."
+          },
           "413": {
             "description": "The picture is over 2 MB."
           },
@@ -3474,7 +4115,7 @@
           "maps"
         ],
         "summary": "The players whose maps the app holds",
-        "description": "For anyone logged in: the players the app holds a map of, by name, with how many tiles and when the\nlast came in. The host is given every player's; a player only their own, so the list is theirs or\nempty. A map is there once the game has fetched it from that player's own game (the setup's \"map_pull\").",
+        "description": "For anyone logged in: the players the app holds a map of in the paired world, by name, with how many tiles and when the\nlast came in. The host is given every player's; a player only their own, so the list is theirs or\nempty. A map is there once the game has fetched it from that player's own game (the setup's \"map_pull\").",
         "operationId": "maps_api_game_maps_get",
         "parameters": [
           {
@@ -3600,7 +4241,7 @@
           "maps"
         ],
         "summary": "Delete a player's map from the app",
-        "description": "For the host: the app forgets every tile of one player's map, and every tile they brought to a team's\nmap. The player's own JourneyMap, in their\ngame, is not touched, and only the tiles that change from then on are sent again. Answers \"ok\" whether\nor not there was a map.",
+        "description": "For the host: the app forgets every tile of one player's map of the paired world, and every tile they\nbrought to a team's map there. Their maps of the host's other worlds are kept. The player's own JourneyMap, in their\ngame, is not touched, and only the tiles that change from then on are sent again. Answers \"ok\" whether\nor not there was a map.",
         "operationId": "delete_map_api_game_maps__player__delete",
         "parameters": [
           {
@@ -4113,6 +4754,521 @@
           },
           "404": {
             "description": "There is no such waypoint."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/scores": {
+      "get": {
+        "tags": [
+          "scores"
+        ],
+        "summary": "Every team's score, and what it is made of",
+        "description": "For anyone logged in, player or host: each team's score now and its parts (experience earned, hive, combat),\neach part with what was counted and the points that is worth. Worked out from what the game last sent:\nwho is on which team, what each hive has, and what each player has done.",
+        "operationId": "scores_api_game_scores_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scores"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/scores/history": {
+      "get": {
+        "tags": [
+          "scores"
+        ],
+        "summary": "Every team's score over time",
+        "description": "For anyone logged in, player or host: each team's score and what it was made of, as it was written\ndown every five minutes of the game running, for a graph of the game so far; and the names of what\nsuch a graph can draw. No points while no world is paired, or before its first five minutes.",
+        "operationId": "history_api_game_scores_history_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/History"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/events": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "What has happened in the game",
+        "description": "For anyone logged in, player or host: the timeline of the paired world, the newest first, each event\nwith the day and time of the world it happened at. The same for every team: the game beginning, deaths, bosses killed, first journeys to the Nether and the End, lunar events, hives founded,\nmodules fitted, alliances, teams out of the game, and the teams' own declarations. None says where\nanything is. Empty while no world is paired.",
+        "operationId": "events_api_game_events_get",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only events older than the one of this id: for the next page.",
+              "title": "Before"
+            },
+            "description": "Only events older than the one of this id: for the next page."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "How many at most.",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "How many at most."
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Events"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/events/stats": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "The bests among the players",
+        "description": "For anyone logged in, player or host: who has the most mob kills, player kills, deaths and experience earned,\nand who has lived longest without dying; and every player's own counts. As the game last said of each\nplayer (mod 2.50.0): one who is offline keeps what they had. Empty while the game has told of nobody.",
+        "operationId": "stats_api_game_events_stats_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stats"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/declarations": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "A team's declarations and the votes on them",
+        "description": "For a player: their own team's declarations, the one being voted on first and then the last ten\nthat were made or failed, with how the vote stands and how they voted. For the host: every team's, to\nread. A declaration that is made shows on the timeline (GET /api/game/events) for everyone; one that\nis being voted on, or failed, is its team's alone.",
+        "operationId": "declarations_api_game_declarations_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Declarations"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Put a declaration to your team's vote",
+        "description": "For any player on a team that is in the game: puts a declaration, a line the team says to everyone, to\nthe team's vote. Whoever puts it up has voted for it. It is made, and shows on the timeline, once two\nthirds of the team's players have voted for it (rounded up: 2 of 2, 2 of 3, 3 of 4), so a player alone\non a team makes theirs at once; it fails once that can no longer be reached, or after a day. A team\nhas one being voted on at a time.",
+        "operationId": "propose_api_game_declarations_post",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Proposed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclarationOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "403": {
+            "description": "Whoever is logged in is on no team that is in the game: the host, a spectator, a player on none."
+          },
+          "409": {
+            "description": "detail says why not: no world is paired, the team already has a declaration being voted on, or this one is no longer being voted on."
+          },
+          "422": {
+            "description": "The declaration is empty or longer than 200 letters."
+          }
+        }
+      }
+    },
+    "/api/game/declarations/{declaration_id}/vote": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Vote on a declaration of your team's",
+        "description": "For a player on the team whose declaration it is: votes for it or against it, or changes their vote\nwhile it is still being voted on. The answer says how the vote stands, and whether this vote made the\ndeclaration or failed it.",
+        "operationId": "vote_api_game_declarations__declaration_id__vote_post",
+        "parameters": [
+          {
+            "name": "declaration_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Declaration Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Vote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclarationOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "403": {
+            "description": "Whoever is logged in is on no team that is in the game: the host, a spectator, a player on none."
+          },
+          "409": {
+            "description": "detail says why not: no world is paired, the team already has a declaration being voted on, or this one is no longer being voted on."
+          },
+          "404": {
+            "description": "Your team has no such declaration."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/notices": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "What waits for whoever is logged in",
+        "description": "For a player: what waits for them to decide, for the small window at the foot of the app. A\ndeclaration of their team's they have not voted on; and, for a team's leader in a game whose alliances\ncan change, each alliance another team has offered theirs. None for the host, or a player on no team.",
+        "operationId": "notices_api_game_notices_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notices"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
           },
           "422": {
             "description": "Validation Error",
@@ -4769,6 +5925,267 @@
         }
       }
     },
+    "/api/game/worlds": {
+      "get": {
+        "tags": [
+          "game"
+        ],
+        "summary": "The active world, and the worlds put aside",
+        "description": "For the host: the world the app is serving now, and every world put aside, each with its name and\nwhat it has (a paired game, a pairing key, a submitted setup). Needs the host's login.",
+        "operationId": "worlds_api_game_worlds_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Worlds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/worlds/new": {
+      "post": {
+        "tags": [
+          "game"
+        ],
+        "summary": "Put the active world aside and start with nothing",
+        "description": "For the host, before setting up another world: the active world is put aside whole (its pairing key,\nthe world paired with it, its setup's draft and submitted), and the app is left with no key, no world\nand no setup, ready for a new one. If the world put aside is running, its game freezes from its next\nheartbeat, and stays frozen until it is made the active world again (PUT /api/game/worlds/active).\nNothing happens where nothing is active. Needs the host's login.",
+        "operationId": "new_world_api_game_worlds_new_post",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Worlds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/worlds/active": {
+      "put": {
+        "tags": [
+          "game"
+        ],
+        "summary": "Make a world that was put aside the active one",
+        "description": "For the host: the world of this number becomes the one the app serves, as it was when it was put\naside (its key, its paired world, its setup), and the world that was active is put aside in its place.\nThe game of the world that was active freezes from its next heartbeat; the game of the one made active\nis accepted again from its next, with the key it always had, and runs. Every page of the app shows the\nnewly active world's teams, maps and settings from then on. Needs the host's login.",
+        "operationId": "make_active_api_game_worlds_active_put",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Chosen"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Worlds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "404": {
+            "description": "No world put aside has that number."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/worlds/{number}": {
+      "delete": {
+        "tags": [
+          "game"
+        ],
+        "summary": "Delete a world that was put aside",
+        "description": "For the host: the app forgets a world that was put aside, with its key and its setup. Its game can\nnever be made active again; the world's own files, on the machine it is played on, are not touched. The\nactive world is deleted with DELETE /api/game/world. Needs the host's login.",
+        "operationId": "delete_aside_api_game_worlds__number__delete",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Worlds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "404": {
+            "description": "No world put aside has that number."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "summary": "Whether the app and its database are up",
@@ -4887,6 +6304,39 @@
         ],
         "title": "Accepted"
       },
+      "Active": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "The active world's name: as its game last gave it, else as its setup names it; null = there is nothing active: no key, no world, no setup."
+          },
+          "paired": {
+            "type": "boolean",
+            "title": "Paired",
+            "description": "Whether a world's game is paired with it."
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running",
+            "description": "Whether that game is running now."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "paired",
+          "running"
+        ],
+        "title": "Active"
+      },
       "AllianceNamed": {
         "properties": {
           "alliance": {
@@ -4966,6 +6416,51 @@
         "type": "object",
         "title": "AppConfig"
       },
+      "Aside": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The number to make it active by, or to delete it by."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The world's name: as its game last gave it, else as its setup names it."
+          },
+          "paired": {
+            "type": "boolean",
+            "title": "Paired",
+            "description": "Whether a world's game was paired with it: false = a setup alone, whose world is not created yet."
+          },
+          "has_key": {
+            "type": "boolean",
+            "title": "Has Key",
+            "description": "Whether it has a pairing key: the same key pairs its game again once it is active."
+          },
+          "submitted": {
+            "type": "boolean",
+            "title": "Submitted",
+            "description": "Whether it has a submitted setup."
+          },
+          "put_aside_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Put Aside At",
+            "description": "When it was put aside."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "paired",
+          "has_key",
+          "submitted",
+          "put_aside_at"
+        ],
+        "title": "Aside"
+      },
       "Casing": {
         "properties": {
           "name": {
@@ -5026,6 +6521,48 @@
         },
         "type": "object",
         "title": "Change"
+      },
+      "ChangedHostLogin": {
+        "properties": {
+          "current": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Current",
+            "description": "The host's password as it is now."
+          },
+          "login_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_]{1,16}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Name",
+            "description": "The name to log in as the host with: letters, numbers and _, 16 at most. Null, or the Minecraft name itself, for none of their own."
+          },
+          "new_password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Password",
+            "description": "A new password, 8 letters at least; null to keep the one they have."
+          }
+        },
+        "type": "object",
+        "required": [
+          "current"
+        ],
+        "title": "ChangedHostLogin"
       },
       "Changes": {
         "properties": {
@@ -5137,6 +6674,20 @@
           "count"
         ],
         "title": "ChestSlot"
+      },
+      "Chosen": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The number of the world put aside that is to be the active one."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "Chosen"
       },
       "Clock": {
         "properties": {
@@ -5316,6 +6867,125 @@
         ],
         "title": "Config"
       },
+      "DeclarationOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "team": {
+            "type": "integer",
+            "title": "Team"
+          },
+          "team_name": {
+            "type": "string",
+            "title": "Team Name"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "proposed_by": {
+            "type": "string",
+            "title": "Proposed By"
+          },
+          "proposed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Proposed At"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "\"voting\", \"made\" (it is on the timeline) or \"failed\"."
+          },
+          "yes": {
+            "type": "integer",
+            "title": "Yes",
+            "description": "Votes for it, of players on the team now."
+          },
+          "no": {
+            "type": "integer",
+            "title": "No",
+            "description": "Votes against it."
+          },
+          "voters": {
+            "type": "integer",
+            "title": "Voters",
+            "description": "How many players the team has now."
+          },
+          "needed": {
+            "type": "integer",
+            "title": "Needed",
+            "description": "The votes for it that make it: two thirds of the team, rounded up."
+          },
+          "my_vote": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Vote",
+            "description": "How whoever asks has voted; null = not yet, or they have no vote."
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At",
+            "description": "When it fails if it has not been made by then."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "team",
+          "team_name",
+          "text",
+          "proposed_by",
+          "proposed_at",
+          "status",
+          "yes",
+          "no",
+          "voters",
+          "needed",
+          "my_vote",
+          "ends_at"
+        ],
+        "title": "DeclarationOut"
+      },
+      "Declarations": {
+        "properties": {
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team",
+            "description": "The number of the team whoever asks may propose and vote for; null = none (the host, a spectator, a player on no team or a team that is out)."
+          },
+          "declarations": {
+            "items": {
+              "$ref": "#/components/schemas/DeclarationOut"
+            },
+            "type": "array",
+            "title": "Declarations",
+            "description": "Their team's, for the host every team's: the ones being voted on, then the last ten settled, newest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "declarations"
+        ],
+        "title": "Declarations"
+      },
       "Deleted": {
         "properties": {
           "status": {
@@ -5329,6 +6999,113 @@
           "status"
         ],
         "title": "Deleted"
+      },
+      "Event": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "\"death\", \"boss\", \"travel\", \"lunar\" (from the game); \"start\", \"hive\", \"module\", \"alliance\", \"defeat\", \"difficulty\" (seen by the app); \"declaration\" (a team's)."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The line to show."
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team",
+            "description": "The number of the team it is about, where the app knows."
+          },
+          "player": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player",
+            "description": "The Minecraft name of the player it is about."
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day",
+            "description": "The day of the world it happened on; null where the game had sent no clock."
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time",
+            "description": "Ticks into that day, 0 to 23999: 0 is six in the morning, 6000 noon, 18000 midnight."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "When the app heard of it, by the clock on the wall."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "text",
+          "team",
+          "player",
+          "day",
+          "time",
+          "at"
+        ],
+        "title": "Event"
+      },
+      "Events": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "The newest first."
+          },
+          "more": {
+            "type": "boolean",
+            "title": "More",
+            "description": "Whether there are older ones: ask again with before = the last id here."
+          }
+        },
+        "type": "object",
+        "required": [
+          "events",
+          "more"
+        ],
+        "title": "Events"
       },
       "ForGame": {
         "properties": {
@@ -5822,6 +7599,34 @@
             "title": "Setup Stamp",
             "description": "The stamp of the setup the world runs, as GET /api/game/pairing/setup gave it. Left out by a game that keeps none: nothing is then checked."
           },
+          "stats": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stats",
+            "description": "What each player who is online has done, for the scores (GET /api/game/scores) and the Events page's stats: each with \"id\" and \"name\" (the player's Minecraft id and name), \"xp\" (the experience points they hold now), \"xp_earned\" (the experience they have picked up that counts for the score: not what a spawner's mobs dropped; since mod 2.51.0, and 0 from an older game), \"mob_kills\" (since mod 2.51.0 without a spawner's mobs), \"player_kills\", \"deaths\" (the game's own counts for them in this world) and \"life_ticks\" (ticks played since they last died). The app keeps the last it heard of each player. Since mod 2.50.0; left out by an older game, and experience and combat then score nothing."
+          },
+          "events": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Events",
+            "description": "What has happened that everyone may know, for the timeline (GET /api/game/events): each with \"id\" (its own, made by the game), \"kind\" (\"death\", \"boss\", \"travel\", \"lunar\"), \"text\" (the line to show), and where they apply \"player\" (whom it is about) and \"once\" (only the first event with this is kept: \"travel:the_nether:1\"). The game sends each until a heartbeat carrying it is answered, and the app takes an id once. Since mod 2.50.0.",
+            "default": []
+          },
           "results": {
             "items": {
               "$ref": "#/components/schemas/OrderResult"
@@ -5838,6 +7643,32 @@
           "world_id"
         ],
         "title": "Heartbeat"
+      },
+      "History": {
+        "properties": {
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/Series"
+            },
+            "type": "array",
+            "title": "Series",
+            "description": "What a graph can draw of the points, in the order to offer them."
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "type": "array",
+            "title": "Points",
+            "description": "Each team's score and what it was made of, every five minutes of the game running, oldest first. A long history is thinned evenly, and always ends with the newest."
+          }
+        },
+        "type": "object",
+        "required": [
+          "series",
+          "points"
+        ],
+        "title": "History"
       },
       "Hive": {
         "properties": {
@@ -6009,6 +7840,22 @@
           },
           "chest": {
             "$ref": "#/components/schemas/Chest"
+          },
+          "limits": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Limited"
+                },
+                "type": "array",
+                "maxItems": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limits",
+            "description": "Everything a team may have only so many of, with how many it has. Left out by a game older than mod 2.45.0: nothing is then known of them."
           }
         },
         "type": "object",
@@ -6018,6 +7865,33 @@
           "chest"
         ],
         "title": "Holding"
+      },
+      "HostLogin": {
+        "properties": {
+          "minecraft_name": {
+            "type": "string",
+            "title": "Minecraft Name",
+            "description": "The host's Minecraft name: what they are known by in the app, and a name that always logs them in."
+          },
+          "login_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Name",
+            "description": "The name of their own choosing that also logs them in as the host; null = they have chosen none."
+          }
+        },
+        "type": "object",
+        "required": [
+          "minecraft_name",
+          "login_name"
+        ],
+        "title": "HostLogin"
       },
       "Impact": {
         "properties": {
@@ -6158,6 +8032,144 @@
           "updated_at"
         ],
         "title": "Layer"
+      },
+      "LimitNow": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "What is limited: \"computer\", \"turtle\", \"chest\"."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What it is called."
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "How many the team has placed that count against it."
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit",
+            "description": "How many it may have; null = any number."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "count",
+          "limit"
+        ],
+        "title": "LimitNow"
+      },
+      "Limited": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Kind",
+            "description": "What is limited, as the mod names it: \"chest\", \"projector\", \"enchanting_table\", \"brewing_stand\", \"computer\", \"turtle\", \"geo_scanner\", \"environment_detector\"; and, held and not placed, \"pocket_computer\", \"trespass_potion\"."
+          },
+          "count": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Count",
+            "description": "How many of them the team has placed and are counted against it."
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Limit",
+            "description": "How many it may have; 0 = any number."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "count",
+          "limit"
+        ],
+        "title": "Limited"
+      },
+      "LimitsNow": {
+        "properties": {
+          "team": {
+            "type": "integer",
+            "title": "Team",
+            "description": "The team's number."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What the team is called."
+          },
+          "limits": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LimitNow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limits",
+            "description": "Everything the team may have only so many of, with how many it has: first its hive (\"hivemind\": 1 once founded, of 1; \"hive_components\": how many of the HiveMind's four components it has made, where the game says; \"modules\": how many of the modules there are it has fitted), then what it has placed, kind by kind. Null while the game has said nothing of this team."
+          },
+          "counted": {
+            "type": "boolean",
+            "title": "Counted",
+            "description": "Whether the game has said how many of each placed thing the team has. False = only the hive's lines are there: the game is older than mod 2.45.0, or has not been restarted since it was updated."
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "name",
+          "limits",
+          "counted"
+        ],
+        "title": "LimitsNow"
+      },
+      "Line": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What is counted: \"Mob kills\"."
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "How many of it the team has."
+          },
+          "points": {
+            "type": "integer",
+            "title": "Points",
+            "description": "The points that is worth. Less than none for what costs points."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "count",
+          "points"
+        ],
+        "title": "Line"
       },
       "Listed": {
         "properties": {
@@ -6370,6 +8382,126 @@
           "username"
         ],
         "title": "Login"
+      },
+      "Look": {
+        "properties": {
+          "team": {
+            "type": "integer",
+            "title": "Team",
+            "description": "The team's number; 0 = the team of the defeated."
+          },
+          "flag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookFile"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team's flag, a PNG picture of 20 by 40 pixels; null = it has none."
+          },
+          "anthem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookFile"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its anthem, an OGG sound; null = it has none."
+          },
+          "war_cry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookFile"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its war cry, an OGG sound; null = it has none."
+          },
+          "may_change": {
+            "type": "boolean",
+            "title": "May Change",
+            "description": "Whether the one asking may change them: the team's leader, or the host. Never for the team of the defeated."
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "flag",
+          "anthem",
+          "war_cry",
+          "may_change"
+        ],
+        "title": "Look"
+      },
+      "LookFile": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The file's id: it changes when the file does, so a browser can tell a new one from the one it has."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Its file name, as it was uploaded."
+          },
+          "changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By",
+            "description": "The Minecraft name of whoever put it in place of the setup's; null = it is the one the host gave the team in the setup."
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At",
+            "description": "When they did; null with the setup's."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "changed_by",
+          "changed_at"
+        ],
+        "title": "LookFile"
+      },
+      "Looks": {
+        "properties": {
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/Look"
+            },
+            "type": "array",
+            "title": "Teams",
+            "description": "Every team of the game, in the order of their numbers, the team of the defeated first where there is one."
+          }
+        },
+        "type": "object",
+        "required": [
+          "teams"
+        ],
+        "title": "Looks"
       },
       "Machine": {
         "properties": {
@@ -6744,6 +8876,88 @@
         ],
         "title": "NewWaypoint"
       },
+      "Notice": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "What it is about, the same for as long as it waits: \"vote:12\", \"alliance:1:2\"."
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "\"vote\" (a declaration of your team waits for your vote) or \"alliance\" (a team has offered the team you lead an alliance)."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "declaration": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declaration",
+            "description": "For a vote: the declaration's id (POST /api/game/declarations/{id}/vote)."
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team",
+            "description": "For an alliance: your team's number."
+          },
+          "other": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other",
+            "description": "For an alliance: the number of the team that offered it. Accept with POST /api/game/teams/{team}/alliance/offers, refuse with DELETE /api/game/teams/{team}/alliance/offers/from/{other}."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "text"
+        ],
+        "title": "Notice"
+      },
+      "Notices": {
+        "properties": {
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            },
+            "type": "array",
+            "title": "Notices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notices"
+        ],
+        "title": "Notices"
+      },
       "Order": {
         "properties": {
           "id": {
@@ -6893,6 +9107,40 @@
         ],
         "title": "Pairing"
       },
+      "Part": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "\"experience\", \"hive\" or \"combat\"."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The part's name, to show."
+          },
+          "points": {
+            "type": "integer",
+            "title": "Points",
+            "description": "The points of this part: the sum of its lines."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/Line"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "points",
+          "lines"
+        ],
+        "title": "Part"
+      },
       "Place": {
         "properties": {
           "dimension": {
@@ -7036,6 +9284,59 @@
         ],
         "title": "Player"
       },
+      "PlayerLine": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team",
+            "description": "The number of the team the game has them on; null on none."
+          },
+          "xp": {
+            "type": "integer",
+            "title": "Xp",
+            "description": "The experience points they have earned: what counts for their team's score."
+          },
+          "mob_kills": {
+            "type": "integer",
+            "title": "Mob Kills"
+          },
+          "player_kills": {
+            "type": "integer",
+            "title": "Player Kills"
+          },
+          "deaths": {
+            "type": "integer",
+            "title": "Deaths"
+          },
+          "longest_life": {
+            "type": "integer",
+            "title": "Longest Life",
+            "description": "The longest they have lived without dying, in seconds of the game running."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "team",
+          "xp",
+          "mob_kills",
+          "player_kills",
+          "deaths",
+          "longest_life"
+        ],
+        "title": "PlayerLine"
+      },
       "PlayerLogin": {
         "properties": {
           "username": {
@@ -7164,6 +9465,109 @@
         ],
         "title": "PlayerPlace"
       },
+      "Point": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "When it was written down."
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day",
+            "description": "The day of the world it was written down on; null where the game had sent no clock."
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time",
+            "description": "Ticks into that day, 0 to 23999: 0 is six in the morning."
+          },
+          "team": {
+            "type": "integer",
+            "title": "Team"
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score"
+          },
+          "experience": {
+            "type": "integer",
+            "title": "Experience"
+          },
+          "hive": {
+            "type": "integer",
+            "title": "Hive"
+          },
+          "combat": {
+            "type": "integer",
+            "title": "Combat"
+          },
+          "xp": {
+            "type": "integer",
+            "title": "Xp",
+            "description": "Experience earned."
+          },
+          "mob_kills": {
+            "type": "integer",
+            "title": "Mob Kills"
+          },
+          "player_kills": {
+            "type": "integer",
+            "title": "Player Kills"
+          },
+          "deaths": {
+            "type": "integer",
+            "title": "Deaths"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "day",
+          "time",
+          "team",
+          "score",
+          "experience",
+          "hive",
+          "combat",
+          "xp",
+          "mob_kills",
+          "player_kills",
+          "deaths"
+        ],
+        "title": "Point"
+      },
+      "Proposed": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Text",
+            "description": "What the team declares, in a line."
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Proposed"
+      },
       "PublicConfig": {
         "properties": {
           "support_link": {
@@ -7208,6 +9612,58 @@
           "impact"
         ],
         "title": "Recommended"
+      },
+      "Record": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "\"mob_kills\", \"player_kills\", \"deaths\", \"xp\" (experience earned), \"life\" (the longest anyone has lived without dying)."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What it is the most of, to show."
+          },
+          "player": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player",
+            "description": "Who holds it; null while nobody has any."
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team",
+            "description": "Their team's number; null on none."
+          },
+          "value": {
+            "type": "integer",
+            "title": "Value",
+            "description": "How many: for \"life\", seconds of the game running."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "player",
+          "team",
+          "value"
+        ],
+        "title": "Record"
       },
       "Removed": {
         "properties": {
@@ -7441,6 +9897,56 @@
         ],
         "title": "Saved"
       },
+      "Scores": {
+        "properties": {
+          "counted": {
+            "type": "boolean",
+            "title": "Counted",
+            "description": "Whether the game has said what its players have done. False = the game running this world is older than mod 2.50.0, or has not run since: experience and combat are then all 0."
+          },
+          "teams": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TeamScore"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teams",
+            "description": "Every team but the team of the defeated, in the order of their numbers; null while the game has sent no teams."
+          }
+        },
+        "type": "object",
+        "required": [
+          "counted",
+          "teams"
+        ],
+        "title": "Scores"
+      },
+      "Series": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "What a point calls it: \"score\", \"mob_kills\"."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Its name, to show."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Series"
+      },
       "SharedTile": {
         "properties": {
           "dimension": {
@@ -7510,6 +10016,31 @@
           "host_names"
         ],
         "title": "State"
+      },
+      "Stats": {
+        "properties": {
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "type": "array",
+            "title": "Records"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerLine"
+            },
+            "type": "array",
+            "title": "Players",
+            "description": "Everyone the game has told of, by name."
+          }
+        },
+        "type": "object",
+        "required": [
+          "records",
+          "players"
+        ],
+        "title": "Stats"
       },
       "Target": {
         "properties": {
@@ -7610,6 +10141,51 @@
           "team"
         ],
         "title": "TeamNumbered"
+      },
+      "TeamScore": {
+        "properties": {
+          "team": {
+            "type": "integer",
+            "title": "Team",
+            "description": "The team's number."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "colour": {
+            "type": "string",
+            "title": "Colour",
+            "description": "Its colour, as the setup names it."
+          },
+          "defeated": {
+            "type": "boolean",
+            "title": "Defeated",
+            "description": "Whether the team is out of the game."
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "The team's score: the sum of its parts."
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/Part"
+            },
+            "type": "array",
+            "title": "Parts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "name",
+          "colour",
+          "defeated",
+          "total",
+          "parts"
+        ],
+        "title": "TeamScore"
       },
       "TheMap": {
         "properties": {
@@ -7760,6 +10336,20 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Vote": {
+        "properties": {
+          "yes": {
+            "type": "boolean",
+            "title": "Yes",
+            "description": "True to vote for it, false against."
+          }
+        },
+        "type": "object",
+        "required": [
+          "yes"
+        ],
+        "title": "Vote"
       },
       "Wanted": {
         "properties": {
@@ -8182,6 +10772,74 @@
           "setup_current"
         ],
         "title": "World"
+      },
+      "WorldFiles": {
+        "properties": {
+          "found": {
+            "type": "boolean",
+            "title": "Found",
+            "description": "Whether the app can reach the paired world's own folder on this machine: it holds the mod's data with this world's id."
+          },
+          "where": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Where",
+            "description": "Where it is: \"saves\" (the saves of the game the host plays in) or \"server\" (the dedicated server's folder); null where it was not found."
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder",
+            "description": "The folder's name; null where it was not found."
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running",
+            "description": "Whether the world is running now: its files cannot be deleted while it is."
+          }
+        },
+        "type": "object",
+        "required": [
+          "found",
+          "where",
+          "folder",
+          "running"
+        ],
+        "title": "WorldFiles"
+      },
+      "Worlds": {
+        "properties": {
+          "active": {
+            "$ref": "#/components/schemas/Active",
+            "description": "The world every page of the app shows, and the only one whose game runs."
+          },
+          "aside": {
+            "items": {
+              "$ref": "#/components/schemas/Aside"
+            },
+            "type": "array",
+            "title": "Aside",
+            "description": "The worlds put aside, the one put aside last first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "active",
+          "aside"
+        ],
+        "title": "Worlds"
       }
     }
   }

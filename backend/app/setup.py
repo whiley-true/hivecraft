@@ -246,8 +246,8 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         flag("hivecraft.colony.colony_drain_kills", "The drain can kill", True, when=when("enemy_colony_entry", "drain")),
         flag("hivecraft.colony.potion_of_trespass", "Potion of Trespass", False, when=when("enemy_colony_entry", "drain", "off")),
         number("hivecraft.colony.trespass_potions_per_team", "Potions of Trespass a team may hold (0 = unlimited)", 0, 64, 1, 4, off="unlimited", when=when("potion_of_trespass", True)),
-        number("hivecraft.offices.hive_officers", "Officers per team", 0, 50, 1, 10),
-        flag("hivecraft.offices.officers_enchant_equipment", "Officers' equipment can be enchanted", True),
+        number("hivecraft.officers.hive_officers", "Officers per team", 0, 50, 1, 10),
+        flag("hivecraft.officers.officers_enchant_equipment", "Officers' equipment can be enchanted", True),
     ]),
     ("config", "Config", [
         number("system.view_distance", "View distance (chunks)", 4, 24, 1, 10),
@@ -273,8 +273,9 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         number("system.backup_hours", "Backup every (hours of play)", 1, 48, 1, 1, when=when("backups", "play")),
         choice("system.backups_per_day", "Backups a day", {str(n): str(n) for n in BACKUPS_PER_DAY}, "1", when=when("backups", "daily")),
         choice("system.backup_at", "First backup at", {time: time for time in CLOCK}, "04:00", when=when("backups", "daily")),
-        choice("system.map_pull", "The app fetches the map", {"off": "Never", "play": "After hours of play", "real": "After real hours"}, "play"),
-        number("system.map_pull_hours", "Map pull every (hours)", 1, 48, 1, 2, when=when("map_pull", "play", "real")),
+        # on or off, and no more: the game keeps the maps up to date by itself, a player of each team a minute
+        # (mod 2.42.0). A setup from before, which said "play" or "real" and a number of hours, reads as on (known)
+        choice("system.map_pull", "The app fetches the map", {"on": "Yes", "off": "Never"}, "on"),
         flag("system.scheduled_downtime", "Scheduled downtime", False),
         choice("system.downtime_at", "Downtime starts at", {time: time for time in CLOCK}, "04:00", when=when("scheduled_downtime", True)),
         number("system.downtime_hours", "Downtime lasts (hours)", 1, 12, 1, 1, when=when("scheduled_downtime", True)),
@@ -330,7 +331,7 @@ LAYOUT: list[tuple[str, str, list[str]]] = [
     ("network", "Network and upkeep", [
         "port", "api_requests_per_minute_per_team", "api_requests_per_minute_per_computer", "api_storage_mb_per_team",
         "websocket_connections_per_team", "websockets_per_computer", "websocket_messages_per_second", "websocket_message_kb",
-        "backups", "backup_hours", "backups_per_day", "backup_at", "map_pull", "map_pull_hours",
+        "backups", "backup_hours", "backups_per_day", "backup_at", "map_pull",
         "scheduled_downtime", "downtime_at", "downtime_hours"]),
 ]
 SECTIONS: list[tuple[str, str, list[Field]]] = [(section, label, [FIELDS[name] for name in names]) for section, label, names in LAYOUT]
@@ -471,8 +472,7 @@ DESCRIPTIONS: dict[str, str] = {
     "backup_hours": "How many hours of play pass between one backup and the next. Time with nobody playing does not count.",
     "backups_per_day": "How many backups are taken each day, spread evenly through it.",
     "backup_at": "The time of the day's first backup, by the clock of the machine the game runs on.",
-    "map_pull": "Whether this app fetches the map from the game, and how often. Each player's own JourneyMap is fetched, from their own game while they are online: a map to a player, of what that player has seen, shown on the app's Maps page.",
-    "map_pull_hours": "How many hours pass between one fetch of every online player's map and the next. Between those, one player of each team is asked for what changed every minute, each in turn, so a team's map stays fresh; this is the fetch that catches everyone up.",
+    "map_pull": "Whether this app fetches the map from the game. Each player's own JourneyMap is fetched, from their own game while they are online, and kept up to date by itself: every minute one player of each team is asked for what changed, each in turn. It makes the team's map on the app's Map page.",
     "scheduled_downtime": "Whether the game closes for a while at the same time every day, so nobody can play then: a nightly break, for example.",
     "downtime_at": "When the daily downtime begins, by the clock of the machine the game runs on.",
     "downtime_hours": "How long the game stays closed each day.",
@@ -580,8 +580,7 @@ SAYS: dict[str, dict[str, str]] = {
     "capturable_turtles": {"true": "On: a turtle can be captured by another team.", "false": "Off: a turtle always stays its team's."},
     "backups": {"off": "Off: the world is never backed up by itself.", "play": "A backup is taken after every so many hours of play.",
                 "daily": "Backups are taken at set times every day."},
-    "map_pull": {"off": "Never: the app shows no maps.", "play": "The maps are fetched after every so many hours of play.",
-                 "real": "The maps are fetched after every so many real hours, played or not."},
+    "map_pull": {"on": "The maps are fetched, and kept up to date as the players play.", "off": "Never: the app shows no maps."},
     "scheduled_downtime": {"true": "On: the game stops for a while every day.", "false": "Off: the game runs whenever the server does."},
 }
 assert set(SAYS) <= set(FIELDS)
@@ -612,7 +611,7 @@ CHANGEABLE = LIVE | {
     "raids", "raid_types", *(f"{raid}_{rule}" for raid in RAID_DEFAULTS for rule in RAID_RULES), "raid_nights_average", "raid_nights_minimum", "max_raiders", "raiders_break_blocks", "raiders_break_doors",
     "port", "api_requests_per_minute_per_team", "api_requests_per_minute_per_computer", "api_storage_mb_per_team",
     "websocket_connections_per_team", "websockets_per_computer", "websocket_messages_per_second", "websocket_message_kb",
-    "backups", "backup_hours", "backups_per_day", "backup_at", "map_pull", "map_pull_hours",
+    "backups", "backup_hours", "backups_per_day", "backup_at", "map_pull",
     "scheduled_downtime", "downtime_at", "downtime_hours",
 }
 assert LIVE <= CHANGEABLE <= set(FIELDS)

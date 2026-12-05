@@ -182,6 +182,7 @@ PARTS = {
     "energy": [(1, "advancedperipherals:energy_detector", "Energy Detector"), (2, "mekanism:energy_tablet", "Energy Tablet")],
     "colony": [(1, "advancedperipherals:colony_integrator", "Colony Integrator"), (2, "minecolonies:clipboard", "Clipboard")],
     "survey": [(1, "advancedperipherals:geo_scanner", "Geo Scanner"), (2, "minecraft:map", "Empty Map")],
+    "mapping": [(1, "minecraft:cartography_table", "Cartography Table"), (2, "minecraft:spyglass", "Spyglass")],
     "transit": [(1, "create:track_station", "Train Station"), (2, "minecraft:detector_rail", "Detector Rail")],
     "audio": [(1, "computercraft:speaker", "Speaker"), (2, "minecraft:note_block", "Note Block")],
     "magic": [(1, "minecraft:enchanting_table", "Enchanting Table"), (2, "minecraft:brewing_stand", "Brewing Stand")],
@@ -211,6 +212,7 @@ MODULES = [
     ("energy", "Energy", False, [], "Watch the hive's power"),
     ("colony", "Colony", False, [], "Citizens, requests and what the builders need"),
     ("survey", "Survey", False, [], "A map of what your scanners and turtles have found"),
+    ("mapping", "Mapping", False, [], "Plot masks of chunks and blocks from the hive"),
     ("transit", "Transit", False, [], "Your trains: where they are and where they go"),
     ("audio", "Audio", False, [], "Sound at the hive through its speakers: announcements, alarms and music"),
     ("magic", "Magic", False, [], "Needed for automated enchanting and brewing"),
@@ -417,6 +419,50 @@ def chest(team: int, db: Session = Depends(session), who: Login = Depends(signed
     return ChestNow(team=team, name=found["name"], chest=holding["chest"] if holding else None)
 
 
+# what a team may have only so many of, as the mod names each kind (TeamLimits.Kind) and as it is shown
+LIMITED = {"chest": "Team chests", "projector": "Force field projectors", "enchanting_table": "Energized Enchanting Tables", "brewing_stand": "Energized Brewing Stands",
+           "computer": "Computers (all kinds)", "turtle": "Turtles (all kinds)", "geo_scanner": "Geo Scanners",
+           "environment_detector": "Environment Detectors", "pocket_computer": "Pocket computers (all kinds)", "trespass_potion": "Potions of Trespass"}
+
+
+class LimitNow(BaseModel):
+    kind: str = Field(description='What is limited: "computer", "turtle", "chest".')
+    name: str = Field(description="What it is called.")
+    count: int = Field(description="How many the team has placed that count against it.")
+    limit: int | None = Field(description="How many it may have; null = any number.")
+
+
+class LimitsNow(BaseModel):
+    team: int = Field(description="The team's number.")
+    name: str = Field(description="What the team is called.")
+    limits: list[LimitNow] | None = Field(description='Everything the team may have only so many of, with how many it has: first its hive ("hivemind": 1 once founded, of 1; "hive_components": how many of the HiveMind\'s four components it has made, where the game says; "modules": how many of the modules there are it has fitted), then what it has placed, kind by kind. Null while the game has said nothing of this team.')
+    counted: bool = Field(description="Whether the game has said how many of each placed thing the team has. False = only the hive's lines are there: the game is older than mod 2.45.0, or has not been restarted since it was updated.")
+
+
+@router.get("/{team}/limits", response_model=LimitsNow, summary="What a team has of the things it may have only so many of", responses=SEEN)
+def limits(team: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> LimitsNow:
+    """For the players of the team of this number, and the host: every kind of thing a team is limited in
+    (team chests, force field projectors, energized tables and stands, computers, turtles, geo scanners and
+    environment detectors), with how many the team has placed and how many it may, as the game last sent
+    them with its heartbeat. What counts is what a player of the team placed: a thing that is gone is
+    struck off the next time the team places one of its kind. Computers and turtles are each counted
+    together, normal and advanced: the limit is on both. Pocket computers and Potions of Trespass (since
+    mod 2.46.0) are counted where they are held: on the team's players, in their backpacks and in its team
+    chest. Before those come the hive's own: the one
+    HiveMind, its four components, and the modules fitted. Never shown to another team."""
+    found, holding = holding_of(db, who, team)
+    if holding is None:
+        return LimitsNow(team=team, name=found["name"], limits=None, counted=False)
+    hive = holding["hive"]
+    rows = [LimitNow(kind="hivemind", name="HiveMind", count=1 if hive["founded"] else 0, limit=1)]
+    if hive.get("components") is not None:
+        rows.append(LimitNow(kind="hive_components", name="HiveMind components made", count=len(hive["components"]), limit=len(HIVE_PARTS)))
+    rows.append(LimitNow(kind="modules", name="Modules fitted", count=len(set(hive["modules"])), limit=len(MODULES)))
+    said = holding.get("limits")
+    rows += [LimitNow(kind=each["kind"], name=LIMITED.get(each["kind"], each["kind"].replace("_", " ").capitalize()), count=each["count"], limit=each["limit"] or None) for each in said or []]
+    return LimitsNow(team=team, name=found["name"], limits=rows, counted=said is not None)
+
+
 @router.get("/{team}/hive", response_model=HiveCard, summary="A team's hive and its modules", responses=SEEN)
 def hive(team: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> HiveCard:
     """For the players of the team of this number, and the host: whether the team has founded its hive (woken
@@ -532,6 +578,21 @@ def withdraw(team: int, to: int, db: Session = Depends(session), who: Login = De
     if team not in other.get("offers", []):
         raise HTTPException(status_code=409, detail=f'Your team has made {other["name"]} no offer.')
     return order(db, link, who, "ally_withdraw", team=team, to=to)
+
+
+@router.delete("/{team}/alliance/offers/from/{other}", response_model=Order, summary="Refuse an alliance another team has offered", responses=REFUSALS)
+def refuse(team: int, other: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> Order:
+    """For the leader of the team of this number, where the setup has alliances that can change: refuses
+    the alliance the team numbered "other" has offered theirs (that team is among this one's "offers", in
+    GET /api/game/teams). The offer is taken back, as if the team that made it had withdrawn it; it may
+    offer again. 409 where there is no such offer. Answers with the order, waiting."""
+    link, teams = running(db)
+    mine_ = team_of(teams, team)
+    theirs = team_of(teams, other)
+    changing(db, teams, who, team)
+    if other not in mine_.get("offers", []):
+        raise HTTPException(status_code=409, detail=f'{theirs["name"]} has made your team no offer.')
+    return order(db, link, who, "ally_withdraw", team=other, to=team)
 
 
 @router.delete("/{team}/alliance", response_model=Order, summary="Take a team out of its alliance", responses=REFUSALS)

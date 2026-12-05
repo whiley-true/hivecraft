@@ -64,6 +64,30 @@ def found(db: Session, file_id: int) -> Response:
     return Response(content=file.data, media_type=KINDS[file.kind][0], headers={"Cache-Control": "private, max-age=3600"})
 
 
+def kept(db: Session, kind: str, name: str, data: bytes) -> TeamFile:
+    """A file of this kind, checked and added to the database (not committed): a 422 or 413 for one that is
+    not what its kind has to be. Shared by the host's upload here and a team leader's (teamlook.py)."""
+    if kind not in KINDS:
+        raise HTTPException(status_code=422, detail=f"The kind is one of {', '.join(KINDS)}.")
+    name = name.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="The file needs a name.")
+    _, starts, most = KINDS[kind]
+    if len(data) > most:
+        raise HTTPException(status_code=413, detail=f"{WORDS[kind]} of {most // 1024} KB at most.")
+    if not data.startswith(starts):
+        raise HTTPException(status_code=422, detail=f"{WORDS[kind]}: this file is not one.")
+    if kind == "flag" and (data[12:16] != b"IHDR" or (int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")) != BANNER):
+        raise HTTPException(status_code=422, detail=f"A flag is {BANNER[0]} by {BANNER[1]} pixels, the size of a banner's face: this picture is not.")
+    file = TeamFile(kind=kind, name=name, data=data, uploaded_at=now())
+    try:
+        db.add(file)
+        db.flush()
+    except SQLAlchemyError as problem:
+        raise HTTPException(status_code=503, detail="The database is not answering.") from problem
+    return file
+
+
 @router.put("/setup/files", response_model=Uploaded, summary="Upload a team's flag, anthem or war cry",
             responses={**HOSTS, **DOWN, 413: {"description": "The file is larger than its kind may be."},
                        422: {"description": "The kind is not one there is, the name is empty, or the file is not a PNG picture (flag) or an OGG sound (anthem, war cry), or a flag is not 20 by 40 pixels."}})
@@ -74,26 +98,12 @@ async def upload(request: Request, kind: str = Query(description='"flag" (a PNG 
     A flag has to be the size of a Minecraft banner's face already, 20 pixels across and 40 down: the Set up
     game page cuts and sizes the host's picture to that before it sends it. The answer's id and name go into the team in the setup, as its "flag", "anthem" or "war_cry" (PUT
     /api/game/setup); uploading alone changes no setup. Needs the host's login."""
-    if kind not in KINDS:
-        raise HTTPException(status_code=422, detail=f"The kind is one of {', '.join(KINDS)}.")
-    name = name.replace("\\", "/").rsplit("/", 1)[-1].strip()
-    if not name:
-        raise HTTPException(status_code=422, detail="The file needs a name.")
-    _, starts, most = KINDS[kind]
-    data = await request.body()
-    if len(data) > most:
-        raise HTTPException(status_code=413, detail=f"{WORDS[kind]} of {most // 1024} KB at most.")
-    if not data.startswith(starts):
-        raise HTTPException(status_code=422, detail=f"{WORDS[kind]}: this file is not one.")
-    if kind == "flag" and (data[12:16] != b"IHDR" or (int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")) != BANNER):
-        raise HTTPException(status_code=422, detail=f"A flag is {BANNER[0]} by {BANNER[1]} pixels, the size of a banner's face: this picture is not.")
-    file = TeamFile(kind=kind, name=name, data=data, uploaded_at=now())
+    file = kept(db, kind, name, await request.body())
     try:
-        db.add(file)
         db.commit()
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem
-    return Uploaded(id=file.id, name=file.name, kind=file.kind, size=len(data))
+    return Uploaded(id=file.id, name=file.name, kind=file.kind, size=len(file.data))
 
 
 @router.get("/setup/files/{file_id}", summary="A team's file, for the host", response_class=Response,

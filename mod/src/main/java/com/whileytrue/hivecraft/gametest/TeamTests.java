@@ -271,6 +271,12 @@ public class TeamTests {
             com.google.gson.JsonArray made = com.whileytrue.hivecraft.world.TeamReport.holdings(server).get(0).getAsJsonObject().getAsJsonObject("hive").getAsJsonArray("components");
             helper.assertTrue(made.contains(new com.google.gson.JsonPrimitive("power")) && !made.contains(new com.google.gson.JsonPrimitive("computer")),
                     "the app is told which of the HiveMind's components a team has made, though it holds them no longer");
+            com.google.gson.JsonArray limited = com.whileytrue.hivecraft.world.TeamReport.holdings(server).get(0).getAsJsonObject().getAsJsonArray("limits");
+            helper.assertTrue(limited.size() == com.whileytrue.hivecraft.world.TeamLimits.Kind.values().length + 2
+                    && limited.get(limited.size() - 2).getAsJsonObject().get("kind").getAsString().equals("pocket_computer")
+                    && limited.get(limited.size() - 1).getAsJsonObject().get("kind").getAsString().equals("trespass_potion")
+                    && limited.get(0).getAsJsonObject().get("kind").getAsString().equals("chest") && limited.get(0).getAsJsonObject().get("count").getAsInt() >= 0
+                    && limited.get(0).getAsJsonObject().get("limit").getAsInt() >= 0, "the app is told what a team has of everything it may have only so many of");
             // and the waypoints the app lists reach those they are for: a player's own, and their team's
             com.google.gson.JsonArray listed = com.whileytrue.hivecraft.world.AppLink.waypoints("{\"status\": \"ok\", \"waypoints\": ["
                     + "{\"id\": 1, \"name\": \"Mine\", \"rgb\": 255, \"dimension\": \"overworld\", \"x\": 5, \"z\": -6, \"scope\": \"personal\", \"owner\": \"steve\", \"team\": null},"
