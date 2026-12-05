@@ -1,0 +1,36 @@
+{
+  "replace": false,
+  "values": [
+    "hivecraft:team_chest",
+    "hivecraft:hivemind",
+    "hivecraft:hivemind_power_component",
+    "hivecraft:hivemind_computer_component",
+    "hivecraft:hivemind_storage_component",
+    "hivecraft:hivemind_peripheral_component",
+    "hivecraft:reinforced_glass",
+    {
+      "id": "hivecraft:backpack_manager",
+      "required": false
+    },
+    {
+      "id": "hivecraft:colony_bridge",
+      "required": false
+    },
+    {
+      "id": "hivecraft:ar_controller",
+      "required": false
+    },
+    {
+      "id": "hivecraft:energized_anvil",
+      "required": false
+    },
+    {
+      "id": "hivecraft:energized_enchanting_table",
+      "required": false
+    },
+    {
+      "id": "hivecraft:energized_brewing_stand",
+      "required": false
+    }
+  ]
+}

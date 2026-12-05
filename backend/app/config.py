@@ -19,6 +19,14 @@ class Settings(BaseSettings):
     db_port: int = 5433
     static_dir: str = ""  # the built frontend; empty = the API alone (dev: Vite serves the frontend)
     wiki_dir: str = ""  # the wiki's Markdown files; empty = wiki/ at the top of the repo
+    # the Minecraft names found on the host's machine, separated by commas, offered when the host's login is
+    # first made. cli.py start fills it in for the container; empty = the app looks in Prism Launcher itself
+    host_names: str = ""
+    # the host's machine, as cli.py start read it for the container (performance.py): the processor's threads,
+    # the machine's memory, and the memory the game is given. 0 = not read
+    machine_threads: int = 0
+    machine_memory_gb: int = 0
+    game_memory_gb: int = 0
 
     @property
     def wiki_path(self) -> Path:

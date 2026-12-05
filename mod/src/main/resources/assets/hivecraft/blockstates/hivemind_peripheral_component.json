@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "hivecraft:block/hivemind_peripheral_component"
+    },
+    "facing=east": {
+      "model": "hivecraft:block/hivemind_peripheral_component",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "hivecraft:block/hivemind_peripheral_component",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "hivecraft:block/hivemind_peripheral_component",
+      "y": 270
+    }
+  }
+}

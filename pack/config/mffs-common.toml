@@ -1,0 +1,3 @@
+[general]
+	#Give players a copy of the MFFS guidebook when they first join a world
+	giveGuidebookOnFirstJoin = false

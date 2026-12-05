@@ -1,0 +1,220 @@
+/* The app's look: a sidebar on the left and pages made of cards, as v1 had (../v1/hive-craft/frontend/src/
+   styles.css). What only one page uses is in that page's own <style>.
+
+   Three sets of colours, chosen by data-theme on <html> (App.vue): light, a player's unless they choose
+   dark on the Settings page (dark is v1's colours); and host, which the host's pages always have, so they
+   are never taken for a player's. */
+:root {
+  --bg: #f3f4f7;
+  --panel: #ffffff;
+  --panel-2: #eef0f4;
+  --border: #d5d9e2;
+  --text: #1b2130;
+  --muted: #5d667c;
+  --accent: #a86400;
+  --accent-2: #1c64c8;
+  --danger: #c22f2f;
+  --ok: #1b7f45;
+  --online: #1fb257; /* a world's light while its game runs */
+  --offline: #c6cbd5; /* and while it does not: light grey */
+  --on-accent: #ffffff; /* text on an accent-filled button */
+  --hover: rgba(0, 0, 0, 0.04);
+  --ok-line: color-mix(in srgb, var(--ok) 35%, var(--panel));
+  --accent-line: color-mix(in srgb, var(--accent) 35%, var(--panel));
+  --danger-line: color-mix(in srgb, var(--danger) 35%, var(--panel));
+  color-scheme: light;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+}
+:root[data-theme="dark"] {
+  --bg: #0f1115;
+  --panel: #171a21;
+  --panel-2: #1f232c;
+  --border: #2b303b;
+  --text: #e6e8ee;
+  --muted: #8b93a7;
+  --accent: #f2b544;
+  --accent-2: #4ea1ff;
+  --danger: #ff6b6b;
+  --ok: #5ed38a;
+  --online: #5ed38a;
+  --offline: #aeb4c2;
+  --on-accent: #1a1200;
+  --hover: rgba(255, 255, 255, 0.04);
+  color-scheme: dark;
+}
+:root[data-theme="host"] {
+  --bg: #0f1220;
+  --panel: #171b2e;
+  --panel-2: #20263f;
+  --border: #303858;
+  --text: #e7e9f5;
+  --muted: #929bbb;
+  --accent: #a394ff;
+  --accent-2: #5cc8ff;
+  --danger: #ff6b6b;
+  --ok: #5ed38a;
+  --online: #5ed38a;
+  --offline: #aeb4c2;
+  --on-accent: #130d38;
+  --hover: rgba(255, 255, 255, 0.05);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; }
+body { margin: 0; }
+a { color: var(--accent-2); }
+
+/* --- shell with collapsible left sidebar --- */
+.shell { display: flex; height: 100%; }
+.sidebar {
+  width: 210px; flex: 0 0 auto; display: flex; flex-direction: column; background: var(--panel);
+  border-right: 1px solid var(--border); transition: width 0.15s ease; overflow: hidden;
+}
+.shell.collapsed .sidebar { width: 56px; }
+.sidebar .brand { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px; border-bottom: 1px solid var(--border); min-height: 46px; }
+.sidebar .brand a { text-decoration: none; color: var(--text); border-radius: 4px; }
+.sidebar .brand h1 { margin: 0; font-size: 15px; letter-spacing: 0.04em; white-space: nowrap; }
+.sidebar .brand h1 span { color: var(--accent); }
+.sidebar .brand a:hover h1 em { color: var(--accent); }
+.sidebar .brand h1 em { font-style: normal; }
+.sidebar .brand h1 i { font-style: normal; }
+/* folded, the name is its two first letters under the button: still the way home */
+.shell.collapsed .sidebar .brand { flex-direction: column; }
+.shell.collapsed .sidebar .brand h1 i { display: none; }
+.sidebar .collapse { font: inherit; width: 30px; height: 28px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); border-radius: 6px; cursor: pointer; flex: 0 0 auto; }
+.sidebar .collapse:hover { color: var(--text); border-color: var(--accent); }
+.sidebar .nav { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
+/* the player's world, under the name: its light, then its name; folded, the light alone */
+.sidebar .world .led { width: 11px; height: 11px; }
+.sidebar .world { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+.sidebar .world .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell.collapsed .sidebar .world { justify-content: center; padding: 9px 0; }
+.shell.collapsed .sidebar .world .label { display: none; }
+/* the pages sit at the foot of the sidebar: the first is pushed down, and they scroll when the wiki has
+   more pages than fit */
+.sidebar .nav.pages { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.sidebar .nav.pages > .first { margin-top: auto; }
+.sidebar .nav a, .sidebar .nav button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; text-decoration: none;
+  color: var(--muted); border: 1px solid transparent; border-radius: 6px; white-space: nowrap;
+}
+.sidebar .nav button { font: inherit; background: none; cursor: pointer; text-align: left; }
+.sidebar .nav a:hover, .sidebar .nav button:hover { color: var(--text); background: var(--panel-2); }
+.sidebar .nav a.active { color: var(--text); background: var(--panel-2); border-color: var(--border); }
+.sidebar .nav .icon { width: 18px; text-align: center; flex: 0 0 auto; color: var(--accent); font-weight: 700; }
+.sidebar .nav a .label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.shell.collapsed .sidebar .nav a, .shell.collapsed .sidebar .nav button { justify-content: center; padding: 7px 0; }
+.shell.collapsed .sidebar .nav .label { display: none; }
+/* the wiki's pages, under the Wiki link: smaller, set in from it, a small heading over each category */
+.sidebar .nav .sub { display: flex; flex-direction: column; gap: 1px; margin-left: 17px; padding-left: 9px; border-left: 1px solid var(--border); }
+.sidebar .nav .sub a { padding: 4px 8px; font-size: 13px; }
+.sidebar .nav .sub h2 { margin: 8px 0 2px; padding: 0 8px; font-size: 10px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell.collapsed .sidebar .nav .sub { display: none; }
+.content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* a narrow screen has no room for the sidebar's words: it is the strip of icons whatever was chosen */
+@media (max-width: 700px) {
+  .shell .sidebar { width: 56px; }
+  .sidebar .brand h1 i, .sidebar .nav .label, .sidebar .nav .sub, .sidebar .world .label { display: none; }
+  .sidebar .world { justify-content: center; padding: 9px 0; }
+  .sidebar .nav a, .sidebar .nav button { justify-content: center; padding: 7px 0; }
+  .sidebar .collapse { display: none; }
+  .sidebar .brand { justify-content: center; }
+}
+
+/* --- the host's shell: a bar across the top instead of the sidebar --- */
+.host-shell { display: flex; flex-direction: column; height: 100%; }
+.topbar {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 18px; min-height: 48px; padding: 6px 20px;
+  background: var(--panel); border-bottom: 1px solid var(--border); border-top: 3px solid var(--accent);
+}
+.topbar .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); border-radius: 4px; }
+.topbar .brand h1 { margin: 0; font-size: 15px; letter-spacing: 0.04em; white-space: nowrap; }
+.topbar .brand h1 span { color: var(--accent); }
+.topbar .brand .badge { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav a { padding: 6px 12px; text-decoration: none; color: var(--muted); border: 1px solid transparent; border-radius: 6px; }
+.topbar nav a:hover { color: var(--text); background: var(--panel-2); }
+.topbar nav a.active { color: var(--text); background: var(--panel-2); border-color: var(--border); }
+/* the world, and whether its game is running: in the middle of the bar, on every page of the host's */
+.topbar .game { margin-left: auto; display: flex; align-items: center; gap: 9px; min-width: 0; padding: 4px 6px 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel-2); white-space: nowrap; }
+.topbar .game .led { width: 11px; height: 11px; }
+.topbar .game .world-name { overflow: hidden; text-overflow: ellipsis; }
+.topbar .game .state { color: var(--muted); }
+.topbar .game.ok { border-color: var(--ok-line); }
+.topbar .game.ok .state { color: var(--ok); font-weight: 600; }
+.topbar .game.warn .state { color: var(--accent); font-weight: 600; }
+.topbar .game.err .state { color: var(--danger); }
+.topbar .game.frozen { border-color: color-mix(in srgb, var(--accent-2) 45%, var(--panel)); }
+.topbar .game.frozen .state { color: var(--accent-2); font-weight: 600; }
+.topbar .game button { padding: 3px 12px; border-radius: 999px; background: var(--panel); }
+.topbar .game button.on { background: var(--accent-2); border-color: var(--accent-2); color: var(--on-accent); font-weight: 600; }
+.led.frozen { background: var(--accent-2); box-shadow: 0 0 6px var(--accent-2); }
+.led.held { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.topbar .who { margin-left: 4px; display: flex; align-items: center; gap: 12px; min-width: 0; }
+@media (max-width: 900px) {
+  .topbar .game .world-name { display: none; }
+}
+.topbar .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .who button { padding: 5px 10px; white-space: nowrap; }
+
+/* --- pages / cards / forms --- */
+.page { flex: 1; min-height: 0; overflow: auto; padding: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; }
+/* a page's cards are as wide as the page: nothing is held to a narrower column */
+.page-head h1 { margin: 0 0 4px; font-size: 20px; }
+.page-head p { margin: 0; color: var(--muted); }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.card h2 { margin: 0 0 12px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.card-head { margin-bottom: 10px; }
+.card-head h2 { margin: 0; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+input, select, textarea, button.primary, button.secondary, a.primary, a.secondary {
+  font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: 6px; padding: 7px 9px;
+}
+input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; padding: 0; vertical-align: middle; }
+input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+button.primary, a.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); cursor: pointer; font-weight: 600; text-decoration: none; }
+button.secondary, a.secondary { cursor: pointer; text-decoration: none; }
+button.secondary:hover, a.secondary:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+/* a setting that cannot be changed: greyed out */
+input:disabled, select:disabled, textarea:disabled { opacity: 0.45; cursor: not-allowed; }
+.hint { color: var(--muted); font-size: 12px; margin: 0; }
+.muted { color: var(--muted); }
+.panel { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin: 0 0 14px; background: var(--panel-2); }
+.panel input, .panel select { background: var(--panel); }
+.mono, code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+code { background: var(--bg); border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; font-size: 12px; }
+.btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.empty { color: var(--muted); padding: 40px; text-align: center; width: 100%; }
+.err { color: var(--danger); }
+.ok { color: var(--ok); }
+.warn { color: var(--accent); }
+
+table.list { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.list th, table.list td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+table.list tr:last-child td { border-bottom: 0; }
+table.list th { color: var(--muted); font-weight: 500; }
+table.list td.name { font-weight: 600; }
+.table-wrap { overflow-x: auto; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: var(--panel-2); border: 1px solid var(--border); white-space: nowrap; }
+.badge.ok { color: var(--ok); border-color: var(--ok-line); }
+.badge.warn { color: var(--accent); border-color: var(--accent-line); }
+.badge.err { color: var(--danger); border-color: var(--danger-line); }
+
+.led { display: inline-block; flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 15%, transparent); }
+.led.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+.led.dim { background: var(--muted); box-shadow: none; }
+/* a world's light: green while its game runs, light grey while it does not */
+.led.world-on { background: var(--online); box-shadow: 0 0 6px var(--online); }
+.led.world-off { background: var(--offline); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); } /* an edge, so it shows on a grey box too */
+
+/* facts: a grid of label-over-value cells, so they line up however many fit a row */
+dl.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 24px; margin: 0; }
+dl.facts div { min-width: 0; }
+dl.facts dt { color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+dl.facts dd { margin: 0; display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }

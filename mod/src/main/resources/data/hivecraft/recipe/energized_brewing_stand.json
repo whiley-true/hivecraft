@@ -1,0 +1,43 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "advancedperipherals"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "computercraft"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "BSB",
+    "RCR",
+    "OWO"
+  ],
+  "key": {
+    "B": {
+      "tag": "c:rods/blaze"
+    },
+    "S": {
+      "item": "minecraft:brewing_stand"
+    },
+    "R": {
+      "tag": "c:storage_blocks/redstone"
+    },
+    "C": {
+      "item": "advancedperipherals:peripheral_casing"
+    },
+    "O": {
+      "tag": "minecraft:stone_crafting_materials"
+    },
+    "W": {
+      "item": "computercraft:wired_modem"
+    }
+  },
+  "result": {
+    "id": "hivecraft:energized_brewing_stand",
+    "count": 1
+  }
+}

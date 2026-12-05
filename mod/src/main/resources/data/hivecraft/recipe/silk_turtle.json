@@ -1,0 +1,19 @@
+{
+  "neoforge:conditions": [{"type": "neoforge:mod_loaded", "modid": "computercraft"}],
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {"type": "neoforge:components", "items": "computercraft:turtle_advanced", "components": {}, "strict": true},
+    {"type": "hivecraft:enchanted", "item": "minecraft:diamond_pickaxe", "enchantment": "minecraft:silk_touch"}
+  ],
+  "result": {
+    "id": "computercraft:turtle_advanced",
+    "count": 1,
+    "components": {
+      "computercraft:right_turtle_upgrade": {
+        "id": "hivecraft:silk_pickaxe",
+        "components": {"minecraft:enchantments": {"levels": {"minecraft:silk_touch": 1}}}
+      }
+    }
+  }
+}

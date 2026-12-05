@@ -1,0 +1,29 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "hivecraft:backpack_manager",
+      "required": false
+    },
+    {
+      "id": "hivecraft:colony_bridge",
+      "required": false
+    },
+    {
+      "id": "hivecraft:ar_controller",
+      "required": false
+    },
+    {
+      "id": "hivecraft:energized_anvil",
+      "required": false
+    },
+    {
+      "id": "hivecraft:energized_enchanting_table",
+      "required": false
+    },
+    {
+      "id": "hivecraft:energized_brewing_stand",
+      "required": false
+    }
+  ]
+}

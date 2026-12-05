@@ -1,0 +1,33 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "advancedperipherals"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "computercraft"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " A ",
+    "BCB"
+  ],
+  "key": {
+    "A": {
+      "item": "advancedperipherals:smart_glasses"
+    },
+    "B": {
+      "item": "computercraft:monitor_advanced"
+    },
+    "C": {
+      "item": "hivecraft:advanced_module_casing"
+    }
+  },
+  "result": {
+    "id": "hivecraft:ar_module",
+    "count": 1
+  }
+}

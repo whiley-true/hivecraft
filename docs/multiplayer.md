@@ -32,7 +32,8 @@ stream.
 - X-ray: honour rules.
 - Offline raiding: handled by rules and claim protection.
 - Server load: per-hive limits and rate limits.
-- The host is trusted and sees everything; players get keys for the UI.
+- The host is trusted and sees everything; players get keys for the UI. Teams build their tools against
+  the host's API with a key of their team; no team runs an API of its own (decided 2026-12-02, `v2.md`).
 - Teams are decided at setup.
 
 ## Still open
@@ -47,8 +48,17 @@ stream.
 
 ## Where the v2 instance stands against this
 
-The `HiveCraft v2` instance is a copy of v1's, so it does not meet the coordinate rules yet:
+The `HiveCraft v2` instance is a copy of v1's. Since 2026-12-01 the mod closes the first two gaps (what it
+changes, place by place, is in `mod/README.md`); none of it has been checked in game yet:
 
-- JourneyMap (a minimap and full map with coordinates) and FTB Chunks' map are still in the pack.
-- `reducedDebugInfo` is off (it is a game rule on the server and an option on the client).
-- It is a single-player instance; there is no dedicated server.
+- JourneyMap is the only map, with every coordinate display taken off by the mod. FTB Chunks stays for
+  claims and force loading; its map, minimap and waypoints are switched off. JourneyMap's waypoints are
+  switched off too, until HiveCraft has its own.
+- `reducedDebugInfo` is put on by the mod each time a world set up on the Host Game screen starts.
+- Not looked at: other mods that print positions (MineColonies' screens, Waystones, Jade, ComputerCraft's
+  `gps`), chat and death messages.
+- Not built: waypoints for a team, an alliance or everyone, the explored-chunks rule for setting one, and
+  choosing which waypoints show from the UI.
+- Every world is opened to other players by its host's game, on the port chosen at setup. A dedicated
+  server is expected to be a main way to run a game as well; what the mod does on one so far is in
+  `mod/README.md` (the host there is an operator of level 4, or the console).

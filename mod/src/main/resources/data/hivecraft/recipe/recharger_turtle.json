@@ -1,0 +1,21 @@
+{
+  "neoforge:conditions": [
+    {"type": "neoforge:mod_loaded", "modid": "computercraft"},
+    {"type": "neoforge:mod_loaded", "modid": "cc_battery"},
+    {"type": "neoforge:mod_loaded", "modid": "advancedperipherals"}
+  ],
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {"type": "neoforge:components", "items": "computercraft:turtle_advanced", "components": {}, "strict": true},
+    {"item": "advancedperipherals:weak_automata_core"},
+    {"item": "cc_battery:battery_diamond"}
+  ],
+  "result": {
+    "id": "computercraft:turtle_advanced",
+    "count": 1,
+    "components": {
+      "computercraft:right_turtle_upgrade": {"id": "hivecraft:recharger"}
+    }
+  }
+}

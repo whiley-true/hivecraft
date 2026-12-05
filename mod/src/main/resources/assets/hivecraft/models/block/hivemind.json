@@ -1,0 +1,9 @@
+{
+  "parent": "hivecraft:block/hivemind_base",
+  "textures": {
+    "side": "hivecraft:block/hivemind_side",
+    "top": "hivecraft:block/hivemind_top",
+    "bottom": "hivecraft:block/hivemind_component_bottom",
+    "aerial": "hivecraft:block/hivemind_aerial"
+  }
+}

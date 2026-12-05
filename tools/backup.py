@@ -1,5 +1,7 @@
 """Backups of the HiveCraft v2 world: the game's world files and the database, taken and put back together.
 
+cli.py at the top of the repo is the usual way in (backup, restore, backups, wipe); this file also runs alone:
+
     python tools/backup.py create [label ...] [--force]
     python tools/backup.py restore [name] [--yes]
     python tools/backup.py wipe [--yes]
@@ -402,7 +404,7 @@ def require_idle(s: Settings) -> None:
         if others:
             raise Problem(
                 f"{others} connection(s) are open on database {s.db_name}. Stop the app first "
-                "(docker compose stop api, or close dev.cmd's API window) and close any database tool."
+                "(docker compose stop api, or close the dev API window) and close any database tool."
             )
 
 

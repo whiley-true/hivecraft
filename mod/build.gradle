@@ -1,0 +1,154 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+// Minecraft 1.21.1 ships Java 21 to players, so the mod targets Java 21.
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+neoForge {
+    version = project.neo_version
+
+    runs {
+        client {
+            client()
+        }
+
+        // The game tests in gametest/: gradlew runGameTestServer. They need MFFS, which runtimeOnly below brings.
+        gameTestServer {
+            type = "gameTestServer"
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        configureEach {
+            logLevel = org.slf4j.event.Level.INFO
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+// Mods the code is compiled against and never bundles: the pack has them. Only compat/ForceFields and
+// compat/ForceFieldPeripheral use them, and neither is loaded unless the mod is installed. Keep the
+// versions in step with the instance.
+repositories {
+    maven {
+        url = 'https://maven.squiddev.cc'
+        content { includeGroup 'cc.tweaked' }
+    }
+    maven {
+        url = 'https://ldtteam.jfrog.io/artifactory/modding'
+        content { includeGroup 'com.ldtteam' }
+    }
+    maven {
+        url = 'https://maven.shadowsoffire.dev/releases'
+        content { includeGroup 'dev.shadowsoffire' }
+    }
+    maven {
+        url = 'https://cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+    maven {
+        url = 'https://maven.ftb.dev/releases'
+        content { includeGroup 'dev.ftb.mods' }
+    }
+    maven {
+        url = 'https://maven.architectury.dev'
+        content { includeGroup 'dev.architectury' }
+    }
+}
+
+dependencies {
+    compileOnly 'cc.tweaked:cc-tweaked-1.21.1-forge-api:1.121.0'
+    // what v1's mod added (HiveKit) is written against the mods themselves, the pack's versions: CC: Tweaked's
+    // own classes (wake timers, turtles, disk space), CC: Battery (the recharging turtle), MineColonies (the
+    // Colony Bridge), Apotheosis and Placebo (the salvaging table)
+    compileOnly 'cc.tweaked:cc-tweaked-1.21.1-forge:1.121.0'
+    compileOnly 'maven.modrinth:cc-battery:1.2.0'
+    compileOnly 'com.ldtteam:minecolonies:1.1.1403-1.21.1'
+    compileOnly 'com.ldtteam:structurize:1.0.832-1.21.1'
+    compileOnly 'com.ldtteam:blockui:1.0.205-1.21.1'
+    compileOnly 'dev.shadowsoffire:Apotheosis:1.21.1-8.3.6'
+    compileOnly 'dev.shadowsoffire:Placebo:1.21.1-9.8.1'
+    // and in the development runs, so the game tests try it all against the real mods (each jar alone: their
+    // poms name dependencies on Mavens not listed here), with Curios and Patchouli, which Apotheosis needs
+    runtimeOnly 'cc.tweaked:cc-tweaked-1.21.1-forge:1.121.0'
+    runtimeOnly 'maven.modrinth:cc-battery:1.2.0'
+    runtimeOnly 'maven.modrinth:advancedperipherals:1.21.1-0.8.2a'
+    runtimeOnly 'maven.modrinth:curios:9.5.1+1.21.1'
+    runtimeOnly 'maven.modrinth:patchouli:1.21-88-neoforge'
+    runtimeOnly 'curse.maven:mob-grinding-utils-254241:6588170' // 1.1.9: the pack's liquid experience, for the energized blocks' tests
+    runtimeOnly('com.ldtteam:minecolonies:1.1.1403-1.21.1') { transitive = false }
+    runtimeOnly('com.ldtteam:structurize:1.0.832-1.21.1') { transitive = false }
+    runtimeOnly('com.ldtteam:blockui:1.0.205-1.21.1') { transitive = false }
+    runtimeOnly('com.ldtteam:domum-ornamentum:1.0.231') { transitive = false }
+    runtimeOnly('com.ldtteam:multipiston:1.2.57-1.21.1') { transitive = false }
+    runtimeOnly('dev.shadowsoffire:Apotheosis:1.21.1-8.3.6') { transitive = false }
+    runtimeOnly('dev.shadowsoffire:Placebo:1.21.1-9.8.1') { transitive = false }
+    runtimeOnly('dev.shadowsoffire:ApothicAttributes:1.21.1-2.8.1') { transitive = false }
+    runtimeOnly('dev.shadowsoffire:ApothicEnchanting:1.21.1-1.4.3') { transitive = false }
+    runtimeOnly('dev.shadowsoffire:ApothicSpawners:1.21.1-1.3.0') { transitive = false }
+    compileOnly 'maven.modrinth:mffs:5.4.44'
+    runtimeOnly 'maven.modrinth:mffs:5.4.44' // in the development runs only: nothing is bundled
+    // Sophisticated Backpacks and its core (backpack/), the pack's versions, from Modrinth
+    compileOnly 'maven.modrinth:sophisticated-backpacks:1.21.1-3.24.15.1250'
+    compileOnly 'maven.modrinth:sophisticated-core:1.21.1-1.3.50.1004'
+    runtimeOnly 'maven.modrinth:sophisticated-backpacks:1.21.1-3.24.15.1250'
+    runtimeOnly 'maven.modrinth:sophisticated-core:1.21.1-1.3.50.1004'
+    // FTB Teams (compat/FtbParties: the game's teams as its parties), with FTB Library for its colours, the
+    // pack's versions, and Architectury, which both need; each jar alone
+    compileOnly('dev.ftb.mods:ftb-teams-neoforge:2101.1.12') { transitive = false }
+    compileOnly('dev.ftb.mods:ftb-library-neoforge:2101.1.39') { transitive = false }
+    runtimeOnly('dev.ftb.mods:ftb-teams-neoforge:2101.1.12') { transitive = false }
+    runtimeOnly('dev.ftb.mods:ftb-library-neoforge:2101.1.39') { transitive = false }
+    runtimeOnly('dev.architectury:architectury-neoforge:13.0.11') { transitive = false }
+    // FTB Chunks (compat/FtbClaims: who may claim and keep chunks loaded, and how many), the pack's version
+    compileOnly('dev.ftb.mods:ftb-chunks-neoforge:2101.1.23') { transitive = false }
+    compileOnly('dev.architectury:architectury-neoforge:13.0.11') { transitive = false }
+    runtimeOnly('dev.ftb.mods:ftb-chunks-neoforge:2101.1.23') { transitive = false }
+    // Custom Raids (world/RaidRules writes its settings and its file of raids): it is on no Maven, so the
+    // development runs take the pack's own jar where a server was set up beside this folder (cli.py
+    // server-setup), or the path given as -PcustomRaidsJar=... Without it the game test for it passes unrun.
+    def customRaids = project.findProperty('customRaidsJar') ? [file(project.findProperty('customRaidsJar'))]
+            : fileTree(dir: '../server/mods', include: 'mc-custom-raids-*.jar').files.toList()
+    if (!customRaids.isEmpty() && customRaids[0].exists()) runtimeOnly files(customRaids[0])
+}
+
+// Fills the ${...} placeholders of src/main/templates (neoforge.mods.toml) from gradle.properties.
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

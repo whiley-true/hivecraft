@@ -1,0 +1,166 @@
+package com.whileytrue.hivecraft.gametest;
+
+import com.whileytrue.hivecraft.hive.HiveComponentBlock;
+import com.whileytrue.hivecraft.hive.HiveMind;
+import com.whileytrue.hivecraft.hive.HiveMindBlock;
+import com.whileytrue.hivecraft.hive.HiveModule;
+import com.whileytrue.hivecraft.HiveConfig;
+import com.whileytrue.hivecraft.hive.HiveMindBlockEntity;
+import com.whileytrue.hivecraft.hive.HiveMindBlockEntity.Offer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.energy.IEnergyStorage;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * Game tests for the HiveMind's blocks and items: {@code gradlew runGameTestServer} in mod/. They
+ * show that everything is there and can be placed, that a right click wakes a HiveMind, that an
+ * awake one makes power and offers it and its slots on every side, and how a module is fitted. The
+ * recipes and the wired network are not tested here: the test server has none of the mods they need.
+ * Only loaded by the game test server: NeoForge leaves this class alone in a normal game.
+ */
+@GameTestHolder("hivecraft")
+@PrefixGameTestTemplate(false)
+public class HiveMindTests {
+    private static final BlockPos PLACE = new BlockPos(2, 2, 2);
+
+    /** The HiveMind, its four components, the two casings and a module of every kind are items of the game. */
+    @GameTest(template = "empty", batch = "hivemind")
+    public static void everythingIsRegistered(GameTestHelper helper) {
+        helper.assertTrue(item("hivemind") instanceof BlockItem, "the HiveMind is a block with an item");
+        for (String component : HiveMind.COMPONENTS) {
+            helper.assertTrue(item("hivemind_" + component + "_component") instanceof BlockItem, component + " component is a block with an item");
+        }
+        helper.assertTrue(item("module_casing") == HiveMind.CASING.get(), "the module casing");
+        helper.assertTrue(item("advanced_module_casing") == HiveMind.ADVANCED_CASING.get(), "the advanced module casing");
+        helper.assertTrue(HiveMind.MODULES.size() == HiveModule.values().length, "a module item for every module");
+        for (HiveModule module : HiveModule.values()) {
+            Item found = item(module.itemName());
+            helper.assertTrue(found == HiveMind.MODULES.get(module).get(), module.itemName() + " is registered");
+            helper.assertFalse(found instanceof BlockItem, module.itemName() + " cannot be placed");
+            helper.assertTrue(found.getDefaultInstance().getMaxStackSize() == 1, module.itemName() + " does not stack");
+        }
+        helper.succeed();
+    }
+
+    /** A placed HiveMind is asleep and dark; awake it gives light. Every component can be placed. */
+    @GameTest(template = "empty", batch = "hivemind")
+    public static void theBlocksCanBePlaced(GameTestHelper helper) {
+        BlockState asleep = HiveMind.BLOCK.get().defaultBlockState();
+        helper.setBlock(PLACE, asleep);
+        helper.assertBlockPresent(HiveMind.BLOCK.get(), PLACE);
+        helper.assertFalse(asleep.getValue(HiveMindBlock.ACTIVE), "a placed HiveMind is asleep");
+        helper.assertTrue(asleep.getLightEmission() == 0, "and dark");
+        helper.assertTrue(asleep.setValue(HiveMindBlock.ACTIVE, true).getLightEmission() == HiveMindBlock.LIGHT, "awake, it gives light");
+        for (HiveComponentBlock component : HiveMind.COMPONENT_BLOCKS.values().stream().map(block -> block.get()).toList()) {
+            helper.setBlock(PLACE, component);
+            helper.assertBlockPresent(component, PLACE);
+        }
+        helper.succeed();
+    }
+
+    /** A right click with an empty hand wakes a HiveMind; awake it makes power, and offers it and nine slots on every side. */
+    @GameTest(template = "empty", batch = "hivemind")
+    public static void aRightClickWakesItAndItMakesPower(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        HiveMindBlockEntity mind = place(helper);
+        BlockPos at = helper.absolutePos(PLACE);
+        helper.assertTrue(mind.power().getEnergyStored() == 0, "asleep, it has made no power");
+        click(helper, player, ItemStack.EMPTY);
+        helper.assertTrue(helper.getBlockState(PLACE).getValue(HiveMindBlock.ACTIVE), "a right click wakes it");
+        helper.runAfterDelay(10, () -> {
+            for (Direction side : Direction.values()) {
+                IEnergyStorage power = helper.getLevel().getCapability(Capabilities.EnergyStorage.BLOCK, at, side);
+                IItemHandler items = helper.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, at, side);
+                helper.assertTrue(power != null && power.canExtract() && !power.canReceive(), "power can be drawn from the " + side + " side, and not put in");
+                helper.assertTrue(items != null && items.getSlots() == HiveMindBlockEntity.SLOTS, "nine slots on the " + side + " side");
+            }
+            int made = mind.power().getEnergyStored();
+            int rate = HiveConfig.HIVEMIND_POWER.get();
+            helper.assertTrue(made >= rate * 5 && made <= rate * 12, "awake, it makes its power each tick: " + made);
+            helper.assertTrue(mind.power().extractEnergy(rate, false) == rate, "and gives it up when asked");
+            IItemHandler items = mind.items();
+            helper.assertTrue(items.insertItem(0, new ItemStack(Items.DIAMOND), false).isEmpty(), "a pipe can put an item in");
+            ItemStack module = HiveMind.MODULES.get(HiveModule.RC).get().getDefaultInstance();
+            helper.assertTrue(items.insertItem(1, module, false).getCount() == 1, "but never a module");
+            helper.setBlock(PLACE, net.minecraft.world.level.block.Blocks.AIR);
+            helper.assertTrue(helper.getEntities(net.minecraft.world.entity.EntityType.ITEM).size() == 1, "broken, it spills what was in its slots");
+            helper.killAllEntities();
+            helper.succeed();
+        });
+    }
+
+    /** A module is fitted by holding it to an awake HiveMind twice; it is used up, stays, and is saved. */
+    @GameTest(template = "empty", batch = "hivemind")
+    public static void aModuleIsFittedByAskingTwice(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        HiveMindBlockEntity mind = place(helper);
+        helper.assertTrue(mind.offer(player, HiveModule.RC) == Offer.ASLEEP, "a sleeping HiveMind takes no module");
+        click(helper, player, ItemStack.EMPTY);
+
+        ItemStack held = HiveMind.MODULES.get(HiveModule.RC).get().getDefaultInstance();
+        click(helper, player, held);
+        helper.assertTrue(mind.modules().isEmpty() && held.getCount() == 1, "the first click only asks");
+        click(helper, player, held);
+        helper.assertTrue(mind.modules().contains(HiveModule.RC), "the second fits the module");
+        helper.assertTrue(held.isEmpty(), "and uses it up");
+        helper.assertTrue(mind.offer(player, HiveModule.RC) == Offer.FITTED_ALREADY, "a module is fitted once");
+
+        helper.assertTrue(mind.offer(player, HiveModule.AUTOMATION) == Offer.NEEDS_ANOTHER, "Automation needs Crafting as well as RC");
+        helper.assertTrue(mind.offer(player, HiveModule.CRAFTING) == Offer.ASK_AGAIN, "Crafting is asked about");
+        helper.assertTrue(mind.offer(helper.makeMockPlayer(GameType.SURVIVAL), HiveModule.CRAFTING) == Offer.ASK_AGAIN, "another player's click is no answer");
+        helper.assertTrue(mind.offer(player, HiveModule.CRAFTING) == Offer.ASK_AGAIN, "and starts the asking again");
+        helper.assertTrue(mind.offer(player, HiveModule.CRAFTING) == Offer.FITTED, "the same player's second click is");
+        helper.assertTrue(mind.offer(player, HiveModule.AUTOMATION) == Offer.ASK_AGAIN, "now Automation can be fitted");
+
+        CompoundTag saved = mind.saveWithoutMetadata(helper.getLevel().registryAccess());
+        HiveMindBlockEntity again = new HiveMindBlockEntity(mind.getBlockPos(), mind.getBlockState());
+        again.loadWithComponents(saved, helper.getLevel().registryAccess());
+        helper.assertTrue(again.modules().equals(mind.modules()) && again.modules().size() == 2, "the modules are saved");
+        HiveMindBlockEntity told = new HiveMindBlockEntity(mind.getBlockPos(), mind.getBlockState());
+        told.loadWithComponents(mind.getUpdateTag(helper.getLevel().registryAccess()), helper.getLevel().registryAccess());
+        helper.assertTrue(told.modules().equals(mind.modules()), "and the clients are told which");
+
+        helper.setBlock(PLACE, net.minecraft.world.level.block.Blocks.AIR);
+        helper.assertTrue(helper.getEntities(net.minecraft.world.entity.EntityType.ITEM).isEmpty(), "broken, it drops no module");
+        helper.succeed();
+    }
+
+    private static HiveMindBlockEntity place(GameTestHelper helper) {
+        helper.setBlock(PLACE, HiveMind.BLOCK.get());
+        return (HiveMindBlockEntity) helper.getBlockEntity(PLACE);
+    }
+
+    /** The player right-clicks the HiveMind with this in the main hand. */
+    private static void click(GameTestHelper helper, Player player, ItemStack held) {
+        BlockPos at = helper.absolutePos(PLACE);
+        player.setItemInHand(InteractionHand.MAIN_HAND, held);
+        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false);
+        BlockState state = helper.getLevel().getBlockState(at);
+        if (held.isEmpty() || !state.useItemOn(held, helper.getLevel(), player, InteractionHand.MAIN_HAND, hit).consumesAction()) {
+            state.useWithoutItem(helper.getLevel(), player, hit);
+        }
+    }
+
+    private static Item item(String name) {
+        return BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("hivecraft", name));
+    }
+}

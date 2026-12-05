@@ -80,3 +80,17 @@ def test_every_picture_the_real_wiki_names_exists():
 
 def test_the_real_wiki_has_a_front_page():
     assert client.get("/api/wiki/index").status_code == 200
+
+
+def test_a_page_in_a_folder_is_listed_and_found_by_its_name_alone(wiki):
+    (wiki / "temp").mkdir()
+    (wiki / "images").mkdir()
+    (wiki / "temp" / "old-page.md").write_text("---\ntitle: Old page\ncategory: Wiki pages (temp)\n---\n# Old\n", encoding="utf-8")
+    (wiki / "temp" / "index.md").write_text("# not the front page\n", encoding="utf-8")
+    (wiki / "index.md").write_text("# Home\n", encoding="utf-8")
+    (wiki / "images" / "notes.md").write_text("# not a page\n", encoding="utf-8")
+
+    assert sorted(p["slug"] for p in client.get("/api/wiki").json()) == ["index", "old-page"]
+    assert client.get("/api/wiki/old-page").json()["category"] == "Wiki pages (temp)"
+    assert client.get("/api/wiki/index").json()["markdown"].strip() == "# Home"
+    assert client.get("/api/wiki/notes").status_code == 404

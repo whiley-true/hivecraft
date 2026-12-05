@@ -33,6 +33,10 @@
 //    (RedRouter) add are taken out of play. Neither mod has a switch for it: their recipes are removed
 //    (the Redstone Port is a conversion to and from the redstone relay, both directions go) and the
 //    items are hidden from JEI. A block already placed keeps working; creative mode can still place it.
+//    Advanced Peripherals' NBT Storage (peripheral nbtStorage: a block a computer writes any data into
+//    and reads back) goes the same way, and that mod does have a switch: the pack ships
+//    config/advancedperipherals/peripherals.toml with enableNBTStorage = false, so a block already
+//    placed is no peripheral any more and its read() and writeJson()/writeTable() are gone with it.
 // 7. CC: Tweaked may not move items or fluids: Refined Storage and Mekanism move things, computers only
 //    look. CC: Tweaked's generic peripheral gives every inventory on a wired network pushItems/pullItems
 //    (and pushFluid/pullFluid for tanks); the server config `disabled_generic_methods` turns those four
@@ -56,15 +60,15 @@
 //    colonies the highest value wins (one colony per player is MineColonies' own rule,
 //    allowinfinitecolonies=false). State lives in the world (server.persistentData.hive_difficulty), so
 //    the band's start day survives restarts. `/hivesetup` reports the current value and its reason.
+//    The mod draws the value on the players' screens (Improved Mobs' own display is off in the pack
+//    config): each pass tells it with `/hivecraft difficulty <value>`, or `none` while no colony exists,
+//    when the mod shows no counter.
 // 10. (gone) The world status file, the player history, the command file and the Hive Mind are not
 //    part of the pack any more (the mod keeps: no transfers through the network, the Colony Bridge,
 //    disk space by computer kind, the silk mining turtle, the recharging turtle, wake timers, the Backpack Manager). The API needs none of them: it reads the save folder, JourneyMap's
 //    tiles and the dump under local/, and everything else comes from the computers in the world.
-// 11. Chunky pregeneration, once per world: on the first load with Chunky present the script centres a
-//    pregen task on the world spawn with HIVE_PREGEN.radius blocks and starts it; Chunky remembers and
-//    resumes its own task across restarts, so the script only ever starts it once
-//    (server.persistentData.hive_pregen_started). Small to begin with; `/chunky radius` and `/chunky
-//    continue` grow it later.
+// 11. (Gone: the Chunky pregeneration. The mod starts it now, out to the radius the host sets on the
+//    Host Game screen, and holds the players still until it is done.)
 // 15. One ore per metal: Railcraft Reborn adds tin, lead and zinc ores next to Mekanism's tin and lead
 //    and Create's zinc, with identical generation for tin and lead (Railcraft copied Mekanism's veins) and
 //    a thinner one for zinc (7 veins of 6 against Create's 8 of 12). Railcraft has no switch for its ores,
@@ -88,6 +92,18 @@
 //    drops its own sulfur dust. HIVE_LOOT_TAGS rebuilds those loot tags without the losers and the sulfur
 //    ore loot tables are replaced in the generated data pack (section 5b). Not covered: Railcraft's
 //    villager trades name its steel, bronze, brass, tin and zinc ingots in code.
+// 17. No creative items: the creative-only items of Create, Mekanism, Railcraft and Refined Storage with
+//    its add-ons (HIVE_CREATIVE_ITEMS) are hidden from JEI, and any recipe that makes one is removed (none
+//    does today). A script can do no more: the items stay registered, so /give and creative mode still
+//    hand them out until the mod takes them out of the game.
+// 18. No Refined Storage fluid storage: the fluid storage parts, disks and blocks (HIVE_RS_FLUID_STORAGE)
+//    lose their recipes and are hidden from JEI. Same limit as 17: one already in a world keeps working
+//    until the mod removes the items.
+// 19. Modular Force Field System (MFFS, added 2026-12-01): its own steel (a steel compound from iron and
+//    coal on a crafting table, smelted into mffs:steel_ingot) would be steel without a machine and a
+//    second steel ingot, so both recipes go and both items are hidden (HIVE_RECIPES.mffs_steel); every
+//    MFFS recipe asks for #c:ingots/steel, so Mekanism's steel builds all of it. Its Infinite Power Card
+//    is in HIVE_CREATIVE_ITEMS. What a hit on a field costs and the computer methods are the mod's.
 //
 // Install: copy to <instance>/minecraft/kubejs/server_scripts/hive_setup.js, then run /hivesetup
 // once in the world. When the file replaces an older version in a world that is already running,
@@ -1041,7 +1057,7 @@ function hiveCcGenericMethodsOff() {
 // Diamond gear is let through once in a while: it is worth salvaging now that the salvaging table runs
 // by itself. A piece that would have dropped (Improved Mobs' `Drop Chance`, 0.1 in the pack config)
 // stays in the drops with this chance, so about one worn diamond piece in fifty reaches the floor.
-const HIVE_RARE_DROP_CHANCE = 0.2
+const HIVE_RARE_DROP_CHANCE = 0.05 // fixed: not a setting a host can change
 const HIVE_RARE_DROP_FROM_MONSTERS = [
   'minecraft:diamond_sword', 'minecraft:diamond_axe', 'minecraft:diamond_helmet', 'minecraft:diamond_chestplate',
   'minecraft:diamond_leggings', 'minecraft:diamond_boots',
@@ -1131,18 +1147,21 @@ function hiveColonyDifficulty(state, c) {
 }
 
 // Improved Mobs' difficulty (GLOBAL): read and set through its API, else its command. { ok, current, note }
+// Improved Mobs 1.16.0 keeps it by server, not by level: DifficultyData.get(MinecraftServer) and
+// setDifficulty(double, MinecraftServer), which saves it and tells the players. Until 2026-12-02 this asked
+// with the overworld, which no version in the pack takes, so nothing was ever set and the log said so
+// once a minute.
 function hiveImprovedMobsSet(server, value) {
   if (!Platform.isLoaded('improvedmobs')) return { ok: false, current: null, note: 'improved mobs not installed' }
   try {
-    let data = Java.loadClass('io.github.flemmli97.improvedmobs.common.difficulty.DifficultyData').get(server.overworld())
+    let data = Java.loadClass('io.github.flemmli97.improvedmobs.common.difficulty.DifficultyData').get(server)
     let current = data.getDifficulty()
     if (Math.abs(current - value) < 0.005) return { ok: true, current: current, note: 'unchanged' }
-    data.setDifficulty(value)
-    try { data.setDirty() } catch (e) { }
+    data.setDifficulty(value, server)
     return { ok: true, current: data.getDifficulty(), note: `api: ${current.toFixed(2)} -> ${value.toFixed(2)}` }
   } catch (e) {
     let r = 0
-    try { r = server.runCommandSilent(`improvedmobs difficulty ${value.toFixed(2)}`) } catch (e2) { return { ok: false, current: null, note: `api failed (${e}), command failed (${e2})` } }
+    try { r = server.runCommandSilent(`improvedmobs difficulty set ${value.toFixed(2)}`) } catch (e2) { return { ok: false, current: null, note: `api failed (${e}), command failed (${e2})` } }
     return { ok: r > 0, current: value, note: `command (api said ${e})` }
   }
 }
@@ -1165,45 +1184,33 @@ function hiveDifficultyTick(server) {
   colonies.forEach(c => { let d = hiveColonyDifficulty(state, c); if (d.value >= best.value) best = d })
   for (let k in state) { stateTag.put(k, { level: state[k].level, since_day: state[k].since_day }) }
   let set = hiveImprovedMobsSet(server, best.value)
+  // the counter on the players' screens is the mod's: it shows from the first colony on, and not before
+  try { server.runCommandSilent(colonies.length > 0 ? `hivecraft difficulty ${best.value.toFixed(1)}` : 'hivecraft difficulty none') } catch (e) { }
   return `difficulty: ${best.value.toFixed(1)} (${best.why}); ${set.ok ? set.note : 'NOT applied: ' + set.note}`
 }
 
+// A failure is logged when it first happens and when it changes, not once a minute for as long as it lasts;
+// the first pass that works again says so.
+let hiveDifficultyProblem = ''
+
 ServerEvents.tick(event => {
   if (event.server.tickCount % HIVE_DIFFICULTY.every_ticks !== 0) return
+  let line
+  let problem = ''
   try {
-    let line = hiveDifficultyTick(event.server)
-    if (line.indexOf('NOT applied') >= 0) console.error(`[hive] ${line}`)
-    else if (line.indexOf('unchanged') < 0) console.info(`[hive] ${line}`)
+    line = hiveDifficultyTick(event.server)
+    if (line.indexOf('NOT applied') >= 0) problem = line.substring(line.indexOf('NOT applied'))
   } catch (e) {
-    console.error(`[hive] difficulty tick failed: ${e}`)
+    line = `difficulty tick failed: ${e}`
+    problem = line
   }
+  if (problem) {
+    if (problem !== hiveDifficultyProblem) console.error(`[hive] ${line} (not logged again while it stays so)`)
+  } else if (hiveDifficultyProblem || line.indexOf('unchanged') < 0) {
+    console.info(`[hive] ${line}`)
+  }
+  hiveDifficultyProblem = problem
 })
-
-// ---- 3f. Chunky pregeneration -----------------------------------------------------------------------
-
-const HIVE_PREGEN = { radius: 512, dimension: 'minecraft:overworld', quiet_seconds: 300 }
-
-function hivePregenStart(server) {
-  if (!Platform.isLoaded('chunky')) return 'pregen: chunky not installed'
-  let data = server.persistentData
-  if (data.getBoolean('hive_pregen_started')) return `pregen: started earlier (radius ${data.getInt('hive_pregen_radius')}); chunky resumes it on its own`
-  let spawn
-  try { spawn = server.overworld().getSharedSpawnPos() } catch (e) { return `pregen: no spawn position yet (${e})` }
-  let cmds = [
-    `chunky world ${HIVE_PREGEN.dimension}`,
-    `chunky center ${spawn.x} ${spawn.z}`,
-    `chunky radius ${HIVE_PREGEN.radius}`,
-    `chunky quiet ${HIVE_PREGEN.quiet_seconds}`,
-    'chunky start',
-  ]
-  for (let i = 0; i < cmds.length; i++) {
-    let r = 0
-    try { r = server.runCommandSilent(cmds[i]) } catch (e) { return `pregen: "${cmds[i]}" failed (${e})` }
-  }
-  data.putBoolean('hive_pregen_started', true)
-  data.putInt('hive_pregen_radius', HIVE_PREGEN.radius)
-  return `pregen: chunky started, ${HIVE_PREGEN.radius} blocks around spawn ${spawn.x},${spawn.z}`
-}
 
 // ---- 4. game rules ------------------------------------------------------------------------------
 
@@ -1303,7 +1310,66 @@ const HIVE_UNIFY = {
   ],
 }
 
+// Header point 17: every creative-only item in the pack. None has a recipe in the pack's dump; any a mod
+// update adds is removed by output, and all are hidden from the recipe viewer.
+const HIVE_CREATIVE_ITEMS = [
+  'create:creative_motor', 'create:creative_crate', 'create:creative_fluid_tank', 'create:creative_blaze_cake', 'create:handheld_worldshaper',
+  'mekanism:creative_energy_cube', 'mekanism:creative_bin', 'mekanism:creative_fluid_tank', 'mekanism:creative_chemical_tank',
+  'railcraft:creative_locomotive',
+  'refinedstorage:creative_controller', 'refinedstorage:creative_range_upgrade', 'refinedstorage:creative_storage_disk',
+  'refinedstorage:creative_storage_block', 'refinedstorage:creative_fluid_storage_disk', 'refinedstorage:creative_fluid_storage_block',
+  'refinedstorage:creative_wireless_grid', 'refinedstorage:creative_portable_grid', 'refinedstorage:creative_wireless_autocrafting_monitor',
+  'refinedstorage_mekanism_integration:creative_chemical_storage_disk', 'refinedstorage_mekanism_integration:creative_chemical_storage_block',
+  'refinedstorage_quartz_arsenal:creative_wireless_crafting_grid',
+  'mffs:infinite_power_card',
+].concat(['white', 'orange', 'magenta', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black']
+  .map(c => `refinedstorage:${c}_creative_controller`))
+
+// Header point 18: Refined Storage's fluid storage, every size: the part, the disk and the block. (The
+// creative disk and block are in HIVE_CREATIVE_ITEMS.)
+const HIVE_RS_FLUID_STORAGE = [].concat.apply([], ['64b', '256b', '1024b', '4096b'].map(size => [
+  `refinedstorage:${size}_fluid_storage_part`, `refinedstorage:${size}_fluid_storage_disk`, `refinedstorage:${size}_fluid_storage_block`,
+]))
+
 const HIVE_RECIPES = {
+  // creative items: no pack recipe makes one today, so `removes` names none; removing by output keeps it
+  // that way after a mod update. No `when`: the list spans several mods, each checked on its own.
+  creative: {
+    adds: {},
+    keeps: {},
+    removes: [],
+    apply: event => {
+      HIVE_CREATIVE_ITEMS.forEach(id => { if (Platform.isLoaded(id.split(':')[0])) event.remove({ output: id }) })
+    },
+  },
+  // Refined Storage fluid storage: every recipe that makes a fluid storage part, disk or block goes (the
+  // ids are Refined Storage 2.0.9's). The 64B part's recipe goes with the rest, so nothing is left to
+  // upgrade from. Refined Storage still moves fluids and reaches tanks through an External Storage.
+  rs_fluid_storage: {
+    when: 'refinedstorage',
+    adds: {},
+    keeps: {},
+    removes: ['64b_fluid_storage_part', '64b_fluid_storage_disk', '64b_fluid_storage_disk_from_storage_housing', '64b_fluid_storage_block'].concat(
+      [].concat.apply([], ['256b', '1024b', '4096b'].map(size => [
+        `${size}_fluid_storage_part`, `${size}_fluid_storage_disk`, `${size}_fluid_storage_disk_from_storage_housing`, `${size}_fluid_storage_disk_upgrade`,
+        `${size}_fluid_storage_block`, `${size}_fluid_storage_block_upgrade`,
+      ]))).map(path => `refinedstorage:${path}`),
+    apply: event => {
+      HIVE_RS_FLUID_STORAGE.forEach(id => event.remove({ output: id }))
+    },
+  },
+  // MFFS steel (header point 19): the steel compound and the ingot smelted from it go; MFFS's machines
+  // are built from Mekanism's steel through #c:ingots/steel. The ids are MFFS 5.4.44's.
+  mffs_steel: {
+    when: 'mffs',
+    adds: {},
+    keeps: { 'mffs:projector': 'the projector, from #c:ingots/steel (MFFS)' },
+    removes: ['mffs:steel_compound', 'mffs:steel_ingot'],
+    apply: event => {
+      event.remove({ output: 'mffs:steel_compound' })
+      event.remove({ output: 'mffs:steel_ingot' })
+    },
+  },
   // rails: the vanilla recipe (6 iron ingots around a stick, 16 rails) that Railcraft Reborn takes
   // away, added back next to Mekanism's 6 osmium ingots and a stick (24 rails), so either metal
   // makes rails. Railcraft's own rail recipes (standard rail + railbed) stay too.
@@ -1395,14 +1461,29 @@ const HIVE_RECIPES = {
       event.remove({ output: 'cccbridge:redrouter_block' })
     },
   },
+  // Advanced Peripherals' NBT Storage: out of the pack (header point 6). The recipe goes here; the
+  // peripheral and its methods are switched off in the pack's peripherals.toml.
+  nbt_storage: {
+    when: 'advancedperipherals',
+    adds: {},
+    keeps: {},
+    removes: ['advancedperipherals:nbt_storage'],
+    apply: event => {
+      event.remove({ output: 'advancedperipherals:nbt_storage' })
+    },
+  },
 }
 
 // Items the pack hides from the recipe viewer (JEI, REI or EMI); the mod is read from the id.
-const HIVE_HIDDEN_ITEMS = ['toms_peripherals:redstone_port', 'cccbridge:redrouter_block'].concat(
+// Sophisticated Core's bucket of experience is hidden too: the pack's liquid experience is Mob Grinding Utils'.
+const HIVE_HIDDEN_ITEMS = ['toms_peripherals:redstone_port', 'cccbridge:redrouter_block', 'advancedperipherals:nbt_storage', 'sophisticatedcore:xp_bucket',
+  'mffs:steel_compound', 'mffs:steel_ingot'].concat(
   [].concat.apply([], ['tin', 'lead', 'zinc'].map(m => [
     `railcraft:${m}_ore`, `railcraft:deepslate_${m}_ore`, `railcraft:${m}_raw`, `railcraft:${m}_ingot`, `railcraft:${m}_nugget`, `railcraft:${m}_block`,
   ])),
-  Object.keys(HIVE_UNIFY.losers))
+  Object.keys(HIVE_UNIFY.losers),
+  HIVE_CREATIVE_ITEMS,
+  HIVE_RS_FLUID_STORAGE)
 
 // ---- 5b. the losers out of loot -----------------------------------------------------------------
 // Railcraft's chest loot (its own loot tables, added to dungeon, mineshaft, stronghold and village
@@ -1518,7 +1599,7 @@ if (typeof RecipeViewerEvents !== 'undefined') {
     console.info(`[hive] recipe viewer: ${n} items hidden`)
   })
 } else {
-  console.warn('[hive] RecipeViewerEvents not available: redstone peripherals are not hidden from JEI')
+  console.warn('[hive] RecipeViewerEvents not available: the items the pack takes out are not hidden from JEI')
 }
 
 const $ResourceLocation = Java.loadClass('net.minecraft.resources.ResourceLocation')
@@ -1584,7 +1665,6 @@ function hiveApply(server, recipes) {
   try { lines.push(hiveLootCheck()) } catch (e) { lines.push(`loot check failed: ${e}`) }
   try { lines.push(hiveCcGenericMethodsOff()) } catch (e) { lines.push(`cc failed: ${e}`) }
   try { lines.push(hiveDifficultyTick(server)) } catch (e) { lines.push(`difficulty failed: ${e}`) }
-  try { lines.push(hivePregenStart(server)) } catch (e) { lines.push(`pregen failed: ${e}`) }
   lines.push(`drops: ${HIVE_NO_DROP_FROM_MONSTERS.length} late-game items never drop from monsters, ${HIVE_RARE_DROP_FROM_MONSTERS.length} diamond items rarely (${HIVE_RARE_DROP_CHANCE * 100}% of the drops they would have been)`)
   lines.push(Platform.isLoaded('enhancedcelestials') ? `enhanced celestials: ${Object.keys(HIVE_QUIET_LUNAR_EVENTS).length} lunar events, announcements off (applied at data load)` : 'enhanced celestials: not installed')
   recipes.lines.forEach(line => lines.push(line))

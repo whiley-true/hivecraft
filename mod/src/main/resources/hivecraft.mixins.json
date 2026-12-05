@@ -1,0 +1,45 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.whileytrue.hivecraft.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BasePeripheralMixin",
+    "CraftedLoaderMixin",
+    "CreativeTurtlesMixin",
+    "ForceFieldMachineMixin",
+    "ProjectorTickMixin",
+    "RaidBlocksMixin",
+    "RaidDoorsMixin",
+    "SalvagingMenuMixin",
+    "SalvagingTableBlockMixin",
+    "SalvagingTableTileMixin",
+    "ServerComputerMixin",
+    "StopGuardMixin",
+    "TurtleDockMixin",
+    "TurtleEquipCommandMixin",
+    "TurtleMoveMixin",
+    "UpgradeManagerMixin",
+    "UpgradeRecipeGeneratorMixin",
+    "UpgradeSlotMixin"
+  ],
+  "client": [
+    "PonderTooltipMixin",
+    "FtbClientMixin",
+    "FtbLargeMapMixin",
+    "FtbPlayerPosMixin",
+    "FtbWaypointManagerMixin",
+    "JourneyMapFullscreenMixin",
+    "JourneyMapLabelMixin",
+    "JourneyMapPopupMenuMixin",
+    "JourneyMapRadarMixin",
+    "JourneyMapStateMixin",
+    "JourneyMapWaypointFactoryMixin",
+    "JourneyMapWaypointMixin",
+    "JourneyMapWaypointSlotMixin",
+    "JourneyMapWorldDataMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

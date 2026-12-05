@@ -1,0 +1,5 @@
+# What cli.py (the HiveCraft menu) and dev.py need. run_cli.cmd and run_cli.sh install these into .venv for
+# you; to do it yourself: python -m venv .venv, activate it, pip install -r requirements.txt, python cli.py.
+# The app's own packages are in backend/requirements.txt and are installed inside its Docker image.
+click>=8.1,<9
+questionary>=2.0,<3

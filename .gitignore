@@ -2,9 +2,11 @@
 CLAUDE.md
 
 backups/
+server/
 __pycache__/
 *.py[cod]
 .venv/
+venv/
 node_modules/
 .vscode/
 .idea/
@@ -12,3 +14,4 @@ node_modules/
 .claude/settings.local.json
 dist/
 .pytest_cache/
+bench/
