@@ -13,7 +13,7 @@
       "modid": "refinedstorage"
     }
   ],
-  "type": "minecraft:crafting_shaped",
+  "type": "hivecraft:hand_crafted",
   "category": "misc",
   "pattern": [
     "ABA",

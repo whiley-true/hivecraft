@@ -417,6 +417,10 @@ public class MoreRulesTests {
         helper.assertFalse(MapPull.due(rules, -1, 1_000_000), "nothing is due before there is a first time to count from");
         helper.assertTrue(MapPull.due(new MapPull.Rules(true, 1), 0, 3_600_000) && !MapPull.due(new MapPull.Rules(true, 1), 0, 3_599_999), "an hour by the clock is an hour");
         helper.assertTrue(!MapPull.first(11) && MapPull.first(12), "a new player's map is asked for two minutes into their first time in the running game");
+        UUID one = new UUID(0, 1), two = new UUID(0, 2), three = new UUID(0, 3);
+        helper.assertTrue(MapPull.turn(List.of(two, one, three), null).equals(one) && MapPull.turn(List.of(two, one, three), one).equals(two) && MapPull.turn(List.of(two, one, three), three).equals(one),
+                "a team's players are asked for their maps in turn, a minute each, and round again");
+        helper.assertTrue(MapPull.turn(List.of(one, three), two).equals(three) && MapPull.turn(List.of(one), one).equals(one), "a player who left is passed over, and one alone is asked every time");
         HiveWorldData asked = HiveWorldData.get(helper.getLevel().getServer());
         helper.assertFalse(asked.mapAsked(player), "a player is asked for their whole map once");
 

@@ -203,8 +203,12 @@ def test_a_team_sees_its_own_chest_and_hive_and_no_other(client):
     assert alex.get("/api/game/teams/1/hive").json()["known"] is False
     reds = {"team": 1, "hive": {"founded": True, "modules": ["rc", "gps"]},
             "chest": {"rows": 3, "slots": [{"slot": 2, "item": "minecraft:iron_ingot", "name": "Iron Ingot", "count": 7}]}}
-    blues = {"team": 2, "hive": {"founded": False, "modules": []}, "chest": {"rows": 3, "slots": []}}
+    blues = {"team": 2, "hive": {"founded": False, "modules": [], "components": ["power", "storage"]}, "chest": {"rows": 3, "slots": []}}
     beat(client, headers, holdings=[reds, blues])
+    # the HiveMind's four components: which a team has made, where the game says (an older game does not)
+    assert [(part["id"], part["made"]) for part in casey.get("/api/game/teams/2/hive").json()["parts"]] == [("power", True), ("computer", False), ("storage", True), ("peripheral", False)]
+    assert [part["made"] for part in alex.get("/api/game/teams/1/hive").json()["parts"]] == [None] * 4
+    assert len(alex.get("/api/game/teams/1/hive").json()["hivemind"]) == 8
     assert alex.get("/api/game/teams/1/chest").json() == {"team": 1, "name": "Reds", "chest": reds["chest"]}
     card = alex.get("/api/game/teams/1/hive").json()
     assert card["known"] and card["founded"] and len(card["modules"]) == 20
@@ -222,3 +226,25 @@ def test_a_team_sees_its_own_chest_and_hive_and_no_other(client):
     assert alex.get("/api/game/teams/1/chest").json()["chest"] == reds["chest"]
     key(client)
     assert client.get("/api/game/teams/1/chest").status_code == 404
+
+
+def test_the_modules_components_are_the_mods_recipes():
+    """What the app says a module takes is what the mod's recipe for it takes."""
+    import json
+    from collections import Counter
+    from pathlib import Path
+
+    recipes = Path(__file__).resolve().parents[2] / "mod/src/main/resources/data/hivecraft/recipe"
+
+    def takes(name: str) -> Counter:
+        recipe = json.loads((recipes / f"{name}.json").read_text(encoding="utf-8"))
+        return Counter(recipe["key"][letter].get("item") or "#" + recipe["key"][letter]["tag"] for row in recipe["pattern"] for letter in row if letter != " ")
+
+    for id_, _name, advanced, _requires, _what in teams.MODULES:
+        said = [teams.ADVANCED_CASING if advanced else teams.CASING] + teams.PARTS[id_]
+        assert Counter({item: count for count, item, _ in said}) == takes(f"{id_}_module"), id_
+    for casing, said in teams.CASINGS.items():
+        assert Counter({item: count for count, item, _ in said}) == takes(casing), casing
+    for id_, _name, _what, said in teams.HIVE_PARTS:
+        assert Counter({item: count for count, item, _ in said}) == takes(f"hivemind_{id_}_component"), id_
+    assert Counter({item: count for count, item, _ in teams.HIVEMIND}) == takes("hivemind")

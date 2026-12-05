@@ -84,6 +84,7 @@ public class HiveCraft {
                 .playToClient(HudPayload.TYPE, HudPayload.CODEC, (payload, context) -> HudPayload.setLatest(payload))
                 .playToClient(HoldPayload.TYPE, HoldPayload.CODEC, (payload, context) -> HoldPayload.setLatest(payload))
                 .playToClient(MapRequestPayload.TYPE, MapRequestPayload.CODEC, (payload, context) -> MapRequestPayload.setWaiting(payload))
+                .playToClient(com.whileytrue.hivecraft.net.WaypointsPayload.TYPE, com.whileytrue.hivecraft.net.WaypointsPayload.CODEC, (payload, context) -> com.whileytrue.hivecraft.net.WaypointsPayload.setWaiting(payload))
                 .playToServer(MapTilePayload.TYPE, MapTilePayload.CODEC, (payload, context) -> {
                     if (context.player() instanceof ServerPlayer player) MapPull.piece(player, payload);
                 }));
@@ -144,6 +145,7 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener(TeamAlliances::commands);
         NeoForge.EVENT_BUS.addListener(Teams::joined);
         NeoForge.EVENT_BUS.addListener(Teams::tick);
+        NeoForge.EVENT_BUS.addListener(HiveLands::crafted); // a HiveMind component crafted by hand is its team's, made
         NeoForge.EVENT_BUS.addListener(HiveLands::placing); // before the limits: what is refused here is not counted
         NeoForge.EVENT_BUS.addListener(TeamLimits::placing);
         NeoForge.EVENT_BUS.addListener(PocketLimit::tick);
@@ -157,6 +159,7 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener(HostCommands::typed);
         NeoForge.EVENT_BUS.addListener(MapPull::tick);
         NeoForge.EVENT_BUS.addListener(MapPull::left);
+        NeoForge.EVENT_BUS.addListener(com.whileytrue.hivecraft.world.AppWaypoints::left);
         NeoForge.EVENT_BUS.addListener(MapPull::commands);
         NeoForge.EVENT_BUS.addListener(TrespassLimit::tick);
         NeoForge.EVENT_BUS.addListener(TrespassLimit::pickingUp);

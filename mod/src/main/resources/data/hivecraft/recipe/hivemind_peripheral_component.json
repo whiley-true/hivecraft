@@ -9,7 +9,7 @@
       "modid": "mekanism"
     }
   ],
-  "type": "minecraft:crafting_shaped",
+  "type": "hivecraft:hand_crafted",
   "category": "misc",
   "pattern": [
     "ABA",
@@ -30,7 +30,7 @@
       "item": "advancedperipherals:player_detector"
     },
     "E": {
-      "item": "advancedperipherals:nbt_storage"
+      "item": "advancedperipherals:chat_box"
     },
     "F": {
       "item": "advancedperipherals:geo_scanner"

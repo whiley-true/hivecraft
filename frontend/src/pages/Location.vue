@@ -9,7 +9,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 type Target = { x: number; y: number; z: number; block: string; name: string };
 type Place = { dimension: string; x: number; y: number; z: number; facing: string; target: Target | null };
 
-const EVERY = 250; // milliseconds between askings
+const EVERY = 100; // milliseconds between askings
 
 const shown = ref(false);
 const place = ref<Place | null>(null);

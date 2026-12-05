@@ -14,8 +14,11 @@ import net.minecraft.world.item.ItemStack;
  * What each team has, as the app is told it with every heartbeat ("holdings", AppLink): for each team but
  * the defeated, its number and
  *
- *   hive    founded (whether the team has woken a HiveMind of its own, HiveLands) and modules (the ids of
- *           the modules fitted to it, as HiveModule names them: "rc", "gps")
+ *   hive    founded (whether the team has woken a HiveMind of its own, HiveLands), modules (the ids of
+ *           the modules fitted to it, as HiveModule names them: "rc", "gps") and components (which of the
+ *           HiveMind's four components the team has made: "power", "computer", "storage", "peripheral";
+ *           HiveLands.componentsOf. A component in the team's chest, or in the pockets of one of its
+ *           players who is online, is seen here and counts as made)
  *   chest   rows (how many rows of nine a team chest shows, the mod's chest rows setting) and slots: for
  *           each slot of those rows that holds something, slot (from 0), item (its id:
  *           "minecraft:iron_ingot"), name (as the game shows it) and count
@@ -38,17 +41,28 @@ public final class TeamReport {
             JsonObject entry = new JsonObject();
             entry.addProperty("team", team.number());
 
+            // what the team holds now: a component made by a machine, not by hand, is seen here
+            SimpleContainer chest = chests.stash(team.id()).items;
+            for (int slot = 0; slot < chest.getContainerSize(); slot++) lands.seen(team.id(), chest.getItem(slot));
+            for (net.minecraft.server.level.ServerPlayer player : server.getPlayerList().getPlayers()) {
+                if (!team.id().equals(Teams.of(player))) continue;
+                for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) lands.seen(team.id(), player.getInventory().getItem(slot));
+            }
+
             JsonObject hive = new JsonObject();
             hive.addProperty("founded", lands.hiveOf(team.id()) != null);
+            JsonArray components = new JsonArray();
+            lands.componentsOf(team.id()).stream().sorted().forEach(components::add);
+            hive.add("components", components);
             JsonArray modules = new JsonArray();
             lands.modulesOf(server, team.id()).forEach(module -> modules.add(module.id()));
             hive.add("modules", modules);
             entry.add("hive", hive);
 
-            JsonObject chest = new JsonObject();
-            chest.addProperty("rows", rows);
+            JsonObject chestSaid = new JsonObject();
+            chestSaid.addProperty("rows", rows);
             JsonArray slots = new JsonArray();
-            SimpleContainer items = chests.stash(team.id()).items;
+            SimpleContainer items = chest;
             for (int slot = 0; slot < Math.min(rows * ROW, items.getContainerSize()); slot++) {
                 ItemStack stack = items.getItem(slot);
                 if (stack.isEmpty()) continue;
@@ -59,8 +73,8 @@ public final class TeamReport {
                 held.addProperty("count", stack.getCount());
                 slots.add(held);
             }
-            chest.add("slots", slots);
-            entry.add("chest", chest);
+            chestSaid.add("slots", slots);
+            entry.add("chest", chestSaid);
             list.add(entry);
         }
         return list;

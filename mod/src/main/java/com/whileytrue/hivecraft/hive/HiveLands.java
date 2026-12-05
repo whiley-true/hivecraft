@@ -56,6 +56,7 @@ public final class HiveLands extends SavedData {
 
     private final Map<UUID, GlobalPos> hives = new HashMap<>();
     private final Map<UUID, EnumSet<HiveModule>> fitted = new HashMap<>(); // the modules of each team's hive, as last seen
+    private final Map<UUID, Set<String>> made = new HashMap<>(); // the HiveMind components each team has been seen to have made (HiveMind.COMPONENTS)
 
     public static HiveLands get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(HiveLands::new, HiveLands::load), NAME);
@@ -167,8 +168,52 @@ public final class HiveLands extends SavedData {
         player.displayClientMessage(Component.translatable(why, event.getPlacedBlock().getBlock().getName()), true);
     }
 
+    /**
+     * The HiveMind components a team has made, of {@link HiveMind#COMPONENTS}: all four once it has a hive.
+     * Until then, those one of its players has crafted (crafted: a component is made by a player's hand at a
+     * crafting table and no other way, HandCraftedRecipe), or the team has been seen to hold (seen:
+     * TeamReport looks in its team chest and its players' pockets, which finds one handed over by another
+     * team or given by the host); once made, a component stays made, whatever becomes of it.
+     */
+    public Set<String> componentsOf(UUID team) {
+        if (this.hives.containsKey(team)) return Set.of(HiveMind.COMPONENTS);
+        return Set.copyOf(this.made.getOrDefault(team, Set.of()));
+    }
+
+    /** A team has this stack: if it is a HiveMind component, or a HiveMind (which took all four), that is made. */
+    public void seen(UUID team, net.minecraft.world.item.ItemStack stack) {
+        if (stack.isEmpty()) return;
+        if (stack.is(HiveMind.ITEM.get())) {
+            for (String component : HiveMind.COMPONENTS) this.make(team, component);
+            return;
+        }
+        HiveMind.COMPONENT_ITEMS.forEach((component, item) -> {
+            if (stack.is(item.get())) this.make(team, component);
+        });
+    }
+
+    private void make(UUID team, String component) {
+        if (this.made.computeIfAbsent(team, id -> new java.util.TreeSet<>()).add(component)) this.setDirty();
+    }
+
+    /** A player has crafted something by hand: a HiveMind component is their team's, made. */
+    public static void crafted(net.neoforged.neoforge.event.entity.player.PlayerEvent.ItemCraftedEvent event) {
+        if (!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) || Teams.all().isEmpty()) return;
+        UUID team = Teams.of(player);
+        if (team != null) get(player.server).seen(team, event.getCrafting());
+    }
+
     public static HiveLands load(CompoundTag tag, HolderLookup.Provider registries) {
         HiveLands lands = new HiveLands();
+        for (Tag entry : tag.getList("components", Tag.TAG_COMPOUND)) {
+            CompoundTag team = (CompoundTag) entry;
+            if (!team.hasUUID("team")) continue;
+            Set<String> made = new java.util.TreeSet<>();
+            for (Tag name : team.getList("made", Tag.TAG_STRING)) {
+                if (java.util.Arrays.asList(HiveMind.COMPONENTS).contains(name.getAsString())) made.add(name.getAsString());
+            }
+            lands.made.put(team.getUUID("team"), made);
+        }
         for (Tag entry : tag.getList("hives", Tag.TAG_COMPOUND)) {
             CompoundTag hive = (CompoundTag) entry;
             ResourceLocation dimension = ResourceLocation.tryParse(hive.getString("dimension"));
@@ -202,6 +247,16 @@ public final class HiveLands extends SavedData {
             hives.add(hive);
         });
         tag.put("hives", hives);
+        ListTag components = new ListTag();
+        this.made.forEach((team, made) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("team", team);
+            ListTag names = new ListTag();
+            made.forEach(name -> names.add(StringTag.valueOf(name)));
+            entry.put("made", names);
+            components.add(entry);
+        });
+        tag.put("components", components);
         return tag;
     }
 }

@@ -1447,7 +1447,7 @@
           "game"
         ],
         "summary": "The game says its world is running",
-        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams); so with what each team has (\"holdings\") and the world's time and counters (\"clock\",\nGET /api/game/clock). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change), and \"frozen\" whether the\nhost has the game frozen from the app (PUT /api/game/frozen). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\"), and those whose View Location window is\nopen (\"watching\": the game then says where they are, POST /api/game/locations).",
+        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams); so with what each team has (\"holdings\") and the world's time and counters (\"clock\",\nGET /api/game/clock). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change), and \"frozen\" whether the\nhost has the game frozen from the app (PUT /api/game/frozen). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\"), and those whose View Location window is\nopen (\"watching\": the game then says where they are, POST /api/game/locations); and it lists the\nwaypoints set on the app's Map page (\"waypoints\"), which the game shows each player in their own map.",
         "operationId": "heartbeat_api_game_heartbeat_post",
         "parameters": [
           {
@@ -2357,7 +2357,7 @@
           "teams"
         ],
         "summary": "A team's hive and its modules",
-        "description": "For the players of the team of this number, and the host: whether the team has founded its hive (woken\na HiveMind), and every module there is with whether the team has fitted it, as the game last sent it\nwith its heartbeat. A team's hive is never shown to another team.",
+        "description": "For the players of the team of this number, and the host: whether the team has founded its hive (woken\na HiveMind), and every module there is with whether the team has fitted it, as the game last sent it\nwith its heartbeat; and for each module what its recipe takes (\"components\"), with the two casings'\nown recipes (\"casings\"); and the HiveMind's own recipe (\"hivemind\") with its four components (\"parts\"),\neach with its recipe and whether the team has made it yet. A team's hive is never shown to another team.",
         "operationId": "hive_api_game_teams__team__hive_get",
         "parameters": [
           {
@@ -3261,7 +3261,7 @@
           "game"
         ],
         "summary": "Where the player asking is, live",
-        "description": "For a player, about themselves alone: where they stand in the game (dimension, x, y, z, the way they\nface) and the block they look at, as the game said within the last three seconds. Asking is what has the\ngame say it: a player who asks is \"watched\" for the next ten seconds, the game learns so with its next\nheartbeat (within five seconds), and then reports four times a second (POST /api/game/locations). So the\nView Location window asks this a few times a second while it is open, gets null at first, and the\nposition from then on. Null too while the game is not running or the player is not in it. Nobody's\nposition is given to anyone else, and none is kept.",
+        "description": "For a player, about themselves alone: where they stand in the game (dimension, x, y, z, the way they\nface) and the block they look at, as the game said within the last three seconds. Asking is what has the\ngame say it: a player who asks is \"watched\" for the next ten seconds, the game learns so with its next\nheartbeat (within five seconds), and then reports ten times a second (POST /api/game/locations). So the\nView Location window asks this ten times a second while it is open, gets null at first, and the\nposition from then on. Null too while the game is not running or the player is not in it. Nobody's\nposition is given to anyone else, and none is kept.",
         "operationId": "location_api_game_location_get",
         "parameters": [
           {
@@ -3317,7 +3317,7 @@
           "game"
         ],
         "summary": "The game says where the watched players are",
-        "description": "For the game, four times a second while a heartbeat's answer or the last answer here named anyone in\n\"watching\", with the pairing key as \"Authorization: Bearer <key>\": where each of those players who is in\nthe game stands, and the block each looks at. The app holds the last it was told for each, in memory,\nfor that player's own View Location window (GET /api/game/location); a player nobody watches is left\nout of what is kept. The answer names who is watched now, so the game goes on, or stops when it is\nempty. Pairs nothing: a world the app is not paired with is refused.",
+        "description": "For the game, ten times a second while a heartbeat's answer or the last answer here named anyone in\n\"watching\", with the pairing key as \"Authorization: Bearer <key>\": where each of those players who is in\nthe game stands, and the block each looks at. The app holds the last it was told for each, in memory,\nfor that player's own View Location window (GET /api/game/location); a player nobody watches is left\nout of what is kept. The answer names who is watched now, so the game goes on, or stops when it is\nempty. Pairs nothing: a world the app is not paired with is refused.",
         "operationId": "locations_api_game_locations_post",
         "parameters": [
           {
@@ -3916,6 +3916,203 @@
           },
           "503": {
             "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/waypoints": {
+      "get": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "The waypoints the one asking may see",
+        "description": "For a player: their own personal waypoints and those of the team they are on now, in the world the\napp is paired with. For the host: every team's, and nobody's personal ones. None while no world is\npaired.",
+        "operationId": "waypoints_api_game_waypoints_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Waypoints"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Set a waypoint, for oneself or one's team",
+        "description": "For a player: marks a block of the map with a name and a colour, for themself (\"personal\") or for\neveryone on the team they are on (\"team\"). The place must be on the map the app shows them: a tile of\ntheir team's map covers it, or of their own while they are on no team. So a waypoint is only ever set on\nwhat has been explored. A player keeps 100 at most for themself, and a team 100. The game shows it in\nthe JourneyMap of whoever it is for, within a few seconds while they are playing.",
+        "operationId": "set_waypoint_api_game_waypoints_post",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewWaypoint"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaypointOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "403": {
+            "description": "The host is on no team and sets no waypoints."
+          },
+          "409": {
+            "description": "It cannot be set: no world is paired, the player is on no team (for a team's), the place is not on the map shown to them, or there are 100 already. detail says which."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/waypoints/{number}": {
+      "delete": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Delete a waypoint",
+        "description": "A personal waypoint is deleted by the player who set it; a team's by anyone on that team now, or the\nhost. One that the asker may not see is answered as if it were not there.",
+        "operationId": "delete_waypoint_api_game_waypoints__number__delete",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "403": {
+            "description": "It is not theirs to delete."
+          },
+          "404": {
+            "description": "There is no such waypoint."
           },
           "422": {
             "description": "Validation Error",
@@ -4664,7 +4861,17 @@
             },
             "type": "array",
             "title": "Watching",
-            "description": "The Minecraft names, in lower case, of the players whose View Location window is open in the app (GET /api/game/location). The game says where those players are four times a second (POST /api/game/locations) until an answer there names nobody. Since mod 2.40.0.",
+            "description": "The Minecraft names, in lower case, of the players whose View Location window is open in the app (GET /api/game/location). The game says where those players are ten times a second (POST /api/game/locations) until an answer there names nobody. Since mod 2.40.0; every two ticks since 2.41.0, every five before.",
+            "default": []
+          },
+          "waypoints": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Waypoints",
+            "description": "Every waypoint set on the app's Map page in this world (the routes under /api/game/waypoints): \"id\", \"name\", \"rgb\" (its colour, as one number), \"dimension\" (as the map names it: \"overworld\"), \"x\", \"z\", \"scope\" (\"personal\" or \"team\"), \"owner\" (its maker's Minecraft name in lower case) and \"team\" (the team's number, or null). The game shows each player their own personal ones and their team's, in their own JourneyMap. Since mod 2.43.0.",
             "default": []
           },
           "setup_current": {
@@ -4758,6 +4965,35 @@
         },
         "type": "object",
         "title": "AppConfig"
+      },
+      "Casing": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "\"Module Casing\" or \"Advanced Module Casing\"."
+          },
+          "advanced": {
+            "type": "boolean",
+            "title": "Advanced",
+            "description": "Whether it is the casing the advanced modules are built on."
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            },
+            "type": "array",
+            "title": "Components",
+            "description": "What its recipe takes."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "advanced",
+          "components"
+        ],
+        "title": "Casing"
       },
       "Change": {
         "properties": {
@@ -4983,6 +5219,32 @@
           "clock"
         ],
         "title": "ClockNow"
+      },
+      "Component": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "How many the recipe takes."
+          },
+          "item": {
+            "type": "string",
+            "title": "Item",
+            "description": "The item's id, \"minecraft:compass\", or a tag of items any of which will do, \"#c:ingots/steel\"."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What the game calls it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "item",
+          "name"
+        ],
+        "title": "Component"
       },
       "Config": {
         "properties": {
@@ -5592,6 +5854,22 @@
             "maxItems": 40,
             "title": "Modules",
             "description": "The ids of the modules fitted to it: \"rc\", \"gps\"."
+          },
+          "components": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 4
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Components",
+            "description": "Which of the HiveMind's four components the team has made: \"power\", \"computer\", \"storage\", \"peripheral\". All four once it has a hive. Left out by a game older than mod 2.43.0: nothing is then known of them."
           }
         },
         "type": "object",
@@ -5630,6 +5908,30 @@
             "type": "array",
             "title": "Modules",
             "description": "Every module there is, basic ones first, each with whether the team has fitted it."
+          },
+          "hivemind": {
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            },
+            "type": "array",
+            "title": "Hivemind",
+            "description": "What the HiveMind's own recipe takes: its four components among them."
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/HivePart"
+            },
+            "type": "array",
+            "title": "Parts",
+            "description": "The HiveMind's four components, each with what its recipe takes and whether the team has made it: those not made are what the team still has to craft before it can make a HiveMind."
+          },
+          "casings": {
+            "items": {
+              "$ref": "#/components/schemas/Casing"
+            },
+            "type": "array",
+            "title": "Casings",
+            "description": "The two casings modules are built on, each with what its recipe takes: every module's own components begin with one of them."
           }
         },
         "type": "object",
@@ -5638,9 +5940,60 @@
           "name",
           "known",
           "founded",
-          "modules"
+          "modules",
+          "hivemind",
+          "parts",
+          "casings"
         ],
         "title": "HiveCard"
+      },
+      "HivePart": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The component's id: \"power\", \"computer\", \"storage\" or \"peripheral\"."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What the game calls it."
+          },
+          "what": {
+            "type": "string",
+            "title": "What",
+            "description": "What it is to a HiveMind, in a line."
+          },
+          "made": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made",
+            "description": "Whether the team has made it: one of its players crafted it, or the team was seen to hold one, or its hive is founded. Null = not known: the game has not said (it is older than mod 2.43.0, or has said nothing of this team)."
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            },
+            "type": "array",
+            "title": "Components",
+            "description": "What its recipe takes."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "what",
+          "made",
+          "components"
+        ],
+        "title": "HivePart"
       },
       "Holding": {
         "properties": {
@@ -6194,6 +6547,14 @@
             "title": "What",
             "description": "What it is for, in a line."
           },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            },
+            "type": "array",
+            "title": "Components",
+            "description": "What its recipe takes: the casing it is built on and the parts that make it this module."
+          },
           "fitted": {
             "type": "boolean",
             "title": "Fitted",
@@ -6207,6 +6568,7 @@
           "advanced",
           "requires",
           "what",
+          "components",
           "fitted"
         ],
         "title": "Module"
@@ -6329,6 +6691,58 @@
           "new"
         ],
         "title": "NewPassword"
+      },
+      "NewWaypoint": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name",
+            "description": "What it is called."
+          },
+          "scope": {
+            "type": "string",
+            "pattern": "^(personal|team)$",
+            "title": "Scope",
+            "description": "\"personal\": the maker's alone; \"team\": for everyone on the maker's team."
+          },
+          "colour": {
+            "type": "string",
+            "title": "Colour",
+            "description": "Its colour on the map: red, orange, yellow, green, aqua, blue, purple or white.",
+            "default": "red"
+          },
+          "dimension": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,40}$",
+            "title": "Dimension",
+            "description": "The dimension, as the map names it: \"overworld\".",
+            "default": "overworld"
+          },
+          "x": {
+            "type": "integer",
+            "maximum": 51200000.0,
+            "minimum": -51200000.0,
+            "title": "X",
+            "description": "The block's x: west to east."
+          },
+          "z": {
+            "type": "integer",
+            "maximum": 51200000.0,
+            "minimum": -51200000.0,
+            "title": "Z",
+            "description": "The block's z: north to south."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "scope",
+          "x",
+          "z"
+        ],
+        "title": "NewWaypoint"
       },
       "Order": {
         "properties": {
@@ -7425,6 +7839,99 @@
           "watching"
         ],
         "title": "Watching"
+      },
+      "WaypointOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Its number, to delete it by."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What it is called."
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope",
+            "description": "\"personal\" or \"team\"."
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team",
+            "description": "The number of the team it belongs to; null for a personal one."
+          },
+          "made_by": {
+            "type": "string",
+            "title": "Made By",
+            "description": "The Minecraft name of the player who set it."
+          },
+          "colour": {
+            "type": "string",
+            "title": "Colour",
+            "description": "Its colour on the map."
+          },
+          "dimension": {
+            "type": "string",
+            "title": "Dimension",
+            "description": "The dimension it is in."
+          },
+          "x": {
+            "type": "integer",
+            "title": "X",
+            "description": "The block's x."
+          },
+          "z": {
+            "type": "integer",
+            "title": "Z",
+            "description": "The block's z."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When it was set."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "team",
+          "made_by",
+          "colour",
+          "dimension",
+          "x",
+          "z",
+          "created_at"
+        ],
+        "title": "WaypointOut"
+      },
+      "Waypoints": {
+        "properties": {
+          "waypoints": {
+            "items": {
+              "$ref": "#/components/schemas/WaypointOut"
+            },
+            "type": "array",
+            "title": "Waypoints",
+            "description": "The waypoints the one asking may see, oldest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "waypoints"
+        ],
+        "title": "Waypoints"
       },
       "Weighed": {
         "properties": {

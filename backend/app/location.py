@@ -3,9 +3,9 @@
 The game hides its coordinates everywhere else. A player who opens the window and clicks it is shown their
 own position and the block they look at, live: for the programs they write for their computers and turtles.
 
-While the window is open it asks GET /api/game/location a few times a second, and that asking is what
+While the window is open it asks GET /api/game/location ten times a second, and that asking is what
 makes the player "watched". The game learns who is watched from the answer to its heartbeat (at most five
-seconds later), and from then on says where those players are four times a second (POST
+seconds later), and from then on says where those players are ten times a second (POST
 /api/game/locations), each answer naming who is still watched; when the list is empty it stops, and the
 next heartbeat starts it again. A player who shuts the window stops being watched ten seconds later.
 
@@ -87,8 +87,8 @@ def location(who: Login = Depends(signed_in)) -> Located:
     """For a player, about themselves alone: where they stand in the game (dimension, x, y, z, the way they
     face) and the block they look at, as the game said within the last three seconds. Asking is what has the
     game say it: a player who asks is "watched" for the next ten seconds, the game learns so with its next
-    heartbeat (within five seconds), and then reports four times a second (POST /api/game/locations). So the
-    View Location window asks this a few times a second while it is open, gets null at first, and the
+    heartbeat (within five seconds), and then reports ten times a second (POST /api/game/locations). So the
+    View Location window asks this ten times a second while it is open, gets null at first, and the
     position from then on. Null too while the game is not running or the player is not in it. Nobody's
     position is given to anyone else, and none is kept."""
     if who.role != "player":
@@ -107,7 +107,7 @@ def location(who: Login = Depends(signed_in)) -> Located:
                         409: {"description": "The app is paired with another world, or with none."},
                         503: {"description": "The database is not answering."}})
 def locations(said: Places, link: GameLink = Depends(keyed)) -> Watching:
-    """For the game, four times a second while a heartbeat's answer or the last answer here named anyone in
+    """For the game, ten times a second while a heartbeat's answer or the last answer here named anyone in
     "watching", with the pairing key as "Authorization: Bearer <key>": where each of those players who is in
     the game stands, and the block each looks at. The app holds the last it was told for each, in memory,
     for that player's own View Location window (GET /api/game/location); a player nobody watches is left

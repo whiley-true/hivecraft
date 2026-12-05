@@ -87,12 +87,21 @@ a { color: var(--accent-2); }
 .shell.collapsed .sidebar .brand h1 i { display: none; }
 .sidebar .collapse { font: inherit; width: 30px; height: 28px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); border-radius: 6px; cursor: pointer; flex: 0 0 auto; }
 .sidebar .collapse:hover { color: var(--text); border-color: var(--accent); }
+/* the eye that opens View Location: at the right of the name; folded, beneath it */
+.sidebar .brand .eye { display: flex; align-items: center; justify-content: center; width: 30px; height: 28px; margin-left: auto; padding: 0; border: 1px solid transparent; background: none; border-radius: 6px; cursor: pointer; flex: 0 0 auto; }
+.sidebar .brand .eye svg { width: 19px; height: 19px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.sidebar .brand .eye:hover { background: var(--panel-2); border-color: var(--border); }
+.shell.collapsed .sidebar .brand .eye { margin-left: 0; }
 .sidebar .nav { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
 /* the player's world, under the name: its light, then its name; folded, the light alone */
 .sidebar .world .led { width: 11px; height: 11px; }
 .sidebar .world { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 13px; }
 .sidebar .world .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shell.collapsed .sidebar .world { justify-content: center; padding: 9px 0; }
+/* the symbol that opens Modules: at the right of the world's name; folded, beneath its light */
+.sidebar .world .modules { display: flex; align-items: center; justify-content: center; width: 30px; height: 24px; margin: -3px -2px -3px 0; flex: 0 0 auto; border: 1px solid transparent; border-radius: 6px; color: var(--accent); font-weight: 700; font-size: 15px; text-decoration: none; }
+.sidebar .world .modules:hover, .sidebar .world .modules.active { background: var(--panel-2); border-color: var(--border); }
+.shell.collapsed .sidebar .world { flex-direction: column; justify-content: center; padding: 9px 0; }
+.shell.collapsed .sidebar .world .modules { margin: 0; }
 .shell.collapsed .sidebar .world .label { display: none; }
 /* the pages sit at the foot of the sidebar: the first is pushed down, and they scroll when the wiki has
    more pages than fit */
@@ -106,7 +115,7 @@ a { color: var(--accent-2); }
 .sidebar .nav a:hover, .sidebar .nav button:hover { color: var(--text); background: var(--panel-2); }
 .sidebar .nav a.active { color: var(--text); background: var(--panel-2); border-color: var(--border); }
 .sidebar .nav .icon { width: 18px; text-align: center; flex: 0 0 auto; color: var(--accent); font-weight: 700; }
-.sidebar .nav svg.icon { height: 18px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.sidebar .nav svg.icon { height: 18px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sidebar .nav a .label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .shell.collapsed .sidebar .nav a, .shell.collapsed .sidebar .nav button { justify-content: center; padding: 7px 0; }
 .shell.collapsed .sidebar .nav .label { display: none; }
@@ -130,10 +139,12 @@ a { color: var(--accent-2); }
 @media (max-width: 700px) {
   .shell .sidebar { width: 56px; }
   .sidebar .brand h1 i, .sidebar .nav .label, .sidebar .nav .sub, .sidebar .world .label { display: none; }
-  .sidebar .world { justify-content: center; padding: 9px 0; }
+  .sidebar .world { flex-direction: column; justify-content: center; padding: 9px 0; }
+  .sidebar .world .modules { margin: 0; }
   .sidebar .nav a, .sidebar .nav button { justify-content: center; padding: 7px 0; }
   .sidebar .collapse { display: none; }
-  .sidebar .brand { justify-content: center; }
+  .sidebar .brand { justify-content: center; flex-direction: column; }
+  .sidebar .brand .eye { margin-left: 0; }
   .sidebar .nav .section { display: none; }
   .sidebar .nav .group, .sidebar .nav .group.closed { display: flex; margin-left: 0; padding-left: 0; border-left: 0; }
 }

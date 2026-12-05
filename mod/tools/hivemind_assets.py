@@ -115,7 +115,7 @@ RECIPES = {
     ],
     "hivemind_peripheral_component": [
         [GLASS, ELITE, GLASS],
-        ["advancedperipherals:block_reader", "advancedperipherals:player_detector", "advancedperipherals:nbt_storage"],
+        ["advancedperipherals:block_reader", "advancedperipherals:player_detector", "advancedperipherals:chat_box"],
         ["advancedperipherals:geo_scanner", "advancedperipherals:colony_integrator", "advancedperipherals:environment_detector"],
     ],
     "module_casing": [
@@ -511,7 +511,8 @@ def recipe(name: str, grid: list[list[str]]) -> None:
     if mods:
         content["neoforge:conditions"] = [{"type": "neoforge:mod_loaded", "modid": mod} for mod in mods]
     content.update({
-        "type": "minecraft:crafting_shaped",
+        # the HiveMind's components are made by a player's hand only (HandCraftedRecipe)
+        "type": "hivecraft:hand_crafted" if name.endswith("_component") else "minecraft:crafting_shaped",
         "category": "misc",
         "pattern": pattern,
         "key": {letter: ({"tag": ingredient[1:]} if ingredient.startswith("#") else {"item": ingredient})

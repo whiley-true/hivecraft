@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "BasePeripheralMixin",
+    "CraftingMenuMixin",
     "CraftedLoaderMixin",
     "CreativeTurtlesMixin",
     "ForceFieldMachineMixin",
@@ -33,6 +34,10 @@
     "JourneyMapLabelMixin",
     "JourneyMapPopupMenuMixin",
     "JourneyMapRadarMixin",
+    "JourneyMapShownBeaconMixin",
+    "JourneyMapShownDataCacheMixin",
+    "JourneyMapShownDrawStepMixin",
+    "JourneyMapShownWaypointsDataMixin",
     "JourneyMapStateMixin",
     "JourneyMapWaypointFactoryMixin",
     "JourneyMapWaypointMixin",

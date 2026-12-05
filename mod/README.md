@@ -154,6 +154,43 @@ player is asked for the whole of theirs once: two minutes into their first time 
 of the looks `MapPull` takes every ten seconds, counted only while the game is not held), which is kept in
 the world by the player's id. A game asked before JourneyMap has saved a tile looks again every ten
 seconds, for up to half an hour, and answers once there is one. Not where the setup's `map_pull` is off.
+Since 2.42.0 a team's map is also kept fresh between those fetches: once a minute of the game running, one
+online player of each team is asked for their changed tiles, the team's players in turn (`MapPull.turn`,
+which `MoreRulesTests` checks). A minute is how often JourneyMap 6.0.0-beta.50 writes changed tiles to
+disk, so a tile reaches the app within about two minutes of its player's turn. A player on no team is a team
+of one here, and is asked every minute. Not where `map_pull` is off.
+
+Since 2.43.0 the waypoints players set on the app's Map page show in their own games. The app's answer to
+a heartbeat lists the world's waypoints (`waypoints`); `world/AppWaypoints` tells each player online their
+own personal ones and their team's, when they join and whenever the list changes (`WaypointsPayload`), and
+their game puts them in JourneyMap as this mod's waypoints, in place of those told before
+(`client/WaypointShower`, which asks JourneyMap 6's `api.v2` waypoint factory and client API by name). They
+are not kept by JourneyMap. A waypoint has no height in the app: it gets the ground's where its chunk is
+loaded as it is sent, 64 otherwise. `TeamTests` checks which waypoints a player is told; that JourneyMap
+shows them has not been seen in a game.
+
+Since 2.43.0, too, the app is told which of the HiveMind's four components each team has made (`components`
+in a team's `hive`, from `HiveLands.componentsOf`): one a player of the team crafts by hand, or the team is
+seen to hold (its team chest, or the pockets of a player of it who is online, looked at with each
+heartbeat), is made and stays made; all four are once the team has a hive. `TeamTests` checks a component
+held is told, and stays told when it is gone.
+
+Since 2.44.0 a HiveMind component is made by a player's hand and no other way. The four recipes are of a
+kind of their own, `hivecraft:hand_crafted` (`hive/HandCraftedRecipe`: a shaped recipe, written as one),
+which is found only while the game works out a player's own crafting grid (`mixin/CraftingMenuMixin` tells
+`hive/HandCraft` who is at it) or empties it: a crafter block, a turtle, an autocrafter or a mechanical
+crafter looks recipes up with nobody crafting and finds none, and so does a machine's stand-in for a
+player. Another mod's crafting grid finds none either, though a player works it: a component is made at a
+crafting table. `HiveMindTests` checks the recipe is hidden from a look-up with no player and from a
+stand-in, found for a player, and that the crafting table still works; a real player at a real table has
+not been tried. The Peripheral Component takes a Chat Box where it took an NBT Storage, which the pack
+removes.
+
+Since 2.44.0, too, the app's waypoints are put straight into JourneyMap's own store (2.43.0 asked its API,
+which takes waypoints only from a JourneyMap plugin), and four mixins (`JourneyMapShown…`) answer yes in
+the four places JourneyMap asks whether waypoints are on before it draws any: JourneyMap's waypoints stay
+off for the player, who can make, change and list none (`JourneyMapStateMixin`), and the app's are drawn
+all the same. None of this has been seen in a game.
 
 ## Votes on commands
 
@@ -338,7 +375,7 @@ Core's bucket is not taken, and the pack hides it.
 | Power Component | glass, elite control circuit, glass | lava bucket, energy detector, lava bucket | three heat generators |
 | Computer Component | glass, elite control circuit, glass | wired modem (block), advanced monitor, wired modem (block) | advanced pocket computer, advanced computer, advanced pocket computer |
 | Storage Component | glass, elite control circuit, glass | crafting grid, controller, RS bridge | 64k storage disk, disk drive (Refined Storage's), 64k storage disk |
-| Peripheral Component | glass, elite control circuit, glass | block reader, player detector, NBT storage | geo scanner, colony integrator, environment detector |
+| Peripheral Component | glass, elite control circuit, glass | block reader, player detector, chat box | geo scanner, colony integrator, environment detector |
 | Module Casing | steel, glass, steel | glass, advanced control circuit, glass | steel, wired modem, steel |
 | Advanced Module Casing | gold, elite control circuit, gold | reinforced alloy, Module Casing, reinforced alloy | gold, ender pearl, gold |
 
@@ -553,7 +590,7 @@ sent, and that a team with no hive has no modules.
 Since 2.40.0 the app can be told where a player is (`world/Whereabouts`), for the View Location window of
 the app, which shows a player their own position and nobody else's: the game itself still shows no
 coordinates. A heartbeat's answer names the players whose window is open (`watching`); while it names
-anyone the world says where those players are every five ticks (`POST /api/game/locations`: dimension,
+anyone the world says where those players are every two ticks (every five in 2.40.0) (`POST /api/game/locations`: dimension,
 x, y, z, facing, and the block looked at within 20 blocks, found on the server), and each answer there
 names who is still watched, so it stops by itself. Nothing is sent while nobody watches. `MoreRulesTests`
 checks the names are read from an answer, and that a player's place and the block under their eyes are

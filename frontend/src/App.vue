@@ -2,10 +2,12 @@
 // The shell every page sits in. There are three:
 //  - nobody logged in: the login page alone (and an invite link's page, alone, whoever is logged in; and the
 //    box a player chooses their world in, straight after logging in; and the View Location window);
-//  - a player: a sidebar on the left that folds to a strip of icons (the HiveCraft name, the way home, and
-//    under it their world with a light that is green while its game runs, then the Game section, which opens
-//    and shuts over its Score, Team and Map pages (folded to icons, the three pages alone); at its foot
-//    View Location, which opens the player's position in a small window of its own (pages/Location.vue), then Modules, the wiki with its pages, Settings and Log out), the page on the right;
+//  - a player: a sidebar on the left that folds to a strip of icons (the HiveCraft name, the way home, with
+//    beside it (folded, beneath it) the eye that opens View Location, the player's position in a small
+//    window of its own (pages/Location.vue), and
+//    under it their world with a light that is green while its game runs and, beside its name (folded,
+//    beneath the light), the symbol that opens Modules; then the Game section, which opens
+//    and shuts over its Score, Team and Map pages (folded to icons, the three pages alone); at its foot the wiki with its pages, Settings and Log out), the page on the right;
 //  - the host: a bar across the top (the name, Score, Team, Map, Modules and the wiki, then the world with whether its game is running,
 //    the switch that freezes and unfreezes it, and Log out) in colours of its own, so the host's pages are
 //    never taken for a player's.
@@ -200,10 +202,14 @@ onUnmounted(() => stop());
         <RouterLink to="/" title="Home">
           <h1><span>H<i>IVE</i></span><em>C<i>RAFT</i></em></h1>
         </RouterLink>
+        <button type="button" class="eye" title="View Location: your position in the game, in a window of its own" aria-label="View Location" @click="viewLocation">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z" /><circle cx="12" cy="12" r="3.2" /></svg>
+        </button>
       </div>
-      <div v-if="world" class="world" :title="world.title">
-        <span class="led" :class="world.led" role="img" :aria-label="world.title" />
-        <span class="label">{{ world.name }}</span>
+      <div class="world">
+        <span v-if="world" class="led" :class="world.led" role="img" :aria-label="world.title" :title="world.title" />
+        <span class="label" :title="world?.title">{{ world?.name }}</span>
+        <RouterLink to="/modules" class="modules" active-class="active" title="Modules: your hive and what is fitted to it" aria-label="Modules">⬡</RouterLink>
       </div>
       <nav class="nav" aria-label="The game">
         <button type="button" class="section" :class="{ within: !gameOpen && inGame }" :aria-expanded="gameOpen" aria-controls="nav-game" :title="gameOpen ? 'Hide the game\'s pages' : 'Show the game\'s pages'" @click="gameOpen = !gameOpen">
@@ -217,25 +223,17 @@ onUnmounted(() => stop());
             <span class="label">Score</span>
           </RouterLink>
           <RouterLink to="/team" active-class="active" title="Team">
-            <span class="icon">▣</span>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.2" /><path d="M2 20c0-3.6 2.6-6 6-6s6 2.4 6 6" /><circle cx="17" cy="8.5" r="2.7" /><path d="M16 14.2c3.4-.6 6 1.8 6 5.8" /></svg>
             <span class="label">Team</span>
           </RouterLink>
           <RouterLink to="/maps" active-class="active" title="Map">
-            <span class="icon">◈</span>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2" /><path d="M2.8 12h18.4M12 2.8c3 3.2 3 15.2 0 18.4M12 2.8c-3 3.2-3 15.2 0 18.4" /></svg>
             <span class="label">Map</span>
           </RouterLink>
         </div>
       </nav>
       <nav class="nav pages" aria-label="Pages">
-        <button type="button" class="first" title="View Location: your position in the game, in a window of its own" @click="viewLocation">
-          <svg class="icon eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z" /><circle cx="12" cy="12" r="3.2" /></svg>
-          <span class="label">View Location</span>
-        </button>
-        <RouterLink to="/modules" active-class="active" title="Modules">
-          <span class="icon">⬡</span>
-          <span class="label">Modules</span>
-        </RouterLink>
-        <RouterLink to="/wiki" :class="{ active: inWiki }" title="Wiki">
+        <RouterLink to="/wiki" class="first" :class="{ active: inWiki }" title="Wiki">
           <span class="icon">?</span>
           <span class="label">Wiki</span>
         </RouterLink>

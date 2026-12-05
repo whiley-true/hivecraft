@@ -50,9 +50,12 @@ import org.slf4j.Logger;
  * unfreezes it.
  *
  * The answer names, too, the players whose View Location window is open in the app ("watching"). While it
- * names anyone, WorldStart has the world say where those players are four times a second (tellPlaces, POST
+ * names anyone, WorldStart has the world say where those players are ten times a second (tellPlaces, POST
  * /api/game/locations: Whereabouts), and each answer there names who is still watched; an answer that names
  * nobody, or none, ends it until a heartbeat's answer names someone again.
+ *
+ * And it lists the waypoints players have set on the app's Map page ("waypoints"), which AppWaypoints
+ * passes on to each player's own game.
  *
  * The Host Game screen asks once, before there is a world, whether an address and a key are right (ask())
  * and for the setup the host saved in the app (setup()): a world is created from that setup and no other.
@@ -110,6 +113,7 @@ public final class AppLink {
     private volatile java.util.Set<String> spectators = java.util.Set.of(); // who said in the app that they will watch
     private volatile java.util.Set<String> watching = java.util.Set.of(); // whose View Location window is open in the app
     private final java.util.concurrent.atomic.AtomicBoolean placing = new java.util.concurrent.atomic.AtomicBoolean(); // whether a tellPlaces is on its way
+    private volatile JsonArray waypoints; // the waypoints set in the app, as its last accepted answer listed them; null = it listed none (AppWaypoints)
     private volatile boolean frozen; // whether the host has the game frozen from the app (WorldStart holds it)
     private volatile boolean restart; // whether the app says the world is to restart by itself for a changed setup (SetupRestart)
 
@@ -248,6 +252,7 @@ public final class AppLink {
                 }
                 this.spectators = spectators(response.body());
                 this.watching = watching(response.body());
+                this.waypoints = waypoints(response.body());
                 this.restart = restart(response.body());
                 this.frozen = frozen(response.body());
                 this.become(setupCurrent(response.body()) ? State.UP : State.SETUP_CHANGED);
@@ -269,6 +274,22 @@ public final class AppLink {
     /** The names in an accepted heartbeat's answer ("spectators"), in lower case; none in an answer without them, or one that cannot be read. */
     public static java.util.Set<String> spectators(String answer) {
         return names(answer, "spectators");
+    }
+
+    /** The waypoints set on the app's Map page, as its last accepted answer listed them; null where it listed none. */
+    JsonArray waypoints() {
+        return this.waypoints;
+    }
+
+    /** The list in an accepted heartbeat's answer ("waypoints"); null in an answer without one (an app from
+     *  before it gave any), or one that cannot be read. */
+    public static JsonArray waypoints(String answer) {
+        try {
+            JsonObject said = JsonParser.parseString(answer).getAsJsonObject();
+            return said.has("waypoints") && said.get("waypoints").isJsonArray() ? said.getAsJsonArray("waypoints") : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** The players whose View Location window is open in the app, by name in lower case, as the app's last answer had them. */

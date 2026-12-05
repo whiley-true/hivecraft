@@ -44,6 +44,10 @@ public final class HiveMind {
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(HiveCraft.ID);
     private static final DeferredRegister<BlockEntityType<?>> TYPES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, HiveCraft.ID);
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, HiveCraft.ID);
+    private static final DeferredRegister<net.minecraft.world.item.crafting.RecipeSerializer<?>> RECIPES = DeferredRegister.create(Registries.RECIPE_SERIALIZER, HiveCraft.ID);
+    /** The kind of recipe only a player's hand can make ({@code hivecraft:hand_crafted}): the four components'. */
+    public static final DeferredHolder<net.minecraft.world.item.crafting.RecipeSerializer<?>, HandCraftedRecipe.Serializer> HAND_CRAFTED =
+            RECIPES.register("hand_crafted", HandCraftedRecipe.Serializer::new);
 
     public static final DeferredBlock<HiveMindBlock> BLOCK = BLOCKS.register("hivemind", () -> new HiveMindBlock(
             casing().noOcclusion().lightLevel(state -> state.getValue(HiveMindBlock.ACTIVE) ? HiveMindBlock.LIGHT : 0)));
@@ -91,6 +95,7 @@ public final class HiveMind {
         ITEMS.register(modBus);
         TABS.register(modBus);
         TYPES.register(modBus);
+        RECIPES.register(modBus);
         // power, items and a wired network on every side of a HiveMind
         modBus.addListener((RegisterCapabilitiesEvent event) -> {
             event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, TYPE.get(), (mind, side) -> mind.power());

@@ -14,7 +14,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
 /**
- * Where the players the app watches are, as the app is told it four times a second while it watches anyone
+ * Where the players the app watches are, as the app is told it ten times a second while it watches anyone
  * (AppLink.tellPlaces, POST /api/game/locations). A player is watched while their View Location window is
  * open in the app, which shows them their own position and nobody else's: the game itself shows no
  * coordinates (WorldRules, the mixins). For each watched player who is in the game:

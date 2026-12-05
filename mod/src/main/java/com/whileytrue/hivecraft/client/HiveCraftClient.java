@@ -61,6 +61,7 @@ public class HiveCraftClient {
         });
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::openToPlayers);
         SetupRestart.reopen = HiveCraftClient::reopen; // a world hosted here restarts to take a setup changed in the app
+        NeoForge.EVENT_BUS.addListener(WaypointShower::tick); // the waypoints set in the app, shown in JourneyMap
         NeoForge.EVENT_BUS.addListener(MapSender::tick); // the server asks for this player's map, and it is sent
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::replaceScreens);
         NeoForge.EVENT_BUS.addListener(HiveCraftClient::changeOptions);

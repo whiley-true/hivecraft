@@ -263,7 +263,24 @@ public class TeamTests {
                     && slot.get("item").getAsString().equals("minecraft:iron_ingot"), "the app is told what is in a team's chest");
             helper.assertTrue(!held.getAsJsonObject("hive").get("founded").getAsBoolean() && held.getAsJsonObject("hive").getAsJsonArray("modules").isEmpty(),
                     "and that a team with no hive has none, and no modules");
+            // a component the team holds is one it has made, and stays made when it is gone
+            com.whileytrue.hivecraft.chest.TeamChestStorage.get(server).stash(Teams.byNumber(1).id()).items
+                    .setItem(3, new net.minecraft.world.item.ItemStack(com.whileytrue.hivecraft.hive.HiveMind.COMPONENT_ITEMS.get("power").get()));
+            com.whileytrue.hivecraft.world.TeamReport.holdings(server);
             com.whileytrue.hivecraft.chest.TeamChestStorage.get(server).stash(Teams.byNumber(1).id()).items.clearContent();
+            com.google.gson.JsonArray made = com.whileytrue.hivecraft.world.TeamReport.holdings(server).get(0).getAsJsonObject().getAsJsonObject("hive").getAsJsonArray("components");
+            helper.assertTrue(made.contains(new com.google.gson.JsonPrimitive("power")) && !made.contains(new com.google.gson.JsonPrimitive("computer")),
+                    "the app is told which of the HiveMind's components a team has made, though it holds them no longer");
+            // and the waypoints the app lists reach those they are for: a player's own, and their team's
+            com.google.gson.JsonArray listed = com.whileytrue.hivecraft.world.AppLink.waypoints("{\"status\": \"ok\", \"waypoints\": ["
+                    + "{\"id\": 1, \"name\": \"Mine\", \"rgb\": 255, \"dimension\": \"overworld\", \"x\": 5, \"z\": -6, \"scope\": \"personal\", \"owner\": \"steve\", \"team\": null},"
+                    + "{\"id\": 2, \"name\": \"Ours\", \"rgb\": 1, \"dimension\": \"overworld\", \"x\": 1, \"z\": 2, \"scope\": \"team\", \"owner\": \"alex\", \"team\": 1},"
+                    + "{\"id\": 3, \"name\": \"Theirs\", \"rgb\": 1, \"dimension\": \"overworld\", \"x\": 1, \"z\": 2, \"scope\": \"team\", \"owner\": \"casey\", \"team\": 2}]}");
+            com.google.gson.JsonArray steves = com.whileytrue.hivecraft.world.AppWaypoints.theirs(listed, "Steve", 1);
+            helper.assertTrue(steves.size() == 2 && steves.get(0).getAsJsonObject().get("name").getAsString().equals("Mine") && steves.get(1).getAsJsonObject().get("name").getAsString().equals("Ours")
+                    && steves.get(0).getAsJsonObject().get("dimension").getAsString().equals("minecraft:overworld"), "a player is shown their own waypoints and their team's");
+            helper.assertTrue(com.whileytrue.hivecraft.world.AppWaypoints.theirs(listed, "Dana", TeamRoster.NONE).isEmpty() && com.whileytrue.hivecraft.world.AppLink.waypoints("{\"status\": \"ok\"}") == null,
+                    "and nobody else's; an app that lists none says nothing");
 
             helper.assertTrue(ordered(server, "{\"id\": 13, \"kind\": \"spectate\", \"player\": \"OrdAnn\"}") && roster.teamOf(ann) == TeamRoster.SPECTATOR, "a player is made a spectator");
             helper.assertTrue(!ordered(server, "{\"id\": 14, \"kind\": \"spectate\", \"player\": \"OrdCat\"}") && roster.teamOf(cat) == 2, "while there is room for one");

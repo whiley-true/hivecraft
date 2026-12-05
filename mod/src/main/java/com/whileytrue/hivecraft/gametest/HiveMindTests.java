@@ -41,6 +41,50 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public class HiveMindTests {
     private static final BlockPos PLACE = new BlockPos(2, 2, 2);
+    private static final java.util.Set<String> LOGGER_NOTE = new java.util.HashSet<>(); // the components whose recipes the test server has
+
+    /** A recipe only a player's hand can make is found at a crafting table a player works, and nowhere else. */
+    @GameTest(template = "empty", batch = "hivemind")
+    public static void aComponentIsMadeByAPlayersHandAlone(GameTestHelper helper) {
+        net.minecraft.world.item.crafting.ShapedRecipePattern shape = net.minecraft.world.item.crafting.ShapedRecipePattern.of(
+                java.util.Map.of('A', net.minecraft.world.item.crafting.Ingredient.of(net.minecraft.world.item.Items.DIRT)), "A");
+        net.minecraft.world.item.ItemStack stone = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE);
+        net.minecraft.world.item.crafting.ShapedRecipe shaped = new net.minecraft.world.item.crafting.ShapedRecipe("", net.minecraft.world.item.crafting.CraftingBookCategory.MISC, shape, stone);
+        com.whileytrue.hivecraft.hive.HandCraftedRecipe byHand = new com.whileytrue.hivecraft.hive.HandCraftedRecipe("", net.minecraft.world.item.crafting.CraftingBookCategory.MISC, shape, stone, true);
+        net.minecraft.world.item.crafting.CraftingInput dirt = net.minecraft.world.item.crafting.CraftingInput.of(1, 1, java.util.List.of(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIRT)));
+        helper.assertTrue(shaped.matches(dirt, helper.getLevel()) && !byHand.matches(dirt, helper.getLevel()), "a machine that looks the recipe up finds none");
+        helper.assertTrue(byHand.getSerializer() == HiveMind.HAND_CRAFTED.get() && byHand.getWidth() == 1, "it is a recipe of its own kind, shaped as a shaped one");
+
+        // a crafting table worked by a machine's stand-in for a player: the game's look at its grid is seen, and it is nobody
+        net.minecraft.server.level.ServerPlayer machine = net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(helper.getLevel());
+        net.minecraft.world.inventory.CraftingMenu table = new net.minecraft.world.inventory.CraftingMenu(1, machine.getInventory(),
+                net.minecraft.world.inventory.ContainerLevelAccess.create(helper.getLevel(), helper.absolutePos(PLACE)));
+        table.getSlot(1).set(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_LOG));
+        helper.assertTrue(table.getSlot(0).getItem().is(net.minecraft.world.item.Items.OAK_PLANKS), "the table works as it always did");
+        helper.assertTrue(machine.getUUID().equals(com.whileytrue.hivecraft.hive.HandCraft.last()), "the game's look at a grid says who is at it");
+        com.whileytrue.hivecraft.hive.HandCraft.begin(machine);
+        helper.assertFalse(com.whileytrue.hivecraft.hive.HandCraft.byHand() || byHand.matches(dirt, helper.getLevel()), "a machine's stand-in for a player is nobody");
+        com.whileytrue.hivecraft.hive.HandCraft.end();
+        // a player: while the game looks at their grid the recipe is found, and not after
+        net.minecraft.server.level.ServerPlayer player = new net.minecraft.server.level.ServerPlayer(helper.getLevel().getServer(), helper.getLevel(),
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "HandTest"), net.minecraft.server.level.ClientInformation.createDefault());
+        com.whileytrue.hivecraft.hive.HandCraft.begin(player);
+        boolean found = byHand.matches(dirt, helper.getLevel());
+        com.whileytrue.hivecraft.hive.HandCraft.end();
+        helper.assertTrue(found, "a player's hand finds the recipe");
+        helper.assertFalse(byHand.matches(dirt, helper.getLevel()), "and it is gone again after");
+
+        // the four components are recipes of this kind, where the mods they are made of are there
+        net.minecraft.world.item.crafting.RecipeManager recipes = helper.getLevel().getServer().getRecipeManager();
+        for (String component : HiveMind.COMPONENTS) {
+            java.util.Optional<net.minecraft.world.item.crafting.RecipeHolder<?>> recipe = recipes.byKey(ResourceLocation.fromNamespaceAndPath(com.whileytrue.hivecraft.HiveCraft.ID, "hivemind_" + component + "_component"));
+            helper.assertTrue(recipe.isEmpty() || recipe.get().value() instanceof com.whileytrue.hivecraft.hive.HandCraftedRecipe, "the " + component + " component is made by hand alone");
+            if (recipe.isPresent()) LOGGER_NOTE.add(component);
+        }
+        helper.assertTrue(net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse("advancedperipherals:chat_box")) == LOGGER_NOTE.contains("peripheral")
+                || !net.neoforged.fml.ModList.get().isLoaded("mekanism"), "the peripheral component's recipe reads, with its chat box, where Advanced Peripherals is");
+        helper.succeed();
+    }
 
     /** The HiveMind, its four components, the two casings and a module of every kind are items of the game. */
     @GameTest(template = "empty", batch = "hivemind")

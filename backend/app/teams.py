@@ -102,12 +102,33 @@ class ChestNow(BaseModel):
     chest: Chest | None = Field(description="What is in the team's chest: one store, whichever of its team chests is opened. Null while the game has sent none.")
 
 
+class Component(BaseModel):
+    count: int = Field(description="How many the recipe takes.")
+    item: str = Field(description='The item\'s id, "minecraft:compass", or a tag of items any of which will do, "#c:ingots/steel".')
+    name: str = Field(description="What the game calls it.")
+
+
+class Casing(BaseModel):
+    name: str = Field(description='"Module Casing" or "Advanced Module Casing".')
+    advanced: bool = Field(description="Whether it is the casing the advanced modules are built on.")
+    components: list[Component] = Field(description="What its recipe takes.")
+
+
+class HivePart(BaseModel):
+    id: str = Field(description='The component\'s id: "power", "computer", "storage" or "peripheral".')
+    name: str = Field(description="What the game calls it.")
+    what: str = Field(description="What it is to a HiveMind, in a line.")
+    made: bool | None = Field(description="Whether the team has made it: one of its players crafted it, or the team was seen to hold one, or its hive is founded. Null = not known: the game has not said (it is older than mod 2.43.0, or has said nothing of this team).")
+    components: list[Component] = Field(description="What its recipe takes.")
+
+
 class Module(BaseModel):
     id: str = Field(description='The module\'s id: "rc".')
     name: str = Field(description="What it is called, without \"HiveMind\" and \"Module\".")
     advanced: bool = Field(description="Whether it is built on the advanced casing: it reaches beyond the hive's boundary, or builds on another module.")
     requires: list[str] = Field(description="The ids of the modules that must be fitted before it can be.")
     what: str = Field(description="What it is for, in a line.")
+    components: list[Component] = Field(description="What its recipe takes: the casing it is built on and the parts that make it this module.")
     fitted: bool = Field(description="Whether the team has fitted it to its HiveMind. A fitted module cannot be taken out again.")
 
 
@@ -117,6 +138,66 @@ class HiveCard(BaseModel):
     known: bool = Field(description="Whether the game has said anything of this team's hive. False = founded is false and no module is fitted only because nothing is known.")
     founded: bool = Field(description="Whether the team has woken a HiveMind of its own.")
     modules: list[Module] = Field(description="Every module there is, basic ones first, each with whether the team has fitted it.")
+    hivemind: list[Component] = Field(description="What the HiveMind's own recipe takes: its four components among them.")
+    parts: list[HivePart] = Field(description="The HiveMind's four components, each with what its recipe takes and whether the team has made it: those not made are what the team still has to craft before it can make a HiveMind.")
+    casings: list[Casing] = Field(description="The two casings modules are built on, each with what its recipe takes: every module's own components begin with one of them.")
+
+
+# what each module's recipe takes besides its casing, and each casing's, as the mod's recipes have them
+# (mod/src/main/resources/data/hivecraft/recipe; tests/test_teams.py holds the two together): count, item, name
+CASING = (1, "hivecraft:module_casing", "Module Casing")
+ADVANCED_CASING = (1, "hivecraft:advanced_module_casing", "Advanced Module Casing")
+CASINGS = {
+    "module_casing": [(4, "#c:ingots/steel", "Steel Ingot"), (3, "hivecraft:reinforced_glass", "Reinforced Glass"),
+                      (1, "mekanism:advanced_control_circuit", "Advanced Control Circuit"), (1, "computercraft:wired_modem", "Wired Modem")],
+    "advanced_module_casing": [(1, "hivecraft:module_casing", "Module Casing"), (4, "#c:ingots/gold", "Gold Ingot"), (2, "mekanism:alloy_reinforced", "Reinforced Alloy"),
+                               (1, "mekanism:elite_control_circuit", "Elite Control Circuit"), (1, "#c:ender_pearls", "Ender Pearl")],
+}
+GLASS = (2, "hivecraft:reinforced_glass", "Reinforced Glass")
+CIRCUIT = (1, "mekanism:elite_control_circuit", "Elite Control Circuit")
+# the HiveMind's four components, as the mod has them (HiveMind.COMPONENTS, lang/en_us.json): id, name, what, what its recipe takes
+HIVE_PARTS = [
+    ("power", "HiveMind Power Component", "Powers a HiveMind",
+     [GLASS, CIRCUIT, (2, "minecraft:lava_bucket", "Lava Bucket"), (1, "advancedperipherals:energy_detector", "Energy Detector"), (3, "mekanismgenerators:heat_generator", "Heat Generator")]),
+    ("computer", "HiveMind Computer Component", "A HiveMind's thinking",
+     [GLASS, CIRCUIT, (2, "computercraft:wired_modem_full", "Wired Modem (full block)"), (1, "computercraft:monitor_advanced", "Advanced Monitor"),
+      (2, "computercraft:pocket_computer_advanced", "Advanced Pocket Computer"), (1, "computercraft:computer_advanced", "Advanced Computer")]),
+    ("storage", "HiveMind Storage Component", "A HiveMind's memory",
+     [GLASS, CIRCUIT, (1, "#refinedstorage:crafting_grids", "Crafting Grid"), (1, "#refinedstorage:controllers", "Controller"), (1, "advancedperipherals:rs_bridge", "RS Bridge"),
+      (2, "refinedstorage:64k_storage_disk", "64k Storage Disk"), (1, "refinedstorage:disk_drive", "Disk Drive")]),
+    ("peripheral", "HiveMind Peripheral Component", "A HiveMind's senses",
+     [GLASS, CIRCUIT, (1, "advancedperipherals:block_reader", "Block Reader"), (1, "advancedperipherals:player_detector", "Player Detector"), (1, "advancedperipherals:chat_box", "Chat Box"),
+      (1, "advancedperipherals:geo_scanner", "Geo Scanner"), (1, "advancedperipherals:colony_integrator", "Colony Integrator"), (1, "advancedperipherals:environment_detector", "Environment Detector")]),
+]
+HIVEMIND = [(1, "hivecraft:hivemind_power_component", "HiveMind Power Component"), (1, "hivecraft:hivemind_computer_component", "HiveMind Computer Component"),
+            (1, "hivecraft:hivemind_storage_component", "HiveMind Storage Component"), (1, "hivecraft:hivemind_peripheral_component", "HiveMind Peripheral Component"),
+            GLASS, (1, "computercraft:wireless_modem_advanced", "Ender Modem"), (1, "mob_grinding_utils:fluid_xp_bucket", "Fluid XP Bucket"), (1, "minecraft:spawner", "Monster Spawner")]
+PARTS = {
+    "rc": [(1, "computercraft:turtle_advanced", "Advanced Turtle"), (2, "computercraft:wireless_modem_normal", "Wireless Modem")],
+    "chat": [(1, "advancedperipherals:chat_box", "Chat Box"), (2, "computercraft:speaker", "Speaker")],
+    "player": [(1, "advancedperipherals:player_detector", "Player Detector"), (2, "minecraft:observer", "Observer")],
+    "inventory": [(1, "hivecraft:backpack_manager", "Backpack Manager"), (2, "advancedperipherals:inventory_manager", "Inventory Manager")],
+    "storage": [(1, "advancedperipherals:rs_bridge", "RS Bridge"), (2, "#refinedstorage:exporters", "Exporter")],
+    "crafting": [(1, "#refinedstorage:pattern_grids", "Pattern Grid"), (2, "#refinedstorage:autocrafters", "Autocrafter")],
+    "energy": [(1, "advancedperipherals:energy_detector", "Energy Detector"), (2, "mekanism:energy_tablet", "Energy Tablet")],
+    "colony": [(1, "advancedperipherals:colony_integrator", "Colony Integrator"), (2, "minecolonies:clipboard", "Clipboard")],
+    "survey": [(1, "advancedperipherals:geo_scanner", "Geo Scanner"), (2, "minecraft:map", "Empty Map")],
+    "transit": [(1, "create:track_station", "Train Station"), (2, "minecraft:detector_rail", "Detector Rail")],
+    "audio": [(1, "computercraft:speaker", "Speaker"), (2, "minecraft:note_block", "Note Block")],
+    "magic": [(1, "minecraft:enchanting_table", "Enchanting Table"), (2, "minecraft:brewing_stand", "Brewing Stand")],
+    "gps": [(1, "computercraft:wireless_modem_advanced", "Ender Modem"), (2, "minecraft:compass", "Compass")],
+    "ar": [(1, "advancedperipherals:smart_glasses", "Smart Glasses"), (2, "computercraft:monitor_advanced", "Advanced Monitor")],
+    "automation": [(1, "create:mechanical_arm", "Mechanical Arm"), (2, "minecraft:clock", "Clock")],
+    "security": [(1, "advancedperipherals:environment_detector", "Environment Detector"), (2, "mffs:focus_matrix", "Focus Matrix")],
+    "api": [(1, "computercraft:pocket_computer_advanced", "Advanced Pocket Computer"), (2, "minecraft:writable_book", "Book and Quill")],
+    "diplomacy": [(1, "minecraft:lectern", "Lectern"), (2, "minecraft:emerald", "Emerald")],
+    "recall": [(1, "mekanism:teleportation_core", "Teleportation Core"), (2, "minecraft:ender_eye", "Eye of Ender")],
+    "relay": [(1, "minecraft:bell", "Bell"), (2, "minecraft:sculk_sensor", "Sculk Sensor")],
+}
+
+
+def components(parts: list[tuple[int, str, str]]) -> list[Component]:
+    return [Component(count=count, item=item, name=name) for count, item, name in parts]
 
 
 # every module a HiveMind takes, as the mod names them (HiveModule, lang/en_us.json): id, name, advanced, requires, what it is for
@@ -340,12 +421,20 @@ def chest(team: int, db: Session = Depends(session), who: Login = Depends(signed
 def hive(team: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> HiveCard:
     """For the players of the team of this number, and the host: whether the team has founded its hive (woken
     a HiveMind), and every module there is with whether the team has fitted it, as the game last sent it
-    with its heartbeat. A team's hive is never shown to another team."""
+    with its heartbeat; and for each module what its recipe takes ("components"), with the two casings'
+    own recipes ("casings"); and the HiveMind's own recipe ("hivemind") with its four components ("parts"),
+    each with its recipe and whether the team has made it yet. A team's hive is never shown to another team."""
     found, holding = holding_of(db, who, team)
     fitted = set(holding["hive"]["modules"]) if holding else set()
+    made = holding["hive"].get("components") if holding else None
     return HiveCard(team=team, name=found["name"], known=holding is not None, founded=bool(holding and holding["hive"]["founded"]),
-                    modules=[Module(id=id_, name=name, advanced=advanced, requires=requires, what=what, fitted=id_ in fitted)
-                             for id_, name, advanced, requires, what in MODULES])
+                    modules=[Module(id=id_, name=name, advanced=advanced, requires=requires, what=what, fitted=id_ in fitted,
+                                            components=components([ADVANCED_CASING if advanced else CASING] + PARTS[id_]))
+                             for id_, name, advanced, requires, what in MODULES],
+                    hivemind=components(HIVEMIND),
+                    parts=[HivePart(id=id_, name=name, what=what, made=None if made is None else id_ in made, components=components(parts)) for id_, name, what, parts in HIVE_PARTS],
+                    casings=[Casing(name="Module Casing", advanced=False, components=components(CASINGS["module_casing"])),
+                             Casing(name="Advanced Module Casing", advanced=True, components=components(CASINGS["advanced_module_casing"]))])
 
 
 @router.post("/{team}/players", response_model=Order, summary="Put a player on a team", responses=REFUSALS)

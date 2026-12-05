@@ -29,6 +29,12 @@ import org.slf4j.Logger;
  * never. The host can ask at once: /hivecraft map pull, or /hivecraft map pull all for every tile and not
  * only those that changed. Only the players online are asked: a player who is away is asked the next time.
  *
+ * Between those, a team's map is kept fresh a little at a time (since 2.42.0): once a minute of the game
+ * running, one player of each team who is online is asked for the tiles of theirs that changed, each of the
+ * team's players in turn (turn). A minute is how often JourneyMap writes its changed tiles to its folder,
+ * so asking sooner would find nothing new; and one player a team keeps what a minute costs small however
+ * many play. A player on no team is a team of one here, and is asked every minute. Not where "map_pull" is off.
+ *
  * A player's map is also fetched when it is first drawn, without waiting for those hours: each player is
  * asked for the whole of theirs once, two minutes into their first time in the running game, which gives
  * JourneyMap time to draw and save where they stand. Their game answers once it has a tile to send, however
@@ -48,6 +54,7 @@ public final class MapPull {
     private static final int LARGEST_TILE = 2 * 1024 * 1024;
     private static final int PENDING = 8;
     private static final int LOOK_EVERY = 200;
+    private static final int TURN_EVERY = 1200; // ticks between one player of each team being asked: a minute
     private static final int FIRST_AFTER = 12; // looks a player is in the running game before their first map is asked for: two minutes
 
     /** @param clock whether the hours are the clock's, not the game's
@@ -66,6 +73,7 @@ public final class MapPull {
     private static final Rules NEVER = new Rules(false, 0);
     private static Rules rules = NEVER;
     private static final Map<UUID, Map<Tile, Half>> coming = new HashMap<>();
+    private static final Map<UUID, UUID> turns = new HashMap<>(); // a team -> the player of it asked last, a minute at a time
     private static final Map<UUID, Integer> waited = new HashMap<>(); // looks each player not yet asked for their first map has been in the running game
 
     private MapPull() {
@@ -80,6 +88,7 @@ public final class MapPull {
         rules = NEVER;
         coming.clear();
         waited.clear();
+        turns.clear();
     }
 
     /** When a setup has the maps fetched; never, for a world with no setup or one that cannot be read. */
@@ -109,6 +118,7 @@ public final class MapPull {
         long last = data.mapPulledAt(rules.clock());
         if (last < 0) data.setMapPulled(gameTime, millis); // the hours are counted from the first time the game runs
         else if (due(rules, last, rules.clock() ? millis : gameTime)) ask(server, false);
+        if (server.getTickCount() % TURN_EVERY == 0) askATurn(server, data);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (data.mapAsked(player.getUUID()) || !first(waited.merge(player.getUUID(), 1, Integer::sum))) continue;
             waited.remove(player.getUUID());
@@ -116,6 +126,40 @@ public final class MapPull {
             PacketDistributor.sendToPlayer(player, new MapRequestPayload(true));
             LOGGER.info("HiveCraft: asked {} for their map, for the first time", player.getGameProfile().getName());
         }
+    }
+
+    /** Asks one player of each team who is online for the tiles that changed: the one whose turn it is. */
+    private static void askATurn(MinecraftServer server, HiveWorldData data) {
+        Map<UUID, java.util.List<UUID>> online = new HashMap<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            UUID team = Teams.of(player);
+            if (team != null && !team.equals(Teams.id(Teams.DEFEATED))) online.computeIfAbsent(team, id -> new java.util.ArrayList<>()).add(player.getUUID());
+        }
+        online.forEach((team, players) -> {
+            UUID next = turn(players, turns.get(team));
+            ServerPlayer player = server.getPlayerList().getPlayer(next);
+            if (player == null) return;
+            turns.put(team, next);
+            // a game that has sent nothing yet sends the whole of its map: that is this player's first asking
+            if (!data.mapAsked(next)) {
+                data.setMapAsked(next);
+                waited.remove(next);
+            }
+            PacketDistributor.sendToPlayer(player, new MapRequestPayload(false));
+        });
+    }
+
+    /** Whose turn it is among a team's players who are online: the one after the player asked last, by id,
+     *  and round to the first again; the first where nobody was asked yet.
+     *  @param online not empty */
+    public static UUID turn(java.util.List<UUID> online, UUID last) {
+        java.util.List<UUID> order = online.stream().sorted().toList();
+        if (last != null) {
+            for (UUID each : order) {
+                if (each.compareTo(last) > 0) return each;
+            }
+        }
+        return order.get(0);
     }
 
     /** Whether a player who has been in the running game for this many looks is asked for their first map. */

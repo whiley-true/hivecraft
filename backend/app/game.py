@@ -167,6 +167,7 @@ class Chest(BaseModel):
 class Hive(BaseModel):
     founded: bool = Field(description="Whether the team has woken a HiveMind of its own.")
     modules: list[str] = Field(max_length=40, description='The ids of the modules fitted to it: "rc", "gps".')
+    components: list[str] | None = Field(default=None, max_length=4, description='Which of the HiveMind\'s four components the team has made: "power", "computer", "storage", "peripheral". All four once it has a hive. Left out by a game older than mod 2.43.0: nothing is then known of them.')
 
 
 class Holding(BaseModel):
@@ -214,7 +215,8 @@ class Accepted(BaseModel):
     spectators: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players who said in the app that they will join the game as a spectator (the tick on the login and invite pages). The game puts such a player to watch when they first join, where the setup has room for spectators; one who already has a team is left on it.")
     frozen: bool = Field(default=False, description="Whether the host has the game frozen from the app (PUT /api/game/frozen). True = the game holds every player still, and does not let the world's time pass, until a heartbeat's answer says false again.")
     restart: bool = Field(default=False, description="Whether the game is to restart its world by itself to take the setup: setup_current is false, and the host has App config's restart_on_setup_change on. The game warns its players in chat for half a minute, then stops and starts again. False = it stays held until the host restarts it.")
-    watching: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players whose View Location window is open in the app (GET /api/game/location). The game says where those players are four times a second (POST /api/game/locations) until an answer there names nobody. Since mod 2.40.0.")
+    watching: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players whose View Location window is open in the app (GET /api/game/location). The game says where those players are ten times a second (POST /api/game/locations) until an answer there names nobody. Since mod 2.40.0; every two ticks since 2.41.0, every five before.")
+    waypoints: list[dict] = Field(default=[], description='Every waypoint set on the app\'s Map page in this world (the routes under /api/game/waypoints): "id", "name", "rgb" (its colour, as one number), "dimension" (as the map names it: "overworld"), "x", "z", "scope" ("personal" or "team"), "owner" (its maker\'s Minecraft name in lower case) and "team" (the team\'s number, or null). The game shows each player their own personal ones and their team\'s, in their own JourneyMap. Since mod 2.43.0.')
     setup_current: bool = Field(description="Whether the stamp sent is that of the setup submitted in the app. False = the setup was changed in the app since this world took it: the game holds every player still, and does not let the world's time pass, until the world is restarted and takes the new setup (GET /api/game/pairing/setup). True where the game sent no stamp, or no setup is submitted.")
 
 
@@ -345,12 +347,14 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
     hands the game the changes to its teams asked for in the app ("orders"), and the game says how each
     went with its next heartbeat ("results"): see the routes under /api/game/teams. It names, too, the
     players who said in the app that they will watch ("spectators"), and those whose View Location window is
-    open ("watching": the game then says where they are, POST /api/game/locations)."""
+    open ("watching": the game then says where they are, POST /api/game/locations); and it lists the
+    waypoints set on the app's Map page ("waypoints"), which the game shows each player in their own map."""
     from .setup import submitted_stamp  # setup.py is built on this module
     from .teams import settle, waiting  # and so is teams.py
     from .appconfig import config_of
     from .auth import PlayerAccount
     from .location import watching  # location.py is built on this module
+    from .waypoints import listed  # and so is waypoints.py
 
     if link.world_id is None:
         link.world_id = beat.world_id
@@ -377,7 +381,8 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
         orders = waiting(db, link.world_id)
         spectators = sorted(db.scalars(select(PlayerAccount.key).where(PlayerAccount.spectator.is_(True))).all())
         restart = link.setup_current is False and config_of(db).restart_on_setup_change
+        waypoints = listed(db, link.world_id)
         db.commit()
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem
-    return Accepted(status="ok", setup_current=link.setup_current is not False, frozen=bool(link.frozen), restart=restart, orders=orders, spectators=spectators, watching=watching())
+    return Accepted(status="ok", setup_current=link.setup_current is not False, frozen=bool(link.frozen), restart=restart, orders=orders, spectators=spectators, watching=watching(), waypoints=waypoints)

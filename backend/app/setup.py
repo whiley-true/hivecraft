@@ -472,7 +472,7 @@ DESCRIPTIONS: dict[str, str] = {
     "backups_per_day": "How many backups are taken each day, spread evenly through it.",
     "backup_at": "The time of the day's first backup, by the clock of the machine the game runs on.",
     "map_pull": "Whether this app fetches the map from the game, and how often. Each player's own JourneyMap is fetched, from their own game while they are online: a map to a player, of what that player has seen, shown on the app's Maps page.",
-    "map_pull_hours": "How many hours pass between one fetch of the map and the next. Fetching more often keeps the map fresher and costs the game a little each time.",
+    "map_pull_hours": "How many hours pass between one fetch of every online player's map and the next. Between those, one player of each team is asked for what changed every minute, each in turn, so a team's map stays fresh; this is the fetch that catches everyone up.",
     "scheduled_downtime": "Whether the game closes for a while at the same time every day, so nobody can play then: a nightly break, for example.",
     "downtime_at": "When the daily downtime begins, by the clock of the machine the game runs on.",
     "downtime_hours": "How long the game stays closed each day.",
