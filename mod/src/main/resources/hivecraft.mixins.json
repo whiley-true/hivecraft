@@ -5,9 +5,13 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "BasePeripheralMixin",
+    "CraftingMenuMixin",
     "CraftedLoaderMixin",
     "CreativeTurtlesMixin",
     "ForceFieldMachineMixin",
+    "JourneyMapTeleportMixin",
+    "PocketByHandMixin",
+    "PocketDestroyedMixin",
     "ProjectorTickMixin",
     "RaidBlocksMixin",
     "RaidDoorsMixin",
@@ -25,19 +29,27 @@
   ],
   "client": [
     "PonderTooltipMixin",
+    "ViewfinderKeysMixin",
     "FtbClientMixin",
     "FtbLargeMapMixin",
     "FtbPlayerPosMixin",
     "FtbWaypointManagerMixin",
     "JourneyMapFullscreenMixin",
     "JourneyMapLabelMixin",
+    "JourneyMapNoTeleportMixin",
     "JourneyMapPopupMenuMixin",
     "JourneyMapRadarMixin",
+    "JourneyMapShownBeaconMixin",
+    "JourneyMapShownDataCacheMixin",
+    "JourneyMapShownDrawStepMixin",
+    "JourneyMapShownWaypointsDataMixin",
     "JourneyMapStateMixin",
+    "JourneyMapViewfinderMixin",
     "JourneyMapWaypointFactoryMixin",
     "JourneyMapWaypointMixin",
     "JourneyMapWaypointSlotMixin",
-    "JourneyMapWorldDataMixin"
+    "JourneyMapWorldDataMixin",
+    "NaturesCompassOverlayMixin"
   ],
   "injectors": {
     "defaultRequire": 0

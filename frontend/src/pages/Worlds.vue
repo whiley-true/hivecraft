@@ -32,7 +32,7 @@ async function load() {
 
 function choose(world: World) {
   chooseWorld(world.id);
-  router.push("/");
+  router.push("/game"); // Score is where a player starts
 }
 
 async function leave() {

@@ -19,7 +19,8 @@
 // 4. Game rules, applied on every world load when they are not set already: snowAccumulationHeight 0;
 //    maxEntityCramming 100 (Railcraft Reborn explodes a pile of carts at or above this rule, 24 by
 //    default, so stacking carts is a trap; 0 would explode every cart, Railcraft has no check for it).
-// 5. Recipes: rails from 6 iron ingots and a stick (hive:rail, 16 rails: the vanilla recipe
+// 5. Recipes: pocket computers take a diamond battery (hive:pocket_computer_normal and _advanced, in
+//    place of CC: Tweaked's own two recipes; see HIVE_RECIPES.pocket_computer). Rails from 6 iron ingots and a stick (hive:rail, 16 rails: the vanilla recipe
 //    Railcraft Reborn takes away) alongside Mekanism's 6 osmium and a stick (mekanism:rails, 24
 //    rails, kept). Bronze: Railcraft Reborn's crafting-grid alloy (1 tin + 3 copper -> 4 bronze) is
 //    removed so bronze comes from Mekanism's metallurgic infuser (tin infusion on copper dust or
@@ -104,6 +105,11 @@
 //    second steel ingot, so both recipes go and both items are hidden (HIVE_RECIPES.mffs_steel); every
 //    MFFS recipe asks for #c:ingots/steel, so Mekanism's steel builds all of it. Its Infinite Power Card
 //    is in HIVE_CREATIVE_ITEMS. What a hit on a field costs and the computer methods are the mod's.
+// 20. Osmium needs an iron pickaxe (2026-12-06): Mekanism 10.7.14 puts its osmium ore and deepslate
+//    osmium ore in minecraft:needs_stone_tool; HIVE_IRON_TOOL_ORES moves them to
+//    minecraft:needs_iron_tool, so a stone pickaxe breaks the ore and drops nothing. It is a tag, read
+//    when the world loads: ore in chunks already generated follows it with no change to the world, and
+//    osmium a team already holds stays theirs.
 //
 // Install: copy to <instance>/minecraft/kubejs/server_scripts/hive_setup.js, then run /hivesetup
 // once in the world. When the file replaces an older version in a world that is already running,
@@ -1381,6 +1387,27 @@ const HIVE_RECIPES = {
       event.shaped(Item.of('minecraft:rail', 16), ['X X', 'X#X', 'X X'], { X: '#c:ingots/iron', '#': '#c:rods/wooden' }).id('hive:rail')
     },
   },
+  // pocket computers: each player has one (the mod's world/PocketLimit) and it needs no power, so the
+  // recipe carries the cost: CC: Tweaked's own (7 stone, or 7 gold ingots for an advanced one, round a
+  // golden apple over a glass pane) with a diamond battery (CC: Battery, any charge) in place of the top
+  // middle. CC: Tweaked's two recipes go; its upgrade of a pocket computer to an advanced one stays, since
+  // the pocket computer it takes has cost its battery already.
+  pocket_computer: {
+    when: 'cc_battery',
+    adds: {
+      'hive:pocket_computer_normal': '6 stone + diamond battery + golden apple + glass pane -> pocket computer',
+      'hive:pocket_computer_advanced': '6 gold ingots + diamond battery + golden apple + glass pane -> advanced pocket computer',
+    },
+    keeps: { 'computercraft:pocket_computer_advanced_upgrade': 'pocket computer + 7 gold ingots -> advanced pocket computer (CC: Tweaked)' },
+    removes: ['computercraft:pocket_computer_normal', 'computercraft:pocket_computer_advanced'],
+    apply: event => {
+      event.remove({ id: 'computercraft:pocket_computer_normal' })
+      event.remove({ id: 'computercraft:pocket_computer_advanced' })
+      let rest = { B: 'cc_battery:battery_diamond', A: 'minecraft:golden_apple', G: '#c:glass_panes' }
+      event.shaped('computercraft:pocket_computer_normal', ['#B#', '#A#', '#G#'], Object.assign({ '#': 'minecraft:stone' }, rest)).id('hive:pocket_computer_normal')
+      event.shaped('computercraft:pocket_computer_advanced', ['#B#', '#A#', '#G#'], Object.assign({ '#': '#c:ingots/gold' }, rest)).id('hive:pocket_computer_advanced')
+    },
+  },
   // bronze: Railcraft Reborn alloys bronze in the crafting grid (one tin ingot and three copper for four
   // railcraft:bronze_ingot). That skips the machine, so it goes; bronze is made in Mekanism's metallurgic
   // infuser (tin infusion on three copper dusts or ingots -> four bronze dusts or ingots). Railcraft's
@@ -1516,6 +1543,21 @@ ServerEvents.tags('item', event => {
     }
   }
   console.info(`[hive] loot: ${Object.keys(HIVE_LOOT_TAGS).length} Railcraft chest loot tags rebuilt without the hidden items`)
+})
+
+// Header point 20: the ores that need an iron pickaxe though their mod asks for stone.
+const HIVE_IRON_TOOL_ORES = ['mekanism:osmium_ore', 'mekanism:deepslate_osmium_ore']
+
+ServerEvents.tags('block', event => {
+  let ores = HIVE_IRON_TOOL_ORES.filter(id => Platform.isLoaded(id.split(':')[0]))
+  if (!ores.length) return
+  try {
+    event.remove('minecraft:needs_stone_tool', ores)
+    event.add('minecraft:needs_iron_tool', ores)
+    console.info(`[hive] tools: ${ores.length} ores need an iron pickaxe (${ores.join(', ')})`)
+  } catch (e) {
+    console.error(`[hive] tools: iron pickaxe tag failed: ${e}`)
+  }
 })
 
 // Railcraft's sulfur ore and deepslate sulfur ore drop railcraft:sulfur_dust, a loser (Mekanism's dust

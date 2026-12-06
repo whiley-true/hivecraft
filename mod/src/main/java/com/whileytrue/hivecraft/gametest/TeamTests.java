@@ -44,6 +44,23 @@ public class TeamTests {
 
     /** The setup's teams are the game's, each with an id of its own from the start, and a player is on the team the roster has them on. */
     @GameTest(template = "empty", batch = "teams")
+    public static void aChangedSetupSaysWhichPlacesItKeepsAnew(GameTestHelper helper) {
+        String before = """
+                {"teams": {"teams": [
+                    {"team": 1, "name": "Reds", "colour": "red", "hive": true, "reserved_for": ["Alex"]},
+                    {"team": 2, "name": "Blues", "colour": "blue", "hive": true}]}}""";
+        String after = """
+                {"teams": {"teams": [
+                    {"team": 1, "name": "Reds", "colour": "red", "hive": true, "reserved_for": ["Alex", "Blaze"]},
+                    {"team": 2, "name": "Blues", "colour": "blue", "hive": true, "reserved_for": ["Casey"], "leader": "Dana"}]}}""";
+        java.util.Map<String, Integer> kept = Teams.newlyKept(before, after);
+        helper.assertTrue(kept.equals(java.util.Map.of("blaze", 1, "casey", 2, "dana", 2)), "the places added, a named leader's too, and not the one kept before: " + kept);
+        helper.assertTrue(Teams.newlyKept(after, after).isEmpty() && Teams.newlyKept(after, before).isEmpty(), "none where nothing was added");
+        helper.assertTrue(Teams.newlyKept("", after).size() == 4, "and every one of a world's first setup");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "teams")
     public static void aPlayerIsOnTheTeamTheRosterHasThemOn(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         HiveWorldData data = HiveWorldData.get(server);
@@ -241,12 +258,52 @@ public class TeamTests {
             helper.assertTrue(ordered(server, "{\"id\": 6, \"kind\": \"leader\", \"team\": 2, \"player\": \"OrdBob\"}")
                     && Teams.leader(roster, Teams.byNumber(2)).id().equals(bob), "and is named");
 
-            helper.assertTrue(ordered(server, "{\"id\": 7, \"kind\": \"ally_offer\", \"team\": 1, \"to\": 2}") && !alliances.allied(1, 2), "an offer is made");
+            helper.assertTrue(ordered(server, "{\"id\": 20, \"kind\": \"ally_offer\", \"team\": 1, \"to\": 2}") && alliances.offersTo(2).contains(1), "an offer is made");
+            helper.assertTrue(ordered(server, "{\"id\": 21, \"kind\": \"ally_withdraw\", \"team\": 1, \"to\": 2}") && alliances.offersTo(2).isEmpty(), "and withdrawn");
+            helper.assertTrue(!ordered(server, "{\"id\": 22, \"kind\": \"ally_withdraw\", \"team\": 1, \"to\": 2}"), "once");
+            helper.assertTrue(ordered(server, "{\"id\": 7, \"kind\": \"ally_offer\", \"team\": 1, \"to\": 2}") && !alliances.allied(1, 2), "an offer is made again");
             helper.assertTrue(ordered(server, "{\"id\": 8, \"kind\": \"ally_offer\", \"team\": 2, \"to\": 1}") && alliances.allied(1, 2), "and taken up");
             helper.assertTrue(ordered(server, "{\"id\": 9, \"kind\": \"ally_leave\", \"team\": 1}") && !alliances.allied(1, 2), "a team leaves its alliance");
             helper.assertTrue(!ordered(server, "{\"id\": 10, \"kind\": \"ally_leave\", \"team\": 1}"), "once");
             helper.assertTrue(ordered(server, "{\"id\": 11, \"kind\": \"ally_set\", \"team\": 3, \"alliance\": \"Bravo\"}") && "Bravo".equals(alliances.of(3)), "the host puts a team in an alliance");
             helper.assertTrue(ordered(server, "{\"id\": 12, \"kind\": \"ally_set\", \"team\": 3, \"alliance\": null}") && alliances.of(3) == null, "and in none");
+
+            com.google.gson.JsonObject clock = com.whileytrue.hivecraft.world.Countdowns.clock(server);
+            helper.assertTrue(clock.get("day").getAsLong() >= 1 && clock.get("time").getAsLong() >= 0 && clock.get("time").getAsLong() < 24000,
+                    "the app is told the day of the world and the time of it");
+
+            com.whileytrue.hivecraft.chest.TeamChestStorage.get(server).stash(Teams.byNumber(1).id()).items
+                    .setItem(2, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_INGOT, 7));
+            com.google.gson.JsonObject held = com.whileytrue.hivecraft.world.TeamReport.holdings(server).get(0).getAsJsonObject();
+            com.google.gson.JsonObject slot = held.getAsJsonObject("chest").getAsJsonArray("slots").get(0).getAsJsonObject();
+            helper.assertTrue(held.get("team").getAsInt() == 1 && slot.get("slot").getAsInt() == 2 && slot.get("count").getAsInt() == 7
+                    && slot.get("item").getAsString().equals("minecraft:iron_ingot"), "the app is told what is in a team's chest");
+            helper.assertTrue(!held.getAsJsonObject("hive").get("founded").getAsBoolean() && held.getAsJsonObject("hive").getAsJsonArray("modules").isEmpty(),
+                    "and that a team with no hive has none, and no modules");
+            // a component the team holds is one it has made, and stays made when it is gone
+            com.whileytrue.hivecraft.chest.TeamChestStorage.get(server).stash(Teams.byNumber(1).id()).items
+                    .setItem(3, new net.minecraft.world.item.ItemStack(com.whileytrue.hivecraft.hive.HiveMind.COMPONENT_ITEMS.get("power").get()));
+            com.whileytrue.hivecraft.world.TeamReport.holdings(server);
+            com.whileytrue.hivecraft.chest.TeamChestStorage.get(server).stash(Teams.byNumber(1).id()).items.clearContent();
+            com.google.gson.JsonArray made = com.whileytrue.hivecraft.world.TeamReport.holdings(server).get(0).getAsJsonObject().getAsJsonObject("hive").getAsJsonArray("components");
+            helper.assertTrue(made.contains(new com.google.gson.JsonPrimitive("power")) && !made.contains(new com.google.gson.JsonPrimitive("computer")),
+                    "the app is told which of the HiveMind's components a team has made, though it holds them no longer");
+            com.google.gson.JsonArray limited = com.whileytrue.hivecraft.world.TeamReport.holdings(server).get(0).getAsJsonObject().getAsJsonArray("limits");
+            helper.assertTrue(limited.size() == com.whileytrue.hivecraft.world.TeamLimits.Kind.values().length + 2
+                    && limited.get(limited.size() - 2).getAsJsonObject().get("kind").getAsString().equals("pocket_computer")
+                    && limited.get(limited.size() - 1).getAsJsonObject().get("kind").getAsString().equals("trespass_potion")
+                    && limited.get(0).getAsJsonObject().get("kind").getAsString().equals("chest") && limited.get(0).getAsJsonObject().get("count").getAsInt() >= 0
+                    && limited.get(0).getAsJsonObject().get("limit").getAsInt() >= 0, "the app is told what a team has of everything it may have only so many of");
+            // and the waypoints the app lists reach those they are for: a player's own, and their team's
+            com.google.gson.JsonArray listed = com.whileytrue.hivecraft.world.AppLink.waypoints("{\"status\": \"ok\", \"waypoints\": ["
+                    + "{\"id\": 1, \"name\": \"Mine\", \"rgb\": 255, \"dimension\": \"overworld\", \"x\": 5, \"z\": -6, \"scope\": \"personal\", \"owner\": \"steve\", \"team\": null},"
+                    + "{\"id\": 2, \"name\": \"Ours\", \"rgb\": 1, \"dimension\": \"overworld\", \"x\": 1, \"z\": 2, \"scope\": \"team\", \"owner\": \"alex\", \"team\": 1},"
+                    + "{\"id\": 3, \"name\": \"Theirs\", \"rgb\": 1, \"dimension\": \"overworld\", \"x\": 1, \"z\": 2, \"scope\": \"team\", \"owner\": \"casey\", \"team\": 2}]}");
+            com.google.gson.JsonArray steves = com.whileytrue.hivecraft.world.AppWaypoints.theirs(listed, "Steve", 1);
+            helper.assertTrue(steves.size() == 2 && steves.get(0).getAsJsonObject().get("name").getAsString().equals("Mine") && steves.get(1).getAsJsonObject().get("name").getAsString().equals("Ours")
+                    && steves.get(0).getAsJsonObject().get("dimension").getAsString().equals("minecraft:overworld"), "a player is shown their own waypoints and their team's");
+            helper.assertTrue(com.whileytrue.hivecraft.world.AppWaypoints.theirs(listed, "Dana", TeamRoster.NONE).isEmpty() && com.whileytrue.hivecraft.world.AppLink.waypoints("{\"status\": \"ok\"}") == null,
+                    "and nobody else's; an app that lists none says nothing");
 
             helper.assertTrue(ordered(server, "{\"id\": 13, \"kind\": \"spectate\", \"player\": \"OrdAnn\"}") && roster.teamOf(ann) == TeamRoster.SPECTATOR, "a player is made a spectator");
             helper.assertTrue(!ordered(server, "{\"id\": 14, \"kind\": \"spectate\", \"player\": \"OrdCat\"}") && roster.teamOf(cat) == 2, "while there is room for one");

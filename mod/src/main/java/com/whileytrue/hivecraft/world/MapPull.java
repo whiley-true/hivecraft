@@ -24,15 +24,30 @@ import org.slf4j.Logger;
  * The app is given each player's own map: the JourneyMap their own game has drawn of what they have seen. A
  * server has no such map, so it asks each player's game for theirs and passes it on.
  *
- * When ("map_pull" in the setup's system): "play", every map_pull_hours hours of the game running (an hour
+ * Whether ("map_pull" in the setup's system): "off" is never; anything else is yes, and the maps are then
+ * kept up to date as below, a player of each team a minute. A setup from before app and mod 2.47.0 also
+ * said when every player online was to be asked at once, which is still done for a world that has such a
+ * setup: "play", every map_pull_hours hours of the game running (an hour
  * is 72,000 ticks; time the game is held does not count); "real", every so many hours by the clock; "off",
  * never. The host can ask at once: /hivecraft map pull, or /hivecraft map pull all for every tile and not
  * only those that changed. Only the players online are asked: a player who is away is asked the next time.
  *
+ * Between those, a team's map is kept fresh a little at a time (since 2.42.0): once a minute of the game
+ * running, one player of each team who is online is asked for the tiles of theirs that changed, each of the
+ * team's players in turn (turn). A minute is how often JourneyMap writes its changed tiles to its folder,
+ * so asking sooner would find nothing new; and one player a team keeps what a minute costs small however
+ * many play. A player on no team is a team of one here, and is asked every minute. Not where "map_pull" is off.
+ *
+ * Asking a team's players one a minute leaves the newest of what the others have seen out of the team's
+ * map for a few minutes. The app's Map page can ask for all of it at once (since 2.65.0): its Refresh names
+ * every player of the team to the game with the app's next answer ("map_pull", AppLink.mapPulls), and each
+ * of those who is online is asked for the tiles that changed (askNamed). The app lets a team do so once a
+ * minute. Not where "map_pull" is off.
+ *
  * A player's map is also fetched when it is first drawn, without waiting for those hours: each player is
- * asked for the whole of theirs once, two minutes into their first time in the running game, which gives
- * JourneyMap time to draw and save where they stand. Their game answers once it has a tile to send, however
- * long that takes (client/MapSender). Who has been asked is kept in the world. Not where "map_pull" is off.
+ * asked for the whole of theirs once, as soon as they are in the running game (within ten seconds; two
+ * minutes in, before mod 2.52.0). Their game answers once JourneyMap has saved a tile to send, looking every
+ * ten seconds until it has (client/MapSender), so a first map reaches the app within about a minute. Who has been asked is kept in the world. Not where "map_pull" is off.
  *
  * Asked, a player's game sends the tiles of its JourneyMap that changed since it last sent any
  * (client/MapSender), each in pieces (MapTilePayload). The pieces are put together here, and a whole tile
@@ -48,7 +63,8 @@ public final class MapPull {
     private static final int LARGEST_TILE = 2 * 1024 * 1024;
     private static final int PENDING = 8;
     private static final int LOOK_EVERY = 200;
-    private static final int FIRST_AFTER = 12; // looks a player is in the running game before their first map is asked for: two minutes
+    private static final int TURN_EVERY = 1200; // ticks between one player of each team being asked: a minute
+    private static final int FIRST_AFTER = 1; // looks a player is in the running game before their first map is asked for: the first, within ten seconds
 
     /** @param clock whether the hours are the clock's, not the game's
      *  @param hours 0 = never */
@@ -65,7 +81,9 @@ public final class MapPull {
 
     private static final Rules NEVER = new Rules(false, 0);
     private static Rules rules = NEVER;
+    private static boolean on; // whether the setup has the maps fetched at all
     private static final Map<UUID, Map<Tile, Half>> coming = new HashMap<>();
+    private static final Map<UUID, UUID> turns = new HashMap<>(); // a team -> the player of it asked last, a minute at a time
     private static final Map<UUID, Integer> waited = new HashMap<>(); // looks each player not yet asked for their first map has been in the running game
 
     private MapPull() {
@@ -74,15 +92,30 @@ public final class MapPull {
     public static void started(MinecraftServer server) {
         stopped();
         rules = read(HiveWorldData.get(server).setup());
+        on = fetched(HiveWorldData.get(server).setup());
     }
 
     public static void stopped() {
         rules = NEVER;
+        on = false;
         coming.clear();
         waited.clear();
+        turns.clear();
     }
 
-    /** When a setup has the maps fetched; never, for a world with no setup or one that cannot be read. */
+    /** Whether a setup has the maps fetched: it names "map_pull", and not as "off". Not for a world with no
+     *  setup, or one that cannot be read. */
+    public static boolean fetched(String setup) {
+        try {
+            JsonObject system = JsonParser.parseString(setup).getAsJsonObject().getAsJsonObject("system");
+            return system.has("map_pull") && !system.get("map_pull").getAsString().equals("off");
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** When a setup from before 2.47.0 has every player online asked at once; never, for a setup that names
+     *  no hours (as every setup since), a world with no setup, or one that cannot be read. */
     public static Rules read(String setup) {
         try {
             JsonObject system = JsonParser.parseString(setup).getAsJsonObject().getAsJsonObject("system");
@@ -103,12 +136,13 @@ public final class MapPull {
 
     public static void tick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
-        if (rules.hours() <= 0 || server.getTickCount() % LOOK_EVERY != 0 || !WorldStart.running()) return;
+        if (!on || server.getTickCount() % LOOK_EVERY != 0 || !WorldStart.running()) return;
         HiveWorldData data = HiveWorldData.get(server);
         long gameTime = server.overworld().getGameTime(), millis = System.currentTimeMillis();
         long last = data.mapPulledAt(rules.clock());
         if (last < 0) data.setMapPulled(gameTime, millis); // the hours are counted from the first time the game runs
         else if (due(rules, last, rules.clock() ? millis : gameTime)) ask(server, false);
+        if (server.getTickCount() % TURN_EVERY == 0) askATurn(server, data);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (data.mapAsked(player.getUUID()) || !first(waited.merge(player.getUUID(), 1, Integer::sum))) continue;
             waited.remove(player.getUUID());
@@ -116,6 +150,67 @@ public final class MapPull {
             PacketDistributor.sendToPlayer(player, new MapRequestPayload(true));
             LOGGER.info("HiveCraft: asked {} for their map, for the first time", player.getGameProfile().getName());
         }
+    }
+
+    /** Asks one player of each team who is online for the tiles that changed: the one whose turn it is. */
+    private static void askATurn(MinecraftServer server, HiveWorldData data) {
+        Map<UUID, java.util.List<UUID>> online = new HashMap<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            UUID team = Teams.of(player);
+            if (team != null && !team.equals(Teams.id(Teams.DEFEATED))) online.computeIfAbsent(team, id -> new java.util.ArrayList<>()).add(player.getUUID());
+        }
+        online.forEach((team, players) -> {
+            UUID next = turn(players, turns.get(team));
+            ServerPlayer player = server.getPlayerList().getPlayer(next);
+            if (player == null) return;
+            turns.put(team, next);
+            // a game that has sent nothing yet sends the whole of its map: that is this player's first asking
+            if (!data.mapAsked(next)) {
+                data.setMapAsked(next);
+                waited.remove(next);
+            }
+            PacketDistributor.sendToPlayer(player, new MapRequestPayload(false));
+        });
+    }
+
+    /** Asks each of these players who is online for the tiles that changed: the app's Map page asked for
+     *  their team's map now. Nobody where the setup has no maps fetched, or the game is not running.
+     *  @param names in lower case
+     *  @return how many were asked */
+    public static int askNamed(MinecraftServer server, java.util.Set<String> names) {
+        if (names.isEmpty() || !on || !WorldStart.running()) return 0;
+        HiveWorldData data = HiveWorldData.get(server);
+        int asked = 0;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (!named(names, player.getGameProfile().getName())) continue;
+            // a game that has sent nothing yet sends the whole of its map: that is this player's first asking
+            if (!data.mapAsked(player.getUUID())) {
+                data.setMapAsked(player.getUUID());
+                waited.remove(player.getUUID());
+            }
+            PacketDistributor.sendToPlayer(player, new MapRequestPayload(false));
+            asked++;
+        }
+        if (asked > 0) LOGGER.info("HiveCraft: the app asked for {} players' maps at once", asked);
+        return asked;
+    }
+
+    /** Whether a player of this name is among those the app named, which it names in lower case. */
+    public static boolean named(java.util.Set<String> names, String player) {
+        return names.contains(player.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /** Whose turn it is among a team's players who are online: the one after the player asked last, by id,
+     *  and round to the first again; the first where nobody was asked yet.
+     *  @param online not empty */
+    public static UUID turn(java.util.List<UUID> online, UUID last) {
+        java.util.List<UUID> order = online.stream().sorted().toList();
+        if (last != null) {
+            for (UUID each : order) {
+                if (each.compareTo(last) > 0) return each;
+            }
+        }
+        return order.get(0);
     }
 
     /** Whether a player who has been in the running game for this many looks is asked for their first map. */

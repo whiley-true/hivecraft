@@ -55,7 +55,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public class NewRulesTests {
     private static final String SETUP = """
-            {"system": {"active_chunks_per_team": 50, "team_limits": {"computers_per_team": 5, "turtles_per_team": 5, "pocket_computers_per_team": 2,
+            {"system": {"active_chunks_per_team": 50, "team_limits": {"computers_per_team": 5, "turtles_per_team": 5,
                         "chunk_loading_turtles": true, "chunk_loading_turtles_per_team": 1}},
              "world": {"spawning": "teams", "team_spawn_distance": 1000, "player_starting_resources": "standard", "starving_to_death": true},
              "hivecraft": {"capturable_turtles": true, "colony": {"enemy_colony_entry": "drain", "colony_drain": 4, "colony_drain_kills": false}},
@@ -272,9 +272,9 @@ public class NewRulesTests {
         helper.succeed();
     }
 
-    /** A team holds only so many pocket computers: what its players carry over the limit is taken from them. */
+    /** A player has one pocket computer: another is not theirs to craft or carry until it is destroyed. */
     @GameTest(template = "empty", batch = "new_rules")
-    public static void aTeamIsHeldToItsPocketComputers(GameTestHelper helper) {
+    public static void aPlayerHasOnePocketComputer(GameTestHelper helper) {
         Item pocket = BuiltInRegistries.ITEM.get(ResourceLocation.parse("computercraft:pocket_computer_normal"));
         if (pocket == Items.AIR) {
             helper.succeed();
@@ -285,20 +285,75 @@ public class NewRulesTests {
         String before = data.setup();
         Player first = helper.makeMockPlayer(GameType.SURVIVAL);
         Player second = helper.makeMockPlayer(GameType.SURVIVAL);
+        PocketLimit.Owners owners = PocketLimit.Owners.get(server);
         try {
             data.setSetup("");
-            helper.assertTrue(PocketLimit.limit(server) == 0, "a world with no setup has no limit on pocket computers");
-            data.setSetup(SETUP);
-            helper.assertTrue(PocketLimit.limit(server) == 2, "the setup's limit is the game's");
+            helper.assertTrue(PocketLimit.rule(server) == PocketLimit.Rule.NONE, "a world with no setup has no rule on pocket computers");
+            data.setSetup("{\"hivecraft\": {\"pocket_computers\": false}}");
+            helper.assertTrue(PocketLimit.rule(server) == PocketLimit.Rule.OFF, "the setup can take them out of the game");
+            helper.assertFalse(PocketLimit.mayCraft(first, new ItemStack(pocket)), "where there are none, none is crafted");
             first.getInventory().add(new ItemStack(pocket));
-            second.getInventory().add(new ItemStack(pocket));
-            second.getInventory().add(new ItemStack(pocket));
-            helper.assertTrue(PocketLimit.carried(first) == 1 && PocketLimit.carried(second) == 2, "what a player carries is counted");
-            Map<ItemStack, Player> taken = PocketLimit.takeExcess(List.of(first, second), 0, 2);
-            helper.assertTrue(taken.size() == 1 && taken.containsValue(second), "the one over the limit is taken, from the last player");
-            helper.assertTrue(PocketLimit.carried(first) + PocketLimit.carried(second) == 2, "and the team is left with its two");
-            helper.assertTrue(PocketLimit.takeExcess(List.of(first, second), 1, 2).size() == 1, "one in the team chest counts too");
+            helper.assertTrue(PocketLimit.look(first, PocketLimit.Rule.OFF) == 1 && first.getInventory().countItem(pocket) == 0, "and one carried is dropped");
+            data.setSetup(SETUP);
+            helper.assertTrue(PocketLimit.rule(server) == PocketLimit.Rule.ONE_EACH, "a setup that does not say has them, one a player");
+
+            helper.assertTrue(PocketLimit.mayCraft(first, new ItemStack(pocket)), "a player with none may craft one");
+            first.getInventory().add(new ItemStack(pocket));
+            helper.assertTrue(PocketLimit.look(first, PocketLimit.Rule.ONE_EACH) == 0, "the first one a player carries is kept");
+            ItemStack theirs = ItemStack.EMPTY;
+            for (int slot = 0; slot < first.getInventory().getContainerSize(); slot++) {
+                if (PocketLimit.is(first.getInventory().getItem(slot))) theirs = first.getInventory().getItem(slot);
+            }
+            helper.assertTrue(first.getUUID().equals(PocketLimit.ownerOf(theirs)) && owners.has(first.getUUID()), "and is theirs from then on");
+            helper.assertFalse(PocketLimit.mayCraft(first, new ItemStack(pocket)), "a player who has theirs crafts no other");
+            helper.assertTrue(PocketLimit.mayCraft(first, new ItemStack(Items.STONE)), "anything else is theirs to craft");
+            first.getInventory().add(new ItemStack(pocket));
+            helper.assertTrue(PocketLimit.look(first, PocketLimit.Rule.ONE_EACH) == 1 && first.getInventory().countItem(pocket) == 1, "a second is dropped");
+
+            second.getInventory().add(theirs.copy());
+            helper.assertTrue(PocketLimit.look(second, PocketLimit.Rule.ONE_EACH) == 1 && !owners.has(second.getUUID()), "another player's is not carried, and makes nobody an owner");
+            helper.assertTrue(PocketLimit.mayCraft(second, new ItemStack(pocket)), "so that player may still craft their own");
+
+            // burnt where it lies: gone, and its player may craft another (mixin/PocketDestroyedMixin)
+            net.minecraft.world.entity.item.ItemEntity lying = new net.minecraft.world.entity.item.ItemEntity(helper.getLevel(),
+                    helper.absolutePos(new BlockPos(1, 2, 1)).getX() + 0.5, helper.absolutePos(new BlockPos(1, 2, 1)).getY(), helper.absolutePos(new BlockPos(1, 2, 1)).getZ() + 0.5, theirs.copy());
+            helper.getLevel().addFreshEntity(lying);
+            lying.hurt(helper.getLevel().damageSources().lava(), 100);
+            helper.assertTrue(lying.isRemoved() && !owners.has(first.getUUID()), "a pocket computer that burns frees its player");
+            helper.assertTrue(PocketLimit.mayCraft(first, new ItemStack(pocket)), "who may craft another");
+
+            // made and used up by a player's hand alone: a machine that asks the game finds no recipe (mixin/PocketByHandMixin)
+            net.minecraft.world.item.crafting.RecipeManager recipes = server.getRecipeManager();
+            ItemStack stone = new ItemStack(Items.STONE);
+            net.minecraft.world.item.crafting.CraftingInput making = net.minecraft.world.item.crafting.CraftingInput.of(3, 3, List.of(stone, stone, stone,
+                    stone, new ItemStack(Items.GOLDEN_APPLE), stone, stone, new ItemStack(Items.GLASS_PANE), stone));
+            net.minecraft.world.item.crafting.CraftingInput using = net.minecraft.world.item.crafting.CraftingInput.of(1, 2, List.of(
+                    new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("computercraft:speaker"))), new ItemStack(pocket)));
+            net.minecraft.world.item.crafting.CraftingInput planks = net.minecraft.world.item.crafting.CraftingInput.of(1, 1, List.of(new ItemStack(Items.OAK_LOG)));
+            net.minecraft.server.level.ServerPlayer hand = new net.minecraft.server.level.ServerPlayer(server, helper.getLevel(),
+                    new com.mojang.authlib.GameProfile(UUID.randomUUID(), "PocketHand"), net.minecraft.server.level.ClientInformation.createDefault());
+            java.util.function.Function<net.minecraft.world.item.crafting.CraftingInput, Boolean> found = input ->
+                    recipes.getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, input, helper.getLevel()).isPresent();
+            helper.assertTrue(found.apply(planks), "a machine still finds every other recipe");
+            helper.assertFalse(found.apply(making), "a machine finds no recipe that makes a pocket computer");
+            helper.assertFalse(found.apply(using), "nor one that takes a pocket computer");
+            helper.assertTrue(recipes.getRecipesFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, making, helper.getLevel()).isEmpty(), "however it asks");
+            com.whileytrue.hivecraft.hive.HandCraft.begin(hand);
+            boolean made = found.apply(making), used = found.apply(using);
+            com.whileytrue.hivecraft.hive.HandCraft.end();
+            helper.assertTrue(made && used, "a player's hand finds both");
+            data.setSetup("");
+            helper.assertTrue(found.apply(making), "and a world with no setup has no such rule");
+            data.setSetup(SETUP);
+
+            owners.set(first.getUUID(), true);
+            PocketLimit.destroyed(server, new ItemStack(pocket));
+            helper.assertTrue(owners.has(first.getUUID()), "one that is nobody's frees nobody");
+            PocketLimit.Owners again = PocketLimit.Owners.load(owners.save(new net.minecraft.nbt.CompoundTag(), server.registryAccess()), server.registryAccess());
+            helper.assertTrue(again.has(first.getUUID()) && !again.has(second.getUUID()), "the owners come back from saving as they went in");
         } finally {
+            owners.set(first.getUUID(), false);
+            owners.set(second.getUUID(), false);
             data.setSetup(before);
             Teams.started(server);
         }

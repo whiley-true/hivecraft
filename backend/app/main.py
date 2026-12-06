@@ -10,17 +10,24 @@ from sqlalchemy.exc import SQLAlchemyError
 from .auth import router as auth_router
 from .config import settings
 from .db import engine
+from .events import router as events_router
 from .game import router as game_router
 from .hostconfig import router as config_router
 from .livesettings import router as livesettings_router
+from .location import router as location_router
 from .maps import router as maps_router
 from .performance import router as performance_router
 from .players import router as players_router
 from .presets import router as presets_router
+from .scores import router as scores_router
 from .setup import router as setup_router
+from .social import router as social_router
 from .teamfiles import router as teamfiles_router
+from .teamlook import router as teamlook_router
 from .teams import router as teams_router
+from .waypoints import router as waypoints_router
 from .wiki import router as wiki_router
+from .worlds import router as worlds_router
 
 app = FastAPI(title="HiveCraft v2")
 app.include_router(auth_router)
@@ -29,12 +36,19 @@ app.include_router(players_router)
 app.include_router(game_router)
 app.include_router(setup_router)
 app.include_router(teamfiles_router)
+app.include_router(teamlook_router)
 app.include_router(teams_router)
 app.include_router(livesettings_router)
+app.include_router(location_router)
 app.include_router(maps_router)
+app.include_router(waypoints_router)
+app.include_router(scores_router)
+app.include_router(events_router)
+app.include_router(social_router)
 app.include_router(performance_router)
 app.include_router(presets_router)
 app.include_router(wiki_router)
+app.include_router(worlds_router)
 
 
 @app.get("/api/health", summary="Whether the app and its database are up")

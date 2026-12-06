@@ -14,6 +14,7 @@ import com.whileytrue.hivecraft.world.RaidRules;
 import com.whileytrue.hivecraft.world.StopGuard;
 import com.whileytrue.hivecraft.world.TeamRoster;
 import com.whileytrue.hivecraft.world.Teams;
+import com.whileytrue.hivecraft.world.Whereabouts;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -412,15 +413,52 @@ public class MoreRulesTests {
         helper.assertTrue(!rules.clock() && rules.hours() == 2, "the setup's hours of play are read");
         helper.assertTrue(MapPull.read(SETUP.replace("\"play\"", "\"real\"")).clock() && MapPull.read(SETUP.replace("\"play\"", "\"off\"")).hours() == 0 && MapPull.read("").hours() == 0,
                 "and the clock's, and never");
+        helper.assertTrue(MapPull.fetched("{\"system\": {\"map_pull\": \"on\"}}") && MapPull.fetched(SETUP) && !MapPull.fetched("{\"system\": {\"map_pull\": \"off\"}}")
+                && !MapPull.fetched("{\"system\": {}}") && !MapPull.fetched(""), "the maps are fetched where the setup says so, in today's word or an older setup's, and not otherwise");
+        helper.assertTrue(MapPull.read("{\"system\": {\"map_pull\": \"on\"}}").hours() == 0, "a setup of today names no hours: nobody is asked all at once");
         helper.assertTrue(!MapPull.due(rules, 0, 143_999) && MapPull.due(rules, 0, 144_000), "two hours of play are 144,000 ticks");
         helper.assertFalse(MapPull.due(rules, -1, 1_000_000), "nothing is due before there is a first time to count from");
         helper.assertTrue(MapPull.due(new MapPull.Rules(true, 1), 0, 3_600_000) && !MapPull.due(new MapPull.Rules(true, 1), 0, 3_599_999), "an hour by the clock is an hour");
-        helper.assertTrue(!MapPull.first(11) && MapPull.first(12), "a new player's map is asked for two minutes into their first time in the running game");
+        helper.assertTrue(!MapPull.first(0) && MapPull.first(1), "a new player's map is asked for the first time they are seen in the running game");
+        UUID one = new UUID(0, 1), two = new UUID(0, 2), three = new UUID(0, 3);
+        helper.assertTrue(MapPull.turn(List.of(two, one, three), null).equals(one) && MapPull.turn(List.of(two, one, three), one).equals(two) && MapPull.turn(List.of(two, one, three), three).equals(one),
+                "a team's players are asked for their maps in turn, a minute each, and round again");
+        helper.assertTrue(MapPull.turn(List.of(one, three), two).equals(three) && MapPull.turn(List.of(one), one).equals(one), "a player who left is passed over, and one alone is asked every time");
         HiveWorldData asked = HiveWorldData.get(helper.getLevel().getServer());
         helper.assertFalse(asked.mapAsked(player), "a player is asked for their whole map once");
 
         helper.assertTrue(AppLink.spectators("{\"status\": \"ok\", \"spectators\": [\"Steve\", \"alex\"]}").equals(Set.of("steve", "alex")), "the app's answer names who will watch");
         helper.assertTrue(AppLink.spectators("{\"status\": \"ok\"}").isEmpty() && AppLink.spectators("not json").isEmpty(), "an answer that names nobody puts nobody to watch");
+
+        // whose maps the app's Map page asked for at once
+        helper.assertTrue(AppLink.mapPulls("{\"status\": \"ok\", \"map_pull\": [\"alex\", \"Blaze\"]}").equals(Set.of("alex", "blaze")) && AppLink.mapPulls("{\"status\": \"ok\"}").isEmpty(),
+                "the app's answer names whose maps it wants now, and an older app's names nobody");
+        helper.assertTrue(MapPull.named(Set.of("alex", "blaze"), "Alex") && !MapPull.named(Set.of("alex", "blaze"), "Casey"), "a player is asked where the app named them, however their name is written");
+        helper.assertTrue(MapPull.askNamed(helper.getLevel().getServer(), Set.of()) == 0, "and nobody is asked where it named none");
+
+        // whose View Location window is open in the app, and what the app is told of where such a player is
+        helper.assertTrue(AppLink.watching("{\"status\": \"ok\", \"watching\": [\"Steve\"]}").equals(Set.of("steve")), "the app's answer names whose place it wants");
+        helper.assertTrue(AppLink.watching("{\"status\": \"ok\"}").isEmpty() && AppLink.watching("not json").isEmpty(), "an answer that names nobody asks for nobody's place");
+        net.minecraft.world.entity.player.Player looker = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        BlockPos stone = helper.absolutePos(new BlockPos(1, 2, 3));
+        helper.getLevel().setBlockAndUpdate(stone, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        looker.setPos(stone.getX() + 0.5, stone.getY() + 3.0, stone.getZ() + 0.5);
+        looker.setXRot(90.0F); // straight down, at the stone under them
+        JsonObject place = Whereabouts.place(looker);
+        helper.assertTrue(place.get("x").getAsDouble() == stone.getX() + 0.5 && place.get("y").getAsDouble() == stone.getY() + 3.0 && place.get("dimension").getAsString().equals("minecraft:overworld"),
+                "a watched player's place is where they stand");
+        JsonObject target = place.getAsJsonObject("target");
+        helper.assertTrue(target != null && target.get("x").getAsInt() == stone.getX() && target.get("y").getAsInt() == stone.getY() && target.get("z").getAsInt() == stone.getZ()
+                && target.get("block").getAsString().equals("minecraft:stone"), "and the block they look at is told with it");
+        // a held Nature's Compass: the app is told the biome it found, and nothing of one that has found none
+        helper.assertTrue(place.get("compass") == null, "a player with no compass in hand has no found biome");
+        JsonObject found = com.whileytrue.hivecraft.world.BiomeCompass.found(com.whileytrue.hivecraft.world.BiomeCompass.FOUND, 120, -340, "minecraft:cherry_grove");
+        helper.assertTrue(found != null && found.get("x").getAsInt() == 120 && found.get("z").getAsInt() == -340 && found.get("biome").getAsString().equals("minecraft:cherry_grove"),
+                "a compass that has found its biome says which and where");
+        helper.assertTrue(com.whileytrue.hivecraft.world.BiomeCompass.found(1, 120, -340, "minecraft:cherry_grove") == null && com.whileytrue.hivecraft.world.BiomeCompass.found(null, null, null, null) == null,
+                "one still searching, or never used, says nothing");
+        helper.assertTrue(com.whileytrue.hivecraft.client.HiddenCoordinates.isNaturesCompassPosition("120, -340") && !com.whileytrue.hivecraft.client.HiddenCoordinates.isNaturesCompassPosition("1482")
+                && !com.whileytrue.hivecraft.client.HiddenCoordinates.isNaturesCompassPosition("Cherry Grove"), "of the lines the compass writes on the screen, only the position is hidden");
         helper.succeed();
     }
 

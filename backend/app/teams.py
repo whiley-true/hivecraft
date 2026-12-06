@@ -12,8 +12,9 @@ Who may ask for what follows the setup the host submitted, and the teams as the 
     the host            anything
     a player            moves themself to a team: with no team, where new players pick their own (or the
                         defeated do); from a team, where the setup has switching on
-    a team's leader     hands the lead to another of the team's players; offers another team an alliance and
-                        leaves one, where the setup has alliances and lets them change
+    a team's leader     hands the lead to another of the team's players; offers another team an alliance,
+                        withdraws an offer and leaves an alliance, where the setup has alliances and lets
+                        them change
 
 A player is known in the game by their Minecraft name, which is the name they log in to the app with. The
 game checks every order again by its own rules (room on the team, a team that is out), so an order the app
@@ -31,7 +32,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .auth import PLAYER_NAME, Login, host, signed_in
 from .db import Base, aware, now, session
-from .game import ONLINE_WITHIN, GameLink, OrderResult, link_of
+from .game import ONLINE_WITHIN, Chest, GameLink, OrderResult, link_of
 
 router = APIRouter(prefix="/api/game/teams", tags=["teams"])
 
@@ -59,7 +60,7 @@ class TeamOrder(Base):
 
 class Order(BaseModel):
     id: int = Field(description="The order's number.")
-    kind: str = Field(description='What was asked: "move", "spectate", "leader", "ally_offer", "ally_leave", "ally_set", "defeat" or "restore"; or "setting", a setting of the world changed by the host (PUT /api/game/settings).')
+    kind: str = Field(description='What was asked: "move", "spectate", "leader", "ally_offer", "ally_withdraw", "ally_leave", "ally_set", "defeat" or "restore"; or "setting", a setting of the world changed by the host (PUT /api/game/settings).')
     status: str = Field(description='"waiting": the game has not said yet (it is handed the order with its next heartbeat, within five seconds). "done": the game carried it out. "refused": it did not; message says why.')
     message: str | None = Field(description="What the game said of it; null while it waits.")
     asked_by: str = Field(description="Who asked, by the name they are logged in with.")
@@ -92,7 +93,138 @@ class Mine(BaseModel):
     may_ally: bool = Field(description="Whether the caller may offer and leave alliances for their team: they lead it, and the setup has alliances that can change.")
     may_hand_over: bool = Field(description="Whether the caller may name another of their team's players its leader: they lead it.")
     manages: bool = Field(description="Whether the caller may do everything else: move anyone, make spectators, name leaders, set alliances, defeat and restore teams. The host.")
+    alliances: bool = Field(description="Whether the submitted setup has alliances at all: with none, no team can be allied and a page shows nothing of them.")
 
+
+class ChestNow(BaseModel):
+    team: int = Field(description="The team's number.")
+    name: str = Field(description="What the team is called.")
+    chest: Chest | None = Field(description="What is in the team's chest: one store, whichever of its team chests is opened. Null while the game has sent none.")
+
+
+class Component(BaseModel):
+    count: int = Field(description="How many the recipe takes.")
+    item: str = Field(description='The item\'s id, "minecraft:compass", or a tag of items any of which will do, "#c:ingots/steel".')
+    name: str = Field(description="What the game calls it.")
+
+
+class Casing(BaseModel):
+    name: str = Field(description='"Module Casing" or "Advanced Module Casing".')
+    advanced: bool = Field(description="Whether it is the casing the advanced modules are built on.")
+    components: list[Component] = Field(description="What its recipe takes.")
+
+
+class HivePart(BaseModel):
+    id: str = Field(description='The component\'s id: "power", "computer", "storage" or "peripheral".')
+    name: str = Field(description="What the game calls it.")
+    what: str = Field(description="What it is to a HiveMind, in a line.")
+    made: bool | None = Field(description="Whether the team has made it: one of its players crafted it, or the team was seen to hold one, or its hive is founded. Null = not known: the game has not said (it is older than mod 2.43.0, or has said nothing of this team).")
+    components: list[Component] = Field(description="What its recipe takes.")
+
+
+class Module(BaseModel):
+    id: str = Field(description='The module\'s id: "rc".')
+    name: str = Field(description="What it is called, without \"HiveMind\" and \"Module\".")
+    advanced: bool = Field(description="Whether it is built on the advanced casing: it reaches beyond the hive's boundary, or builds on another module.")
+    requires: list[str] = Field(description="The ids of the modules that must be fitted before it can be.")
+    what: str = Field(description="What it is for, in a line.")
+    components: list[Component] = Field(description="What its recipe takes: the casing it is built on and the parts that make it this module.")
+    fitted: bool = Field(description="Whether the team has fitted it to its HiveMind. A fitted module cannot be taken out again.")
+
+
+class HiveCard(BaseModel):
+    team: int = Field(description="The team's number.")
+    name: str = Field(description="What the team is called.")
+    known: bool = Field(description="Whether the game has said anything of this team's hive. False = founded is false and no module is fitted only because nothing is known.")
+    founded: bool = Field(description="Whether the team has woken a HiveMind of its own.")
+    modules: list[Module] = Field(description="Every module there is, basic ones first, each with whether the team has fitted it.")
+    hivemind: list[Component] = Field(description="What the HiveMind's own recipe takes: its four components among them.")
+    parts: list[HivePart] = Field(description="The HiveMind's four components, each with what its recipe takes and whether the team has made it: those not made are what the team still has to craft before it can make a HiveMind.")
+    casings: list[Casing] = Field(description="The two casings modules are built on, each with what its recipe takes: every module's own components begin with one of them.")
+
+
+# what each module's recipe takes besides its casing, and each casing's, as the mod's recipes have them
+# (mod/src/main/resources/data/hivecraft/recipe; tests/test_teams.py holds the two together): count, item, name
+CASING = (1, "hivecraft:module_casing", "Module Casing")
+ADVANCED_CASING = (1, "hivecraft:advanced_module_casing", "Advanced Module Casing")
+CASINGS = {
+    "module_casing": [(4, "#c:ingots/steel", "Steel Ingot"), (3, "hivecraft:reinforced_glass", "Reinforced Glass"),
+                      (1, "mekanism:advanced_control_circuit", "Advanced Control Circuit"), (1, "computercraft:wired_modem", "Wired Modem")],
+    "advanced_module_casing": [(1, "hivecraft:module_casing", "Module Casing"), (4, "#c:ingots/gold", "Gold Ingot"), (2, "mekanism:alloy_reinforced", "Reinforced Alloy"),
+                               (1, "mekanism:elite_control_circuit", "Elite Control Circuit"), (1, "#c:ender_pearls", "Ender Pearl")],
+}
+GLASS = (2, "hivecraft:reinforced_glass", "Reinforced Glass")
+CIRCUIT = (1, "mekanism:elite_control_circuit", "Elite Control Circuit")
+# the HiveMind's four components, as the mod has them (HiveMind.COMPONENTS, lang/en_us.json): id, name, what, what its recipe takes
+HIVE_PARTS = [
+    ("power", "HiveMind Power Component", "Powers a HiveMind",
+     [GLASS, CIRCUIT, (2, "minecraft:lava_bucket", "Lava Bucket"), (1, "advancedperipherals:energy_detector", "Energy Detector"), (3, "mekanismgenerators:heat_generator", "Heat Generator")]),
+    ("computer", "HiveMind Computer Component", "A HiveMind's thinking",
+     [GLASS, CIRCUIT, (2, "computercraft:wired_modem_full", "Wired Modem (full block)"), (1, "computercraft:monitor_advanced", "Advanced Monitor"),
+      (2, "computercraft:computer_normal", "Computer"), (1, "computercraft:computer_advanced", "Advanced Computer")]),
+    ("storage", "HiveMind Storage Component", "A HiveMind's memory",
+     [GLASS, CIRCUIT, (1, "#refinedstorage:crafting_grids", "Crafting Grid"), (1, "#refinedstorage:controllers", "Controller"), (1, "advancedperipherals:rs_bridge", "RS Bridge"),
+      (2, "refinedstorage:64k_storage_disk", "64k Storage Disk"), (1, "refinedstorage:disk_drive", "Disk Drive")]),
+    ("peripheral", "HiveMind Peripheral Component", "A HiveMind's senses",
+     [GLASS, CIRCUIT, (1, "advancedperipherals:block_reader", "Block Reader"), (1, "advancedperipherals:player_detector", "Player Detector"), (1, "advancedperipherals:chat_box", "Chat Box"),
+      (1, "advancedperipherals:geo_scanner", "Geo Scanner"), (1, "advancedperipherals:colony_integrator", "Colony Integrator"), (1, "advancedperipherals:environment_detector", "Environment Detector")]),
+]
+HIVEMIND = [(1, "hivecraft:hivemind_power_component", "HiveMind Power Component"), (1, "hivecraft:hivemind_computer_component", "HiveMind Computer Component"),
+            (1, "hivecraft:hivemind_storage_component", "HiveMind Storage Component"), (1, "hivecraft:hivemind_peripheral_component", "HiveMind Peripheral Component"),
+            GLASS, (1, "computercraft:wireless_modem_advanced", "Ender Modem"), (1, "mob_grinding_utils:fluid_xp_bucket", "Fluid XP Bucket"), (1, "minecraft:spawner", "Monster Spawner")]
+PARTS = {
+    "rc": [(1, "computercraft:turtle_normal", "Turtle"), (2, "computercraft:wireless_modem_normal", "Wireless Modem")],
+    "chat": [(1, "advancedperipherals:chat_box", "Chat Box"), (2, "computercraft:speaker", "Speaker")],
+    "player": [(1, "advancedperipherals:player_detector", "Player Detector"), (2, "minecraft:observer", "Observer")],
+    "inventory": [(1, "hivecraft:backpack_manager", "Backpack Manager"), (2, "advancedperipherals:inventory_manager", "Inventory Manager")],
+    "storage": [(1, "advancedperipherals:rs_bridge", "RS Bridge"), (2, "#refinedstorage:exporters", "Exporter")],
+    "crafting": [(1, "#refinedstorage:pattern_grids", "Pattern Grid"), (2, "#refinedstorage:autocrafters", "Autocrafter")],
+    "energy": [(1, "advancedperipherals:energy_detector", "Energy Detector"), (2, "mekanism:energy_tablet", "Energy Tablet")],
+    "colony": [(1, "advancedperipherals:colony_integrator", "Colony Integrator"), (2, "minecolonies:clipboard", "Clipboard")],
+    "survey": [(1, "advancedperipherals:geo_scanner", "Geo Scanner"), (2, "minecraft:map", "Empty Map")],
+    "mapping": [(1, "minecraft:cartography_table", "Cartography Table"), (2, "minecraft:spyglass", "Spyglass")],
+    "transit": [(1, "create:track_station", "Train Station"), (2, "minecraft:detector_rail", "Detector Rail")],
+    "audio": [(1, "computercraft:speaker", "Speaker"), (2, "minecraft:note_block", "Note Block")],
+    "magic": [(1, "minecraft:enchanting_table", "Enchanting Table"), (2, "minecraft:brewing_stand", "Brewing Stand")],
+    "gps": [(1, "computercraft:wireless_modem_advanced", "Ender Modem"), (2, "minecraft:compass", "Compass")],
+    "ar": [(1, "advancedperipherals:smart_glasses", "Smart Glasses"), (2, "computercraft:monitor_advanced", "Advanced Monitor")],
+    "automation": [(1, "create:mechanical_arm", "Mechanical Arm"), (2, "minecraft:clock", "Clock")],
+    "security": [(1, "advancedperipherals:environment_detector", "Environment Detector"), (2, "mffs:focus_matrix", "Focus Matrix")],
+    "api": [(1, "computercraft:pocket_computer_advanced", "Advanced Pocket Computer"), (2, "minecraft:writable_book", "Book and Quill")],
+    "diplomacy": [(1, "minecraft:lectern", "Lectern"), (2, "minecraft:emerald", "Emerald")],
+    "recall": [(1, "mekanism:teleportation_core", "Teleportation Core"), (2, "minecraft:ender_eye", "Eye of Ender")],
+    "relay": [(1, "minecraft:bell", "Bell"), (2, "minecraft:sculk_sensor", "Sculk Sensor")],
+}
+
+
+def components(parts: list[tuple[int, str, str]]) -> list[Component]:
+    return [Component(count=count, item=item, name=name) for count, item, name in parts]
+
+
+# every module a HiveMind takes, as the mod names them (HiveModule, lang/en_us.json): id, name, advanced, requires, what it is for
+MODULES = [
+    ("rc", "RC", False, [], "Remote control of your team's turtles"),
+    ("chat", "Chat", False, [], "Chat features, and free chat inside the hive's boundary"),
+    ("player", "Player", False, [], "Player features, and free detection of friendly players inside the hive's boundary"),
+    ("inventory", "Inventory", False, [], "Work on your players' inventories and backpacks"),
+    ("storage", "Storage", False, [], "Move and export what is in the hive's storage"),
+    ("crafting", "Crafting", False, [], "Crafting at the hive"),
+    ("energy", "Energy", False, [], "Watch the hive's power"),
+    ("colony", "Colony", False, [], "Citizens, requests and what the builders need"),
+    ("survey", "Survey", False, [], "A map of what your scanners and turtles have found"),
+    ("mapping", "Mapping", False, [], "Plot masks of chunks and blocks from the hive"),
+    ("transit", "Transit", False, [], "Your trains: where they are and where they go"),
+    ("audio", "Audio", False, [], "Sound at the hive through its speakers: announcements, alarms and music"),
+    ("magic", "Magic", False, [], "Needed for automated enchanting and brewing"),
+    ("gps", "GPS", True, [], "Positions from the hive, and from a GPS satellite"),
+    ("ar", "AR", True, [], "Work on your players' smart glasses"),
+    ("automation", "Automation", True, ["rc", "crafting"], "Farms and workflows at the hive"),
+    ("security", "Security", True, [], "Enemies inside the hive's boundary, raid alerts and force fields"),
+    ("api", "API", True, [], "A key of your team's for building your own tools"),
+    ("diplomacy", "Diplomacy", True, [], "Alliances and trade with other teams"),
+    ("recall", "Recall", True, [], "Return to the HiveMind, paid for in experience"),
+    ("relay", "Relay", True, [], "Alerts sent outside the game"),
+]
 
 REFUSALS = {401: {"description": "Nobody is logged in."},
             403: {"description": "Whoever is logged in may not ask for this: detail says who may."},
@@ -163,6 +295,24 @@ def leads(teams: list[dict], who: Login, number: int) -> bool:
     return team is not None and team["team"] == number and leader
 
 
+def holding_of(db: Session, who: Login, number: int) -> tuple[dict, dict | None]:
+    """A team as the game last sent it, and what it has, for the host or one of the team's own players: a
+    403 for anyone else, a 404 for a team the game has not."""
+    link = link_of(db)
+    teams = json.loads(link.roster) if link.roster else []
+    if who.role != "host":
+        own, _ = place_of(teams, who.username)
+        if own is None or own["team"] != number:
+            raise HTTPException(status_code=403, detail="Only a team's own players, and the host, see this.")
+    team = team_of(teams, number)
+    if number == 0:
+        raise HTTPException(status_code=404, detail="The team of the defeated has no hive and no chest.")
+    for holding in json.loads(link.holdings) if link.holdings else []:
+        if holding["team"] == number:
+            return team, holding
+    return team, None
+
+
 # ---------------------------------------------------------------- the orders
 
 
@@ -211,8 +361,8 @@ def order(db: Session, link: GameLink, who: Login, kind: str, **body) -> Order:
 def mine(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Mine:
     """For anyone logged in: the team the game has them on, whether they lead it, and which of the changes
     under /api/game/teams they may ask for, by the submitted setup and the teams as the game last sent
-    them. A page shows only the buttons these allow. All false, but for the host's "manages", while the
-    game has sent no teams. The game may still refuse what is allowed here (a full team)."""
+    them, and whether the setup has alliances. A page shows only the buttons these allow. All the "may"s
+    are false while the game has sent no teams. The game may still refuse what is allowed here (a full team)."""
     link = link_of(db)
     teams = json.loads(link.roster) if link.roster else []
     rules = rules_of(db)
@@ -222,7 +372,7 @@ def mine(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Min
                 may_join=bool(teams) and team is None and new_pick(rules),
                 may_switch=playing and switching(rules) == "on",
                 may_ally=playing and leader and alliances_change(rules),
-                may_hand_over=playing and leader, manages=who.role == "host")
+                may_hand_over=playing and leader, manages=who.role == "host", alliances=bool(rules.get("alliances")))
 
 
 @router.get("/orders", response_model=Orders, summary="The changes asked for, and how each went",
@@ -255,6 +405,83 @@ def one_order(order_id: int, db: Session = Depends(session), who: Login = Depend
     if row is None or (who.role != "host" and row.asked_by != who.username):
         raise HTTPException(status_code=404, detail="There is no such order.")
     return shown(row)
+
+
+SEEN = {401: REFUSALS[401], 403: {"description": "Whoever is logged in is neither the host nor on this team."}, 404: REFUSALS[404], 503: REFUSALS[503]}
+
+
+@router.get("/{team}/chest", response_model=ChestNow, summary="What is in a team's chest", responses=SEEN)
+def chest(team: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> ChestNow:
+    """For the players of the team of this number, and the host: what the team keeps in its team chests, slot
+    by slot, as the game last sent it with its heartbeat (within five seconds while the game runs). It is
+    only shown: nothing is moved from the app. A team's chest is never shown to another team."""
+    found, holding = holding_of(db, who, team)
+    return ChestNow(team=team, name=found["name"], chest=holding["chest"] if holding else None)
+
+
+# what a team may have only so many of, as the mod names each kind (TeamLimits.Kind) and as it is shown
+LIMITED = {"chest": "Team chests", "projector": "Force field projectors", "enchanting_table": "Energized Enchanting Tables", "brewing_stand": "Energized Brewing Stands",
+           "computer": "Computers (all kinds)", "turtle": "Turtles (all kinds)", "geo_scanner": "Geo Scanners",
+           "environment_detector": "Environment Detectors", "pocket_computer": "Pocket computers (one a player)", "trespass_potion": "Potions of Trespass"}
+
+
+class LimitNow(BaseModel):
+    kind: str = Field(description='What is limited: "computer", "turtle", "chest".')
+    name: str = Field(description="What it is called.")
+    count: int = Field(description="How many the team has placed that count against it.")
+    limit: int | None = Field(description="How many it may have; null = any number.")
+
+
+class LimitsNow(BaseModel):
+    team: int = Field(description="The team's number.")
+    name: str = Field(description="What the team is called.")
+    limits: list[LimitNow] | None = Field(description='Everything the team may have only so many of, with how many it has: first its hive ("hivemind": 1 once founded, of 1; "hive_components": how many of the HiveMind\'s four components it has made, where the game says; "modules": how many of the modules there are it has fitted), then what it has placed, kind by kind. Null while the game has said nothing of this team.')
+    counted: bool = Field(description="Whether the game has said how many of each placed thing the team has. False = only the hive's lines are there: the game is older than mod 2.45.0, or has not been restarted since it was updated.")
+
+
+@router.get("/{team}/limits", response_model=LimitsNow, summary="What a team has of the things it may have only so many of", responses=SEEN)
+def limits(team: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> LimitsNow:
+    """For the players of the team of this number, and the host: every kind of thing a team is limited in
+    (team chests, force field projectors, energized tables and stands, computers, turtles, geo scanners and
+    environment detectors), with how many the team has placed and how many it may, as the game last sent
+    them with its heartbeat. What counts is what a player of the team placed: a thing that is gone is
+    struck off the next time the team places one of its kind. Computers and turtles are each counted
+    together, normal and advanced: the limit is on both. Potions of Trespass (since mod 2.46.0) are counted
+    where they are held: on the team's players, in their backpacks and in its team chest. Pocket computers
+    are one to a player (since mod 2.54.0): the line says how many of the team's players have theirs, of
+    how many players, and is left out where the setup has pocket computers off. Before those come the hive's own: the one
+    HiveMind, its four components, and the modules fitted. Never shown to another team."""
+    found, holding = holding_of(db, who, team)
+    if holding is None:
+        return LimitsNow(team=team, name=found["name"], limits=None, counted=False)
+    hive = holding["hive"]
+    rows = [LimitNow(kind="hivemind", name="HiveMind", count=1 if hive["founded"] else 0, limit=1)]
+    if hive.get("components") is not None:
+        rows.append(LimitNow(kind="hive_components", name="HiveMind components made", count=len(hive["components"]), limit=len(HIVE_PARTS)))
+    rows.append(LimitNow(kind="modules", name="Modules fitted", count=len(set(hive["modules"])), limit=len(MODULES)))
+    said = holding.get("limits")
+    rows += [LimitNow(kind=each["kind"], name=LIMITED.get(each["kind"], each["kind"].replace("_", " ").capitalize()), count=each["count"], limit=each["limit"] or None) for each in said or []]
+    return LimitsNow(team=team, name=found["name"], limits=rows, counted=said is not None)
+
+
+@router.get("/{team}/hive", response_model=HiveCard, summary="A team's hive and its modules", responses=SEEN)
+def hive(team: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> HiveCard:
+    """For the players of the team of this number, and the host: whether the team has founded its hive (woken
+    a HiveMind), and every module there is with whether the team has fitted it, as the game last sent it
+    with its heartbeat; and for each module what its recipe takes ("components"), with the two casings'
+    own recipes ("casings"); and the HiveMind's own recipe ("hivemind") with its four components ("parts"),
+    each with its recipe and whether the team has made it yet. A team's hive is never shown to another team."""
+    found, holding = holding_of(db, who, team)
+    fitted = set(holding["hive"]["modules"]) if holding else set()
+    made = holding["hive"].get("components") if holding else None
+    return HiveCard(team=team, name=found["name"], known=holding is not None, founded=bool(holding and holding["hive"]["founded"]),
+                    modules=[Module(id=id_, name=name, advanced=advanced, requires=requires, what=what, fitted=id_ in fitted,
+                                            components=components([ADVANCED_CASING if advanced else CASING] + PARTS[id_]))
+                             for id_, name, advanced, requires, what in MODULES],
+                    hivemind=components(HIVEMIND),
+                    parts=[HivePart(id=id_, name=name, what=what, made=None if made is None else id_ in made, components=components(parts)) for id_, name, what, parts in HIVE_PARTS],
+                    casings=[Casing(name="Module Casing", advanced=False, components=components(CASINGS["module_casing"])),
+                             Casing(name="Advanced Module Casing", advanced=True, components=components(CASINGS["advanced_module_casing"]))])
 
 
 @router.post("/{team}/players", response_model=Order, summary="Put a player on a team", responses=REFUSALS)
@@ -337,6 +564,36 @@ def offer(team: int, body: TeamNumbered, db: Session = Depends(session), who: Lo
         if one.get("defeated"):
             raise HTTPException(status_code=409, detail=f'{one["name"]} is out of the game.')
     return order(db, link, who, "ally_offer", team=team, to=body.team)
+
+
+@router.delete("/{team}/alliance/offers/{to}", response_model=Order, summary="Withdraw an offer of an alliance", responses=REFUSALS)
+def withdraw(team: int, to: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> Order:
+    """For the leader of the team of this number, where the setup has alliances that can change: takes back
+    the offer of an alliance the team made the team numbered "to", which that team has not taken up (the
+    team is among the other's "offers", in GET /api/game/teams). 409 where there is no such offer. Needs
+    mod 2.39.0: an older game refuses the order. Answers with the order, waiting."""
+    link, teams = running(db)
+    team_of(teams, team)
+    other = team_of(teams, to)
+    changing(db, teams, who, team)
+    if team not in other.get("offers", []):
+        raise HTTPException(status_code=409, detail=f'Your team has made {other["name"]} no offer.')
+    return order(db, link, who, "ally_withdraw", team=team, to=to)
+
+
+@router.delete("/{team}/alliance/offers/from/{other}", response_model=Order, summary="Refuse an alliance another team has offered", responses=REFUSALS)
+def refuse(team: int, other: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> Order:
+    """For the leader of the team of this number, where the setup has alliances that can change: refuses
+    the alliance the team numbered "other" has offered theirs (that team is among this one's "offers", in
+    GET /api/game/teams). The offer is taken back, as if the team that made it had withdrawn it; it may
+    offer again. 409 where there is no such offer. Answers with the order, waiting."""
+    link, teams = running(db)
+    mine_ = team_of(teams, team)
+    theirs = team_of(teams, other)
+    changing(db, teams, who, team)
+    if other not in mine_.get("offers", []):
+        raise HTTPException(status_code=409, detail=f'{theirs["name"]} has made your team no offer.')
+    return order(db, link, who, "ally_withdraw", team=other, to=team)
 
 
 @router.delete("/{team}/alliance", response_model=Order, summary="Take a team out of its alliance", responses=REFUSALS)

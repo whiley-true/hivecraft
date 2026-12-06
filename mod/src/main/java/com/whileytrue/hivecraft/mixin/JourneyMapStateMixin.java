@@ -15,7 +15,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *  Waypoints and death points are always off. JourneyMap then has none: the keys that add one or open the
  *  waypoint manager do nothing, the manager's button is off the full map, the right-click menu has no
  *  waypoint entries, nothing is drawn on either map or as a beacon in the world, and dying leaves no
- *  point behind. HiveCraft's own waypoints, for a team, an alliance or everyone, are still to be built. */
+ *  point behind. So a player makes no waypoint in JourneyMap. HiveCraft's own are set on the app's Map page
+ *  and put here by the mod (client/WaypointShower); the four JourneyMapShown mixins let those be drawn, on
+ *  the maps and as beacons, by answering yes in the places that only show. */
 @Pseudo
 @Mixin(targets = "journeymap.client.InternalStateHandler", remap = false)
 public abstract class JourneyMapStateMixin {

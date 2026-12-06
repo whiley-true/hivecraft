@@ -1,206 +1,364 @@
 package com.whileytrue.hivecraft.world;
 
-import com.whileytrue.hivecraft.backpack.BackpackContents;
-import com.whileytrue.hivecraft.chest.TeamChestStorage;
-import java.util.ArrayList;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.HashMap;
-import java.util.List;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import net.minecraft.commands.Commands;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
+import net.minecraft.world.inventory.CraftingContainer;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.saveddata.SavedData;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.item.ItemExpireEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
- * How many pocket computers a team may hold at once, all its players together
- * ({@code pocket_computers_per_team} in the setup's team limits; 0, "unlimited" or a world with no setup is
- * no limit). The host can change it while the world runs (LiveSettings). A pocket computer is no block, so
- * it is not counted where it stands, as a computer or a turtle is (TeamLimits), but where it is held, as
- * the Potion of Trespass is (potion/TrespassLimit, which this follows).
+ * Pocket computers: in the game or not ({@code hivecraft.pocket_computers} in the setup; a setup that does
+ * not say has them), and where they are, one to a player. A world with no setup has no rule at all.
  *
- * What a team holds is what its players have on them (inventory, the stack on the cursor, and inside the
- * Sophisticated Backpacks they wear or carry) and what is in its team chest. A player who is offline
- * holds what they had when they left. One in any other chest or on the ground is nobody's.
+ * A pocket computer is its player's own: the one who crafts it, or the first with none of their own to
+ * carry one that is nobody's yet (one a machine crafted, or from before this rule). Whose it is is written
+ * on the item (its custom data, {@link #OWNER}), and the players who have one are kept in the world's data
+ * folder as hivecraft_pocket_owners.dat. While a player has one:
  *
- * A player whose team is at its limit cannot pick one up. However else one reaches a team (crafted, taken
- * from a chest), the team is looked at every second and what its players carry over the limit is dropped
- * at their feet: so a team at its limit can craft one, and cannot keep it. A team is one of the game's
- * teams: a player on none is held to nothing.
+ *   they can craft no other: it stays in the crafting grid's result slot (mixin/CraftedLoaderMixin).
+ *       Fitting an upgrade to theirs, or making theirs advanced, is not another: the grid then holds a
+ *       pocket computer already, and what comes out is the same player's
+ *   they can carry no other: one that is nobody's or another player's is not picked up, and however else
+ *       it reaches them (out of a chest, handed over) it is dropped at their feet within a second. A player
+ *       with none of their own cannot carry another player's either
  *
- * What the offline players held is kept in the world's data folder as hivecraft_pockets.dat.
+ * A player may craft another once theirs is destroyed: burnt, blown up, fallen out of the world, left on
+ * the ground until it is gone, or used up in a recipe (the API Module, smart glasses). One in a chest is
+ * still theirs.
+ *
+ * A pocket computer is made, and used up, by a player's hand alone: a crafter block, a turtle, an
+ * autocrafter or a mechanical crafter finds no recipe that makes one or takes one ({@link #byHandOnly},
+ * mixin/PocketByHandMixin; as the HiveMind's components are, hive/HandCraft), nor does another mod's
+ * crafting grid, though a player works it: it is a crafting table's, or the player's own four slots. So
+ * none is made that is nobody's, and none goes without the game seeing whose it was. What the game still
+ * cannot see go (a command clearing it) leaves the player with one on the books: the host frees them with
+ * /hivecraft pocket release [player].
+ *
+ * Where pocket computers are not in the game, none can be crafted or picked up, and one a player carries
+ * is dropped. A player in creative mode is held to nothing.
  */
 public final class PocketLimit {
+    /** The key in a pocket computer's custom data that holds the id of the player it is. */
+    public static final String OWNER = "hivecraft_pocket_owner";
     private static final int LOOK_EVERY = 20;
-    private static final List<ResourceLocation> IDS = List.of(ResourceLocation.parse("computercraft:pocket_computer_normal"),
+    private static final int STAMP_WITHIN = 60; // ticks a crafted pocket computer has to turn up on its crafter
+    private static final Set<ResourceLocation> IDS = Set.of(ResourceLocation.parse("computercraft:pocket_computer_normal"),
             ResourceLocation.parse("computercraft:pocket_computer_advanced"));
+
+    /** What a world does with pocket computers. */
+    public enum Rule { NONE, OFF, ONE_EACH }
+
+    private record Awaited(UUID owner, int until) {
+    }
+
+    /** Whose the pocket computer a player has just crafted is, until it is seen on them and written on it. */
+    private static final Map<UUID, Awaited> awaited = new HashMap<>();
+    private static String readSetup = "";
+    private static Rule read = Rule.NONE;
 
     private PocketLimit() {
     }
 
-    /** The most a team may hold; 0 = any number. */
-    public static int limit(MinecraftServer server) {
-        if (HiveWorldData.get(server).setup().isEmpty()) return 0;
-        return Math.max(0, LiveSettings.values(server).getOrDefault(SystemSettings.TEAM_POCKETS.id(), 0));
+    public static Rule rule(MinecraftServer server) {
+        String setup = HiveWorldData.get(server).setup();
+        if (setup.equals(readSetup)) return read;
+        Rule rule = Rule.NONE;
+        if (!setup.isBlank()) {
+            rule = Rule.ONE_EACH;
+            try {
+                JsonObject section = JsonParser.parseString(setup).getAsJsonObject().getAsJsonObject("hivecraft");
+                JsonElement on = section == null ? null : section.get("pocket_computers");
+                if (on != null && on.isJsonPrimitive() && on.getAsJsonPrimitive().isBoolean() && !on.getAsBoolean()) rule = Rule.OFF;
+            } catch (RuntimeException e) {
+                rule = Rule.ONE_EACH;
+            }
+        }
+        readSetup = setup;
+        read = rule;
+        return rule;
     }
 
     public static boolean is(ItemStack stack) {
         return !stack.isEmpty() && IDS.contains(BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }
 
-    private static List<Item> items() {
-        List<Item> items = new ArrayList<>();
-        for (ResourceLocation id : IDS) BuiltInRegistries.ITEM.getOptional(id).ifPresent(items::add);
-        return items;
+    /** The player a pocket computer is, or null where it is nobody's yet. */
+    public static UUID ownerOf(ItemStack stack) {
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null || !data.contains(OWNER)) return null;
+        CompoundTag tag = data.copyTag();
+        return tag.hasUUID(OWNER) ? tag.getUUID(OWNER) : null;
     }
 
-    /** How many pocket computers a player has on them. */
-    public static int carried(Player player) {
-        int count = 0;
-        for (Item item : items()) {
-            count += player.getInventory().countItem(item);
-            if (ModList.get().isLoaded("sophisticatedbackpacks")) count += BackpackContents.count(player, item);
+    public static void stamp(ItemStack stack, UUID owner) {
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putUUID(OWNER, owner));
+    }
+
+    /** Whether a recipe found for these ingredients is one only a player's hand may make, and no player's hand is
+     *  making it (hive/HandCraft): one that makes a pocket computer, or takes one. Asked of every recipe the
+     *  game finds (mixin/PocketByHandMixin). A player's own game is told nothing here: the server says. */
+    public static boolean byHandOnly(net.minecraft.world.item.crafting.RecipeInput input, net.minecraft.world.item.crafting.RecipeHolder<?> recipe,
+            net.minecraft.world.level.Level level) {
+        MinecraftServer server = level.getServer();
+        if (level.isClientSide || server == null || com.whileytrue.hivecraft.hive.HandCraft.byHand() || rule(server) == Rule.NONE) return false;
+        if (is(recipe.value().getResultItem(level.registryAccess()))) return true;
+        for (int slot = 0; slot < input.size(); slot++) {
+            if (is(input.getItem(slot))) return true;
         }
-        ItemStack onCursor = player.containerMenu.getCarried();
-        if (is(onCursor)) count += onCursor.getCount();
-        return count;
+        return false;
     }
 
-    private static List<ServerPlayer> online(MinecraftServer server, Teams.Team team) {
-        List<ServerPlayer> online = new ArrayList<>();
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (Teams.byId(Teams.of(player)) == team) online.add(player);
+    private static boolean held(Player player) {
+        return !player.isCreative() && !player.isSpectator();
+    }
+
+    private static boolean inGrid(Player player) {
+        for (Slot slot : player.containerMenu.slots) {
+            if (slot.container instanceof CraftingContainer && is(slot.getItem())) return true;
         }
-        return online;
+        return false;
     }
 
-    /** How many a team holds besides what these players have on them: its chest, and its players who are not among them. */
-    public static int heldElsewhere(MinecraftServer server, Teams.Team team, List<? extends Player> present) {
-        int count = 0;
-        for (Item item : items()) count += TeamChestStorage.get(server).stash(team.id()).items.countItem(item);
-        Remembered remembered = Remembered.get(server);
-        for (TeamRoster.Member member : TeamRoster.get(server).members(team.number())) {
-            if (present.stream().noneMatch(player -> player.getUUID().equals(member.id()))) count += remembered.held.getOrDefault(member.id(), 0);
+    /** Whether a player may take this from a crafting grid: not a pocket computer, for one who has theirs or where there are none. */
+    public static boolean mayCraft(Player player, ItemStack result) {
+        MinecraftServer server = player.getServer();
+        if (server == null || !is(result) || !held(player)) return true;
+        Rule rule = rule(server);
+        if (rule == Rule.NONE) return true;
+        if (rule == Rule.OFF) {
+            player.displayClientMessage(Component.translatable("hivecraft.pocket.off"), true);
+            return false;
         }
-        return count;
+        if (inGrid(player) || !Owners.get(server).has(player.getUUID())) return true;
+        player.displayClientMessage(Component.translatable("hivecraft.pocket.one"), true);
+        return false;
     }
 
-    /** How many pocket computers a team holds. */
-    public static int held(MinecraftServer server, Teams.Team team) {
-        List<ServerPlayer> online = online(server, team);
-        int count = heldElsewhere(server, team, online);
-        for (ServerPlayer player : online) count += carried(player);
-        return count;
+    /** A pocket computer crafted is its crafter's; one that went into something else is gone, and its player may craft another. */
+    public static void crafted(PlayerEvent.ItemCraftedEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof net.neoforged.neoforge.common.util.FakePlayer || rule(player.server) != Rule.ONE_EACH) return;
+        Container grid = event.getInventory();
+        ItemStack used = ItemStack.EMPTY;
+        for (int slot = 0; slot < grid.getContainerSize(); slot++) {
+            if (is(grid.getItem(slot))) used = grid.getItem(slot);
+        }
+        if (!is(event.getCrafting())) {
+            if (!used.isEmpty()) destroyed(player.server, used);
+            return;
+        }
+        if (!held(player)) return;
+        UUID owner = used.isEmpty() ? player.getUUID() : ownerOf(used);
+        if (owner == null) return; // made from one that was nobody's: it is claimed when it is seen
+        if (used.isEmpty()) Owners.get(player.server).set(owner, true);
+        if (ownerOf(event.getCrafting()) == null) {
+            stamp(event.getCrafting(), owner); // the stack in hand; a shift-click hands a spent copy, so it is looked for too
+            awaited.put(player.getUUID(), new Awaited(owner, player.server.getTickCount() + STAMP_WITHIN));
+        }
     }
 
-    /** A player whose team would be over its limit with what lies there does not pick it up. */
+    /** A pocket computer that is not this player's to carry is left where it lies. */
     public static void pickingUp(ItemEntityPickupEvent.Pre event) {
         ItemStack stack = event.getItemEntity().getItem();
-        if (!is(stack) || !(event.getPlayer() instanceof ServerPlayer player)) return;
-        int limit = limit(player.server);
-        Teams.Team team = Teams.byId(Teams.of(player));
-        if (limit <= 0 || team == null || held(player.server, team) + stack.getCount() <= limit) return;
+        if (!is(stack) || !(event.getPlayer() instanceof ServerPlayer player) || !held(player)) return;
+        String why = refuses(player, stack);
+        if (why == null) return;
         event.setCanPickup(TriState.FALSE);
-        player.displayClientMessage(Component.translatable("hivecraft.limit.pockets.full", limit), true);
+        player.displayClientMessage(Component.translatable(why), true);
     }
 
-    /** Takes out of these players' inventories, and off their cursors, what their team holds over the limit,
-     *  the last player's first, and gives back what was taken, each stack with the player it was taken from. */
-    public static Map<ItemStack, Player> takeExcess(List<? extends Player> players, int elsewhere, int most) {
-        Map<ItemStack, Player> taken = new HashMap<>();
-        int over = elsewhere - most;
-        for (Player player : players) over += carried(player);
-        for (int each = players.size() - 1; each >= 0 && over > 0; each--) {
-            ItemStack onCursor = players.get(each).containerMenu.getCarried();
-            if (is(onCursor)) {
-                ItemStack out = onCursor.split(Math.min(over, onCursor.getCount()));
-                over -= out.getCount();
-                taken.put(out, players.get(each));
-            }
-            Inventory inventory = players.get(each).getInventory();
-            for (int slot = inventory.getContainerSize() - 1; slot >= 0 && over > 0; slot--) {
-                ItemStack stack = inventory.getItem(slot);
-                if (!is(stack)) continue;
-                ItemStack out = inventory.removeItem(slot, Math.min(over, stack.getCount()));
-                over -= out.getCount();
-                taken.put(out, players.get(each));
-            }
-        }
-        return taken;
+    /** Why a player may not carry this pocket computer, as a line to show, or null. */
+    private static String refuses(ServerPlayer player, ItemStack stack) {
+        Rule rule = rule(player.server);
+        if (rule == Rule.NONE) return null;
+        if (rule == Rule.OFF) return "hivecraft.pocket.off";
+        UUID owner = ownerOf(stack);
+        if (owner == null) return Owners.get(player.server).has(player.getUUID()) && !awaited.containsKey(player.getUUID()) ? "hivecraft.pocket.one" : null;
+        return owner.equals(player.getUUID()) ? null : "hivecraft.pocket.not_yours";
     }
 
-    /** Every second: a team that holds more than it may has the rest dropped at its players' feet. */
+    /** Every second: each player's pocket computers are looked at. One that is nobody's becomes theirs if they
+     *  have none; any they may not carry is dropped at their feet. */
     public static void tick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
-        if (server.getTickCount() % LOOK_EVERY != 0 || Teams.all().isEmpty()) return;
-        int limit = limit(server);
-        if (limit <= 0) return;
-        for (Teams.Team team : Teams.all()) {
-            List<ServerPlayer> online = online(server, team);
-            if (online.isEmpty()) continue;
-            takeExcess(online, heldElsewhere(server, team, online), limit).forEach((stack, player) -> {
-                player.drop(stack, false);
-                player.displayClientMessage(Component.translatable("hivecraft.limit.pockets.dropped", limit), true);
-            });
+        if (server.getTickCount() % LOOK_EVERY != 0) return;
+        Rule rule = rule(server);
+        if (rule == Rule.NONE) return;
+        awaited.values().removeIf(one -> one.until() < server.getTickCount());
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (held(player)) look(player, rule);
         }
     }
 
-    /** A player who leaves holds what they had on them, until they are back. */
-    public static void left(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && !Teams.all().isEmpty()) Remembered.get(player.server).set(player.getUUID(), carried(player));
+    /** Looks at what one player carries; how many pocket computers were dropped. */
+    public static int look(Player player, Rule rule) {
+        Owners owners = Owners.get(player.getServer());
+        boolean[] mine = {false};
+        int dropped = 0;
+        Inventory inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (!is(stack) || keeps(player, owners, stack, rule, mine)) continue;
+            inventory.setItem(slot, ItemStack.EMPTY);
+            player.drop(stack, false);
+            dropped++;
+        }
+        ItemStack onCursor = player.containerMenu.getCarried();
+        if (is(onCursor) && !keeps(player, owners, onCursor, rule, mine)) {
+            player.containerMenu.setCarried(ItemStack.EMPTY);
+            player.drop(onCursor, false);
+            dropped++;
+        }
+        return dropped;
     }
 
-    public static void joined(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && !Teams.all().isEmpty()) Remembered.get(player.server).set(player.getUUID(), 0);
-    }
-
-    /** What each offline player had on them when they left. */
-    public static final class Remembered extends SavedData {
-        private static final String NAME = "hivecraft_pockets";
-        private final Map<UUID, Integer> held = new HashMap<>();
-
-        public static Remembered get(MinecraftServer server) {
-            return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(Remembered::new, Remembered::load), NAME);
+    /** Whether a player goes on carrying this pocket computer, which is made theirs first where it can be. */
+    private static boolean keeps(Player player, Owners owners, ItemStack stack, Rule rule, boolean[] mine) {
+        if (rule == Rule.OFF) {
+            player.displayClientMessage(Component.translatable("hivecraft.pocket.off"), true);
+            return false;
         }
-
-        public void set(UUID player, int count) {
-            Integer before = count > 0 ? this.held.put(player, count) : this.held.remove(player);
-            if (before == null ? count > 0 : before != count) this.setDirty();
-        }
-
-        public static Remembered load(CompoundTag tag, HolderLookup.Provider registries) {
-            Remembered remembered = new Remembered();
-            for (Tag entry : tag.getList("players", Tag.TAG_COMPOUND)) {
-                CompoundTag player = (CompoundTag) entry;
-                if (player.hasUUID("id")) remembered.held.put(player.getUUID("id"), player.getInt("held"));
+        UUID me = player.getUUID();
+        UUID owner = ownerOf(stack);
+        if (owner == null) {
+            Awaited crafted = awaited.remove(me);
+            if (crafted != null) {
+                owner = crafted.owner();
+            } else if (!owners.has(me)) {
+                owner = me;
+                player.displayClientMessage(Component.translatable("hivecraft.pocket.yours"), true);
+            } else {
+                player.displayClientMessage(Component.translatable("hivecraft.pocket.one"), true);
+                return false;
             }
-            return remembered;
+            stamp(stack, owner);
+        }
+        if (!owner.equals(me)) {
+            player.displayClientMessage(Component.translatable("hivecraft.pocket.not_yours"), true);
+            return false;
+        }
+        if (mine[0]) { // a second of their own: a copy
+            player.displayClientMessage(Component.translatable("hivecraft.pocket.one"), true);
+            return false;
+        }
+        mine[0] = true;
+        owners.set(me, true); // one they carry is one they have, whatever the books said
+        return true;
+    }
+
+    /** A pocket computer is gone for good: its player may craft another. */
+    public static void destroyed(MinecraftServer server, ItemStack stack) {
+        UUID owner = is(stack) ? ownerOf(stack) : null;
+        if (owner == null || !Owners.get(server).has(owner)) return;
+        Owners.get(server).set(owner, false);
+        ServerPlayer player = server.getPlayerList().getPlayer(owner);
+        if (player != null) player.displayClientMessage(Component.translatable("hivecraft.pocket.gone"), false);
+    }
+
+    /** Left on the ground until it is gone. */
+    public static void expired(ItemExpireEvent event) {
+        MinecraftServer server = event.getEntity().getServer();
+        if (server != null) destroyed(server, event.getEntity().getItem());
+    }
+
+    /** Killed outright, or fallen out of the world. Burning and blowing up are seen by mixin/PocketDestroyedMixin. */
+    public static void leaving(EntityLeaveLevelEvent event) {
+        if (!(event.getEntity() instanceof ItemEntity item) || item.getServer() == null) return;
+        Entity.RemovalReason reason = item.getRemovalReason();
+        boolean fell = reason == Entity.RemovalReason.DISCARDED && item.getY() < item.level().getMinBuildHeight() - 32;
+        if (reason == Entity.RemovalReason.KILLED || fell) destroyed(item.getServer(), item.getItem());
+    }
+
+    /** How many of these players have a pocket computer. */
+    public static int owned(MinecraftServer server, Iterable<UUID> players) {
+        Owners owners = Owners.get(server);
+        int count = 0;
+        for (UUID player : players) {
+            if (owners.has(player)) count++;
+        }
+        return count;
+    }
+
+    /** /hivecraft pocket release [player], for the host: a player whose pocket computer went unseen may craft another. */
+    public static void commands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("hivecraft").then(Commands.literal("pocket").requires(WorldStart::host)
+                .then(Commands.literal("release").then(Commands.argument("player", StringArgumentType.word()).executes(context -> {
+                    MinecraftServer server = context.getSource().getServer();
+                    String name = StringArgumentType.getString(context, "player");
+                    UUID id = null;
+                    ServerPlayer online = server.getPlayerList().getPlayerByName(name);
+                    if (online != null) id = online.getUUID();
+                    TeamRoster.Member member = TeamRoster.get(server).named(name);
+                    if (id == null && member != null) id = member.id();
+                    if (id == null || !Owners.get(server).has(id)) {
+                        context.getSource().sendFailure(Component.translatable("hivecraft.pocket.release.none", name));
+                        return 0;
+                    }
+                    Owners.get(server).set(id, false);
+                    context.getSource().sendSuccess(() -> Component.translatable("hivecraft.pocket.release.done", name), true);
+                    return 1;
+                })))));
+    }
+
+    /** The players who have a pocket computer. */
+    public static final class Owners extends SavedData {
+        private static final String NAME = "hivecraft_pocket_owners";
+        private final Set<UUID> players = new HashSet<>();
+
+        public static Owners get(MinecraftServer server) {
+            return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(Owners::new, Owners::load), NAME);
+        }
+
+        public boolean has(UUID player) {
+            return this.players.contains(player);
+        }
+
+        public void set(UUID player, boolean has) {
+            if (has ? this.players.add(player) : this.players.remove(player)) this.setDirty();
+        }
+
+        public static Owners load(CompoundTag tag, HolderLookup.Provider registries) {
+            Owners owners = new Owners();
+            for (Tag entry : tag.getList("players", Tag.TAG_INT_ARRAY)) owners.players.add(NbtUtils.loadUUID(entry));
+            return owners;
         }
 
         @Override
         public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
             ListTag players = new ListTag();
-            this.held.forEach((id, count) -> {
-                CompoundTag player = new CompoundTag();
-                player.putUUID("id", id);
-                player.putInt("held", count);
-                players.add(player);
-            });
+            this.players.forEach(id -> players.add(NbtUtils.createUUID(id)));
             tag.put("players", players);
             return tag;
         }

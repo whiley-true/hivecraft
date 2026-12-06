@@ -66,7 +66,7 @@ async function submit() {
   busy.value = false;
   if (!problem.value) {
     password.value = again.value = playerPassword.value = "";
-    router.push("/");
+    router.push(auth.me?.role === "player" ? "/game" : "/"); // a player lands on Score, the host on Home
   }
 }
 </script>
@@ -112,8 +112,8 @@ async function submit() {
           <span class="hint">Found in Prism Launcher on this machine.</span>
         </label>
         <label v-if="!choosing || picked === OTHER"
-          >{{ choosing ? "The name" : "Minecraft name" }}
-          <input v-model="host" required maxlength="16" pattern="[A-Za-z0-9_]{1,16}" title="Letters, numbers and _, 16 at most" autocomplete="username" :readonly="!!ticket && !making" />
+          >{{ choosing ? "The name" : making ? "Minecraft name" : "Host name" }}
+          <input v-model="host" required maxlength="16" pattern="[A-Za-z0-9_]{1,16}" :title="making ? 'Letters, numbers and _, 16 at most' : 'Your Minecraft name, or the login name you chose for the host login'" autocomplete="username" :readonly="!!ticket && !making" />
           <span v-if="making && auth.hostNames.length === 1 && host === auth.hostNames[0]" class="hint">Found in Prism Launcher on this machine.</span>
         </label>
         <label v-if="ticket && !making"

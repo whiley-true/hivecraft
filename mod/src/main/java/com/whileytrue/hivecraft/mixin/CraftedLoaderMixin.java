@@ -1,6 +1,7 @@
 package com.whileytrue.hivecraft.mixin;
 
 import com.whileytrue.hivecraft.turtle.TurtleOwners;
+import com.whileytrue.hivecraft.world.PocketLimit;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ResultSlot;
@@ -18,6 +19,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * turtle stays in the crafting grid's result slot, with a line saying why. A recipe does not know who
  * crafts, so it is the taking that is refused, on the server; the player's own game may show the turtle on
  * the cursor for a moment before the server puts it right.
+ *
+ * The same holds a player to their one pocket computer ({@link PocketLimit}): one who has theirs, or a
+ * world with none, can take no other out of the grid.
  */
 @Mixin(Slot.class)
 public abstract class CraftedLoaderMixin {
@@ -27,6 +31,6 @@ public abstract class CraftedLoaderMixin {
     @Inject(method = "mayPickup", at = @At("HEAD"), cancellable = true)
     private void hivecraft$noMoreLoaders(Player player, CallbackInfoReturnable<Boolean> may) {
         if (!((Object) this instanceof ResultSlot) || !(player instanceof ServerPlayer) || !ModList.get().isLoaded("computercraft")) return;
-        if (!TurtleOwners.mayCraft(player, this.getItem())) may.setReturnValue(false);
+        if (!TurtleOwners.mayCraft(player, this.getItem()) || !PocketLimit.mayCraft(player, this.getItem())) may.setReturnValue(false);
     }
 }

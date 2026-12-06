@@ -44,6 +44,8 @@ import org.slf4j.Logger;
  *                                      they are allied: the one in no alliance joins the other's, or
  *                                      the two start a new one. Two teams in different alliances cannot:
  *                                      one has to leave its own first
+ *   /hivecraft ally withdraw <team>    takes back an offer your team made that team and it has not
+ *                                      taken up
  *   /hivecraft ally leave              your team leaves its alliance. One team left alone in an
  *                                      alliance is in none
  *   /hivecraft ally set <team> <name>  the host: puts a team in the alliance of that name, or in none
@@ -61,7 +63,7 @@ public final class TeamAlliances extends SavedData {
     private static final List<String> NAMES = List.of("Alpha", "Bravo", "Charlie", "Delta", "Echo");
 
     /** How an offer, or leaving, went. */
-    public enum Result { OFF, FIXED, NO_SUCH_TEAM, ALREADY, BOTH_ALLIED, OFFERED, ALLIED, NOT_ALLIED, LEFT }
+    public enum Result { OFF, FIXED, NO_SUCH_TEAM, ALREADY, BOTH_ALLIED, OFFERED, ALLIED, NOT_ALLIED, LEFT, NO_OFFER, WITHDRAWN }
 
     private static volatile boolean on; // whether the world has alliances at all
     private static volatile boolean changing; // whether the teams may change them
@@ -179,6 +181,15 @@ public final class TeamAlliances extends SavedData {
         return Result.ALLIED;
     }
 
+    /** A team takes back an offer it made another and that team has not taken up. */
+    public Result withdraw(int from, int to) {
+        if (!on) return Result.OFF;
+        if (!changing) return Result.FIXED;
+        if (!this.offers.remove(from * 16 + to)) return Result.NO_OFFER;
+        this.setDirty();
+        return Result.WITHDRAWN;
+    }
+
     /** A team leaves its alliance; a team left alone in one is then in none. */
     public Result leave(int team) {
         if (!on) return Result.OFF;
@@ -217,6 +228,8 @@ public final class TeamAlliances extends SavedData {
                         .executes(context -> list(context.getSource()))
                         .then(Commands.literal("with").requires(CommandSourceStack::isPlayer)
                                 .then(Commands.argument("team", IntegerArgumentType.integer(1)).executes(TeamAlliances::with)))
+                        .then(Commands.literal("withdraw").requires(CommandSourceStack::isPlayer)
+                                .then(Commands.argument("team", IntegerArgumentType.integer(1)).executes(TeamAlliances::withdrawn)))
                         .then(Commands.literal("leave").requires(CommandSourceStack::isPlayer).executes(TeamAlliances::leaving))
                         .then(Commands.literal("set").requires(WorldStart::host)
                                 .then(Commands.argument("team", IntegerArgumentType.integer(1))
@@ -286,6 +299,27 @@ public final class TeamAlliances extends SavedData {
             Teams.follow(server);
         }
         return result;
+    }
+
+    /** A team takes back the offer it made another, and the two teams are told. */
+    static Result withdrawing(MinecraftServer server, Teams.Team mine, int number) {
+        Result result = get(server).withdraw(mine.number(), number);
+        if (result == Result.WITHDRAWN) {
+            tell(server, mine.number(), Component.translatable("hivecraft.ally.withdrawn", Teams.named(Teams.byNumber(number))));
+            tell(server, number, Component.translatable("hivecraft.ally.withdrew", Teams.named(mine)));
+        }
+        return result;
+    }
+
+    private static int withdrawn(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource();
+        Teams.Team mine = speaker(source);
+        if (mine == null) return 0;
+        int number = IntegerArgumentType.getInteger(context, "team");
+        Result result = withdrawing(source.getServer(), mine, number);
+        if (result == Result.WITHDRAWN) return 1;
+        source.sendFailure(Component.translatable("hivecraft.ally." + result.name().toLowerCase(java.util.Locale.ROOT), number));
+        return 0;
     }
 
     /** A team leaves its alliance, and everyone is told. */

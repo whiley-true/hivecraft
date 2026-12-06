@@ -34,6 +34,7 @@ or not) above it:
 | Start HiveCraft | Starts the app and opens it, however you host |
 | Start the server | Dedicated server only, once the app is running: sets the server up the first time (asking for the pairing key made on the app's Set up game page), then runs it, the window becoming its console |
 | Stop HiveCraft | Stops the app; nothing is deleted. A server stops when `stop` is typed in its console |
+| Restart HiveCraft | Builds the app again and starts it afresh, to take an update (`python cli.py restart`); nothing is deleted. A running game is held while the app is away and carries on when it is back |
 | Open the app | Opens it in the browser |
 | Update the server | Dedicated server only: copies the instance's mods and settings in again, or takes a new pairing key |
 | Check requirements | Says, line by line, whether what HiveCraft needs is on this machine: Docker, a free app port, the game folder, and the HiveCraft mod in it at this copy's version; for a dedicated server also Java 21, enough memory, the server's port and whether it is set up. When something is missing it offers Retry (check again once it is put right) or Continue. The welcome runs it once too |
@@ -216,7 +217,10 @@ description says what the setting's present value means, and changes as the valu
 - **Set up new** on the home page starts from the starting values with nothing approved. A draft or a
   submitted setup that has no world yet is opened from its row under Worlds.
 - **Delete** on a row under Worlds throws away a draft, takes back a submitted setup, or has the app forget
-  a paired world and its key. The world's own files are never touched: the app cannot reach them.
+  a paired world and its key. For a paired world that is not running and whose
+  folder is on this machine, the window offers to delete the Minecraft world too; with a world among the
+  game's saves go its JourneyMap map and waypoints and its JEI bookmarks, so a new world of the same name
+  starts clean.
 - **Victory** has each way to win in a row with its own settings beside it. Every page's settings are in
   named boxes. **Mod** holds colony protection (explosions, harming colonists, entering an enemy colony) and
   raids (which types come, and the mods and blocks raiders never break). Where defeated players go to a team

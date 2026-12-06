@@ -34,6 +34,16 @@ services:
       MACHINE_THREADS: ${MACHINE_THREADS:-0}
       MACHINE_MEMORY_GB: ${MACHINE_MEMORY_GB:-0}
       GAME_MEMORY_GB: ${GAME_MEMORY_GB:-0}
+      # where the paired world's own files are, so the host can delete them with the world (worldfiles.py):
+      # named only where cli.py start found the folder and mounted it below
+      GAME_DIR: ${WORLD_GAME_DIR:+/worlds/game}
+      SERVER_ROOT: ${WORLD_SERVER_DIR:+/worlds/server}
+    volumes:
+      # the game's folder (its saves, and JourneyMap's and JEI's data for a world, which go with it) and the
+      # dedicated server's folder, as cli.py start found them (WORLD_GAME_DIR, WORLD_SERVER_DIR); an empty
+      # volume of the app's own where one is not there
+      - ${WORLD_GAME_DIR:-nogame}:/worlds/game
+      - ${WORLD_SERVER_DIR:-noserver}:/worlds/server
     ports:
       - "127.0.0.1:${APP_PORT:-8200}:8000" # this machine only: until a host's login is made, anyone who reaches the app can make it
     healthcheck:
@@ -45,3 +55,5 @@ services:
 
 volumes:
   db:
+  nogame:
+  noserver:

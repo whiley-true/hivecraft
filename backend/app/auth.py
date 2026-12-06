@@ -15,6 +15,12 @@ cli.py when it first starts the app, which asks for both, or on the login page's
 the host's routes (the game's setup, the pairing key) answer nobody else. Only a salted scrypt hash of the
 password is kept. A lost password has no way back yet short of emptying the host_account table.
 
+The host plays too, under the same Minecraft name, so a browser that keeps passwords would keep one for
+that name and offer it for both logins. The host can therefore give their host login a name of its own
+(PUT /api/auth/host/login) and a new password: the login name is then what logs in as the host, beside the
+Minecraft name, which still does. It changes nothing else: the host is still known by their Minecraft
+name everywhere in the app.
+
 A login is a cookie, hc_session, holding a random token; the app keeps the token's hash, with the name and
 whether it is the host's. It lasts the days set in App config (30 unless changed), or until Log out.
 
@@ -65,6 +71,8 @@ class HostAccount(Base):
     username: Mapped[str] = mapped_column(String(16))
     password_hash: Mapped[str] = mapped_column(String(200))  # scrypt$<salt>$<hash>, both in hex
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # a name of the host's own choosing to log in with, in place of their Minecraft name; null = none chosen
+    login_name: Mapped[str | None] = mapped_column(String(16))
 
 
 class PlayerAccount(Base):
@@ -376,7 +384,8 @@ def host_setup(sent: NewHost, response: Response, db: Session = Depends(session)
              responses={401: {"description": "That is not the host's name and password."}, **DOWN})
 def host_login(sent: NamePassword, response: Response, db: Session = Depends(session)) -> Login:
     """Logs this browser in as the host, with the name and password the host's login was made with
-    (POST /api/auth/host/setup). The name is matched whatever its capitals. Sets the hc_session cookie.
+    (POST /api/auth/host/setup), or the login name and password the host has chosen since (PUT
+    /api/auth/host/login). The name is matched whatever its capitals. Sets the hc_session cookie.
     401 for anything else, and while there is no host."""
     try:
         return log_in(db, response, "host", the_host(db, sent).username)
@@ -390,9 +399,56 @@ def the_host(db: Session, sent: NamePassword) -> HostAccount:
         account = db.get(HostAccount, 1)
     except SQLAlchemyError as problem:
         raise broken(problem) from problem
-    if account is None or account.username.lower() != sent.username.lower() or not password_is(sent.password, account.password_hash):
+    names = {account.username.lower(), (account.login_name or account.username).lower()} if account is not None else set()
+    if account is None or sent.username.lower() not in names or not password_is(sent.password, account.password_hash):
         raise HTTPException(status_code=401, detail="That is not the host's name and password.")
     return account
+
+
+class HostLogin(BaseModel):
+    minecraft_name: str = Field(description="The host's Minecraft name: what they are known by in the app, and a name that always logs them in.")
+    login_name: str | None = Field(description="The name of their own choosing that also logs them in as the host; null = they have chosen none.")
+
+
+class ChangedHostLogin(BaseModel):
+    current: str = Field(max_length=LONGEST_PASSWORD, description="The host's password as it is now.")
+    login_name: str | None = Field(default=None, pattern=PLAYER_NAME, description="The name to log in as the host with: letters, numbers and _, 16 at most. Null, or the Minecraft name itself, for none of their own.")
+    new_password: str | None = Field(default=None, min_length=SHORTEST_PASSWORD, max_length=LONGEST_PASSWORD, description="A new password, 8 letters at least; null to keep the one they have.")
+
+
+@router.get("/host/login", response_model=HostLogin, summary="The names the host logs in with",
+            responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, **DOWN})
+def host_login_names(db: Session = Depends(session), who: Login = Depends(host)) -> HostLogin:
+    """For the host: their Minecraft name, and the login name of their own choosing if they have one. Needs
+    the host's login."""
+    try:
+        account = db.get(HostAccount, 1)
+    except SQLAlchemyError as problem:
+        raise broken(problem) from problem
+    return HostLogin(minecraft_name=account.username, login_name=account.login_name)
+
+
+@router.put("/host/login", response_model=HostLogin, summary="Change the name and password the host logs in with",
+            responses={401: {"description": "Nobody is logged in, or the current password sent is not the host's."},
+                       403: {"description": "Whoever is logged in is not the host."}, **DOWN})
+def change_host_login(sent: ChangedHostLogin, db: Session = Depends(session), who: Login = Depends(host)) -> HostLogin:
+    """For the host: gives their host login a name of its own, a new password, or both. The host plays under
+    the same Minecraft name as they host under, so a browser that keeps passwords cannot tell the two
+    logins apart: with a login name of its own (and a password of its own) it keeps both. The login name
+    logs in as the host from then on, and so does the Minecraft name still; the host is known by the
+    Minecraft name everywhere else, as before. Sending the Minecraft name, or null, takes the chosen name
+    away. Needs the password as it is now. Every browser logged in as the host stays logged in."""
+    try:
+        account = db.get(HostAccount, 1)
+        if account is None or not password_is(sent.current, account.password_hash):
+            raise HTTPException(status_code=401, detail="That is not the host's current password.")
+        account.login_name = sent.login_name if sent.login_name and sent.login_name.lower() != account.username.lower() else None
+        if sent.new_password:
+            account.password_hash = password_hash(sent.new_password)
+        db.commit()
+    except SQLAlchemyError as problem:
+        raise broken(problem) from problem
+    return HostLogin(minecraft_name=account.username, login_name=account.login_name)
 
 
 class Ticket(BaseModel):

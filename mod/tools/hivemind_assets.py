@@ -31,7 +31,7 @@ COMPONENTS = ["power", "computer", "storage", "peripheral"]
 MODULES = {
     "rc": (False, "#E8792B", "#FFFFFF",
            ["..XXXX..", ".X.XX.X.", "X.XXXX.X", "XXX..XXX", "XXX..XXX", "X.XXXX.X", ".X.XX.X.", "..XXXX.."],
-           "computercraft:turtle_advanced", "computercraft:wireless_modem_normal"),
+           "computercraft:turtle_normal", "computercraft:wireless_modem_normal"),
     "chat": (False, "#E4E4E4", "#33363C",
              [".XXXXXX.", "X......X", "X.X..X.X", "X......X", ".XXXXXX.", "..XX....", ".XX.....", "........"],
              "advancedperipherals:chat_box", "computercraft:speaker"),
@@ -56,6 +56,9 @@ MODULES = {
     "survey": (False, "#6F7F8F", "#FFFFFF",
                [".XXXX...", "X....X..", "X....X..", "X....X..", ".XXXX...", "....XX..", ".....XX.", "......XX"],
                "advancedperipherals:geo_scanner", "minecraft:map"),
+    "mapping": (False, "#178A9E", "#FFFFFF",
+                ["XX.XX.XX", "XX.XX.XX", "........", "XX....XX", "XX....XX", "........", "XX.XX.XX", "XX.XX.XX"],
+                "minecraft:cartography_table", "minecraft:spyglass"),
     "transit": (False, "#2F4FA8", "#FFFFFF",
                 [".X....X.", ".XXXXXX.", ".X....X.", ".X....X.", ".XXXXXX.", ".X....X.", ".X....X.", ".XXXXXX."],
                 "create:track_station", "minecraft:detector_rail"),
@@ -115,7 +118,7 @@ RECIPES = {
     ],
     "hivemind_peripheral_component": [
         [GLASS, ELITE, GLASS],
-        ["advancedperipherals:block_reader", "advancedperipherals:player_detector", "advancedperipherals:nbt_storage"],
+        ["advancedperipherals:block_reader", "advancedperipherals:player_detector", "advancedperipherals:chat_box"],
         ["advancedperipherals:geo_scanner", "advancedperipherals:colony_integrator", "advancedperipherals:environment_detector"],
     ],
     "module_casing": [
@@ -511,7 +514,8 @@ def recipe(name: str, grid: list[list[str]]) -> None:
     if mods:
         content["neoforge:conditions"] = [{"type": "neoforge:mod_loaded", "modid": mod} for mod in mods]
     content.update({
-        "type": "minecraft:crafting_shaped",
+        # the HiveMind's components are made by a player's hand only (HandCraftedRecipe)
+        "type": "hivecraft:hand_crafted" if name.endswith("_component") else "minecraft:crafting_shaped",
         "category": "misc",
         "pattern": pattern,
         "key": {letter: ({"tag": ingredient[1:]} if ingredient.startswith("#") else {"item": ingredient})

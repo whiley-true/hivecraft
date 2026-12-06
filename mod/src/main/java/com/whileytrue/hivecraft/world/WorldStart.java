@@ -99,6 +99,7 @@ public final class WorldStart {
     private static final int SAY_EVERY = 20; // ticks between the lines above the hotbar: one fades after about three seconds
     private static final double DRIFT = 0.5; // blocks a held player may be carried (water, a push) before being put back
     private static final int CHECK_EVERY = 100; // ticks between heartbeats to the app
+    private static final int PLACES_EVERY = 2; // ticks between sayings of where the watched players are (Whereabouts)
     private static final int HOST_LEVEL = 4;
 
     /** What the game is held for; NONE = it is not. */
@@ -177,6 +178,7 @@ public final class WorldStart {
     }
 
     public static void stopped() {
+        AppWaypoints.stopped();
         applies = false;
         app = null;
         froze = false;
@@ -188,6 +190,7 @@ public final class WorldStart {
         progress = 0;
         hold = Hold.NONE;
         places.clear();
+        GameEvents.stopped();
         SetupRestart.stopped();
     }
 
@@ -205,9 +208,19 @@ public final class WorldStart {
         ticks++;
         if (app != null && ticks % CHECK_EVERY == 0) {
             AppOrders.carryOut(server, app); // what the app handed over with its last answer
-            if (!Teams.all().isEmpty()) app.tell(Teams.roster(server));
+            MapPull.askNamed(server, app.takeMapPulls()); // the maps the app's Map page asked for, all at once
+            if (!Teams.all().isEmpty()) {
+                app.tell(Teams.roster(server));
+                app.tellHoldings(TeamReport.holdings(server));
+                app.tellStats(PlayerStats.of(server));
+                GameEvents.lunar(server);
+            }
+            app.tell(Countdowns.clock(server));
             app.check();
         }
+        // where the players are whose View Location window is open in the app, for as long as it names any
+        if (app != null && ticks % PLACES_EVERY == 0 && app.up() && !app.watching().isEmpty()) app.tellPlaces(Whereabouts.of(server, app.watching()));
+        if (app != null) AppWaypoints.tick(server, app.waypoints()); // the waypoints set in the app, to each player's own game
         if (app != null) SetupRestart.tick(server, app.restart(), app.up()); // a changed setup, where the host has restarts on
         if (applies && !data.pregenerated() && !begun && ticks >= BEGIN_AFTER) {
             begun = true;
@@ -270,9 +283,20 @@ public final class WorldStart {
         return app != null && app.spectators().contains(name.toLowerCase(Locale.ROOT));
     }
 
+    /** Whether this world has a link to the app, and the app is answering it. */
+    public static boolean linked() {
+        return app != null && app.up();
+    }
+
     /** Hands something to the app with the world's pairing key (AppLink.put); nothing happens in a world with no link. */
     public static void upload(String path, byte[] body, String type) {
         if (app != null) app.put(path, body, type);
+    }
+
+    /** As upload, and what the app answered is handed on (on a thread of its own): its words, or null where it did not take it. */
+    public static void upload(String path, byte[] body, String type, java.util.function.Consumer<String> answer) {
+        if (app != null) app.put(path, body, type, answer);
+        else answer.accept(null);
     }
 
     /** Whether a command comes from the host: the player whose own game is the server, an operator of level 4, or the console. */

@@ -31,13 +31,14 @@ import json
 import secrets
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, DateTime, String, Text, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .auth import Login, host, signed_in
+from . import worldfiles
 from .db import Base, aware, now, session  # noqa: F401  (setup.py and the tests take them from here)
 
 router = APIRouter(prefix="/api/game", tags=["game"])
@@ -65,6 +66,8 @@ class GameLink(Base):
     setup_stamp: Mapped[str | None] = mapped_column(String(64))  # the stamp of the setup the game last said it runs
     setup_current: Mapped[bool | None] = mapped_column(Boolean)  # whether that was the submitted setup's, when it was last heard from
     frozen: Mapped[bool | None] = mapped_column(Boolean)  # whether the host has the game frozen from the app; null = not
+    holdings: Mapped[str | None] = mapped_column(Text)  # each team's hive and team chest as the game last sent them, as JSON; null = it never has
+    clock: Mapped[str | None] = mapped_column(Text)  # the world's time and counters as the game last sent them, as JSON; null = it never has
 
 
 def new_key() -> str:
@@ -150,6 +153,54 @@ class Roster(BaseModel):
     teams: list[RosterTeam] | None = Field(description="The game's teams, in the order of their numbers, each with its players; null while the game has sent none: no world is paired, or its world has no teams.")
 
 
+class ChestSlot(BaseModel):
+    slot: int = Field(ge=0, lt=54, description="The slot, from 0: nine to a row, the top row first.")
+    item: str = Field(max_length=200, description='The item\'s id: "minecraft:iron_ingot".')
+    name: str = Field(max_length=200, description="What the game calls it.")
+    count: int = Field(ge=1, le=9999, description="How many are in the slot.")
+
+
+class Chest(BaseModel):
+    rows: int = Field(ge=1, le=6, description="How many rows of nine slots a team chest shows.")
+    slots: list[ChestSlot] = Field(max_length=54, description="The slots that hold something; the rest are empty.")
+
+
+class Hive(BaseModel):
+    founded: bool = Field(description="Whether the team has woken a HiveMind of its own.")
+    modules: list[str] = Field(max_length=40, description='The ids of the modules fitted to it: "rc", "gps".')
+    components: list[str] | None = Field(default=None, max_length=4, description='Which of the HiveMind\'s four components the team has made: "power", "computer", "storage", "peripheral". All four once it has a hive. Left out by a game older than mod 2.43.0: nothing is then known of them.')
+
+
+class Limited(BaseModel):
+    kind: str = Field(max_length=40, description='What is limited, as the mod names it: "chest", "projector", "enchanting_table", "brewing_stand", "computer", "turtle", "geo_scanner", "environment_detector"; and, not placed, "trespass_potion" (held by the team) and "pocket_computer" (one to a player: how many of its players have theirs, of how many players).')
+    count: int = Field(ge=0, le=100000, description="How many of them the team has placed and are counted against it.")
+    limit: int = Field(ge=0, le=100000, description="How many it may have; 0 = any number.")
+
+
+class Holding(BaseModel):
+    team: int = Field(ge=1, le=5, description="The team's number.")
+    hive: Hive
+    chest: Chest
+    limits: list[Limited] | None = Field(default=None, max_length=40, description="Everything a team may have only so many of, with how many it has. Left out by a game older than mod 2.45.0: nothing is then known of them.")
+
+
+class Clock(BaseModel):
+    day: int = Field(ge=1, description="The day of the world, from 1.")
+    time: int = Field(ge=0, lt=24000, description="Ticks into that day, 0 to 23999: 0 is six in the morning, 6000 noon, 18000 midnight. A day is 24000 ticks, twenty minutes of the game running.")
+    played_ticks: int | None = Field(default=None, ge=0, description="Ticks of the game running since its players were first let go, 20 to a second. Null until they are.")
+    forfeit_ticks: int | None = Field(default=None, ge=0, description="Ticks left for a team to found its hive; it stands still at the whole time until the players are let go. Null in a world with no limit.")
+    difficulty: float | None = Field(default=None, ge=0, description="The mobs' difficulty, as the pack sets it from the colonies. Null until it has begun.")
+
+
+class GameClock(Clock):
+    game_ticks_left: int | None = Field(description="Ticks left of the game's length, where the submitted setup has a time limit among its ways to win (length_days, counted from when the players were first let go). Null with no time limit, or with no setup submitted.")
+    heard_at: datetime = Field(description="When the game last said so: the counters have run on since, while the game runs.")
+
+
+class ClockNow(BaseModel):
+    clock: GameClock | None = Field(description="The world's time and counters; null while the game has sent none: no world is paired, or its game is older than mod 2.39.0.")
+
+
 class OrderResult(BaseModel):
     id: int = Field(description="The order's number, as a heartbeat's answer gave it.")
     ok: bool = Field(description="Whether the game carried it out.")
@@ -160,16 +211,23 @@ class Heartbeat(BaseModel):
     world_id: str = Field(min_length=8, max_length=64, description="The world's own id.")
     world_name: str = Field(default="", max_length=200, description="The world's name, to show the host.")
     teams: list[RosterTeam] | None = Field(default=None, max_length=6, description="The game's teams and who is on which. Left out by a world with no teams, and what the app has is then kept.")
+    holdings: list[Holding] | None = Field(default=None, max_length=5, description="What each team has: its hive with the modules fitted, and what is in its team chest (GET /api/game/teams/{team}/hive and /chest show them, to that team and the host). Left out by a world with no teams or a game older than mod 2.39.0, and what the app has is then kept.")
+    clock: Clock | None = Field(default=None, description="The world's time and counters (GET /api/game/clock shows them). Left out by a game older than mod 2.39.0, and what the app has is then kept.")
     setup_stamp: str | None = Field(default=None, max_length=64, description="The stamp of the setup the world runs, as GET /api/game/pairing/setup gave it. Left out by a game that keeps none: nothing is then checked.")
+    stats: list[dict] | None = Field(default=None, max_length=200, description='What each player who is online has done, for the scores (GET /api/game/scores) and the Events page\'s stats: each with "id" and "name" (the player\'s Minecraft id and name), "xp" (the experience points they hold now), "xp_earned" (the experience they have picked up that counts for the score: not what a spawner\'s mobs dropped; since mod 2.51.0, and 0 from an older game), "mob_kills" (since mod 2.51.0 without a spawner\'s mobs), "player_kills", "deaths" (the game\'s own counts for them in this world) and "life_ticks" (ticks played since they last died). The app keeps the last it heard of each player. Since mod 2.50.0; left out by an older game, and experience and combat then score nothing.')
+    events: list[dict] = Field(default=[], max_length=50, description='What has happened that everyone may know, for the timeline (GET /api/game/events): each with "id" (its own, made by the game), "kind" ("death", "boss", "travel", "lunar"), "text" (the line to show), and where they apply "player" (whom it is about) and "once" (only the first event with this is kept: "travel:the_nether:1"). The game sends each until a heartbeat carrying it is answered, and the app takes an id once. Since mod 2.50.0.')
     results: list[OrderResult] = Field(default=[], max_length=200, description="How the orders an earlier answer handed the game went (teams.py). The game sends each until a heartbeat carrying it is answered.")
 
 
 class Accepted(BaseModel):
     status: str = Field(description='Always "ok": the app is paired with this world, and the game may run.')
-    orders: list[dict] = Field(default=[], description='The changes asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has "id" and "kind", and by kind: "move" (player, team, by: "host" or "player"), "spectate" (player), "leader" (team, player), "ally_offer" (team, to), "ally_leave" (team), "ally_set" (team, alliance: a name, or null for none), "defeat" (team), "restore" (team); and a setting of the world changed in the app (PUT /api/game/settings): "setting" (setting: its id, value: the number it is now, 0 for off). The game carries each out by its own rules and says how it went in "results" of its next heartbeat; one is handed over again until then, so the game carries out an id once.')
+    orders: list[dict] = Field(default=[], description='The changes asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has "id" and "kind", and by kind: "move" (player, team, by: "host" or "player"), "spectate" (player), "leader" (team, player), "ally_offer" (team, to), "ally_withdraw" (team, to: the offer the team made that one is taken back), "ally_leave" (team), "ally_set" (team, alliance: a name, or null for none), "defeat" (team), "restore" (team); and a setting of the world changed in the app (PUT /api/game/settings): "setting" (setting: its id, value: the number it is now, 0 for off). The game carries each out by its own rules and says how it went in "results" of its next heartbeat; one is handed over again until then, so the game carries out an id once.')
     spectators: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players who said in the app that they will join the game as a spectator (the tick on the login and invite pages). The game puts such a player to watch when they first join, where the setup has room for spectators; one who already has a team is left on it.")
     frozen: bool = Field(default=False, description="Whether the host has the game frozen from the app (PUT /api/game/frozen). True = the game holds every player still, and does not let the world's time pass, until a heartbeat's answer says false again.")
     restart: bool = Field(default=False, description="Whether the game is to restart its world by itself to take the setup: setup_current is false, and the host has App config's restart_on_setup_change on. The game warns its players in chat for half a minute, then stops and starts again. False = it stays held until the host restarts it.")
+    map_pull: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players whose maps are asked for now from the app's Map page (POST /api/game/teams/{team}/map/pull): every player of a team. The game asks each who is online for the tiles of their map that changed, at once. Named in one answer only. Since mod 2.65.0; an older game ignores it.")
+    watching: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players whose View Location window is open in the app (GET /api/game/location). The game says where those players are ten times a second (POST /api/game/locations) until an answer there names nobody. Since mod 2.40.0; every two ticks since 2.41.0, every five before.")
+    waypoints: list[dict] = Field(default=[], description='Every waypoint set on the app\'s Map page in this world (the routes under /api/game/waypoints): "id", "name", "rgb" (its colour, as one number), "dimension" (as the map names it: "overworld"), "x", "z", "scope" ("personal" or "team"), "owner" (its maker\'s Minecraft name in lower case) and "team" (the team\'s number, or null). The game shows each player their own personal ones and their team\'s, in their own JourneyMap. Since mod 2.43.0.')
     setup_current: bool = Field(description="Whether the stamp sent is that of the setup submitted in the app. False = the setup was changed in the app since this world took it: the game holds every player still, and does not let the world's time pass, until the world is restarted and takes the new setup (GET /api/game/pairing/setup). True where the game sent no stamp, or no setup is submitted.")
 
 
@@ -203,6 +261,28 @@ def teams(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Ro
     return Roster(teams=json.loads(link.roster) if link.roster else None)
 
 
+@router.get("/clock", response_model=ClockNow, summary="The world's time, and its counters",
+            responses={401: {"description": "Nobody is logged in."}, 503: {"description": "The database is not answering."}})
+def clock(db: Session = Depends(session), who: Login = Depends(signed_in)) -> ClockNow:
+    """For anyone logged in, player or host: the day and time of the paired world, how long its game has
+    run, the time left to found a hive (the forfeit) and the mobs' difficulty, as the game last sent them
+    with its heartbeat; and the time left of the game's length, where the submitted setup has a time
+    limit. All in ticks, 20 to a second of the game running. Null while the game has sent none."""
+    from .setup import game_json, known, row_of  # setup.py is built on this module
+
+    link = link_of(db)
+    if not link.clock:
+        return ClockNow(clock=None)
+    said = Clock(**json.loads(link.clock))
+    left = None
+    row = row_of(db)
+    if row is not None and row.submitted:
+        wins = game_json(known(json.loads(row.submitted))).get("win_conditions", {})
+        if "time_limit" in wins.get("conditions", []) and isinstance(wins.get("length_days"), int):
+            left = max(0, wins["length_days"] * 24000 - (said.played_ticks or 0))
+    return ClockNow(clock=GameClock(**said.model_dump(), game_ticks_left=left, heard_at=aware(link.last_heard_at)))
+
+
 @router.post("/key", response_model=NewKey, summary="Make a new pairing key and let go of the world",
              responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 503: {"description": "The database is not answering."}})
 def make_key(db: Session = Depends(session), who: Login = Depends(host)) -> NewKey:
@@ -213,26 +293,65 @@ def make_key(db: Session = Depends(session), who: Login = Depends(host)) -> NewK
     link = link_of(db)
     key = new_key()
     link.key_hash = hashed(key)
-    link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.setup_stamp = link.setup_current = link.frozen = None
+    link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.holdings = link.clock = link.setup_stamp = link.setup_current = link.frozen = None
     db.commit()
     return NewKey(pairing_key=key)
 
 
 @router.delete("/world", response_model=Game, summary="Delete the paired world from the app, with its key",
                responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 503: {"description": "The database is not answering."}})
-def delete_world(db: Session = Depends(session), who: Login = Depends(host)) -> Game:
+def delete_world(files: bool = Query(default=False, description="Also delete the Minecraft world itself: its folder, on this machine, and what the game kept under its name (JourneyMap's map and waypoints, JEI's bookmarks). Only while the world is not running, and only where the app can reach it (GET /api/game/world/files says). It cannot be undone."),
+                 db: Session = Depends(session), who: Login = Depends(host)) -> Game:
     """For the host: the app forgets the world it is paired with, and the pairing key with it, so the world
-    cannot pair itself again: its game freezes from its next heartbeat. The world's own files, on the
-    machine it is played on, are not touched: the app cannot reach them. A new key (POST /api/game/key)
-    typed into that world pairs it again. Needs the host's login."""
+    cannot pair itself again: its game freezes from its next heartbeat. A new key (POST /api/game/key)
+    typed into that world pairs it again. The world's own files are left alone unless "files" is true: then
+    the world's folder is deleted too, for good, and the app forgets the world only once it is gone. With a
+    world among the game's saves go JourneyMap's map and waypoints and JEI's bookmarks for it, which the
+    game keeps under the world's name: a new world of that name would open with them otherwise. That
+    is refused while the world is running, where the app cannot find the folder, and where the game still
+    has it open: nothing is deleted or forgotten then. Needs the host's login."""
     link = link_of(db)
-    link.key_hash = link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.setup_stamp = link.setup_current = link.frozen = None
+    if files:
+        if link.world_id is None:
+            raise HTTPException(status_code=409, detail="The app is paired with no world: there are no files to delete.")
+        if game_of(link).world.online:
+            raise HTTPException(status_code=409, detail="The world is running. Stop it first: its files can only be deleted while it is closed.")
+        there = worldfiles.find(link.world_id)
+        if there is None:
+            raise HTTPException(status_code=409, detail="The app cannot find this world's files on this machine. Nothing was deleted.")
+        try:
+            worldfiles.delete(there[1], there[0])
+        except worldfiles.InUse as problem:
+            raise HTTPException(status_code=409, detail="The world's folder is in use: close the game or the server first. Nothing was deleted.") from problem
+        except OSError as problem:
+            raise HTTPException(status_code=500, detail=f"The world's folder could not be removed completely: what is left of it is beside where it was, with \".hivecraft-deleting\" in its name. ({problem})") from problem
+    link.key_hash = link.world_id = link.world_name = link.paired_at = link.last_heard_at = link.roster = link.holdings = link.clock = link.setup_stamp = link.setup_current = link.frozen = None
     db.commit()
     return game_of(link)
 
 
 class Freeze(BaseModel):
     frozen: bool = Field(description="True to freeze the game, false to let it run again.")
+
+
+class WorldFiles(BaseModel):
+    found: bool = Field(description="Whether the app can reach the paired world's own folder on this machine: it holds the mod's data with this world's id.")
+    where: str | None = Field(description='Where it is: "saves" (the saves of the game the host plays in) or "server" (the dedicated server\'s folder); null where it was not found.')
+    folder: str | None = Field(description="The folder's name; null where it was not found.")
+    running: bool = Field(description="Whether the world is running now: its files cannot be deleted while it is.")
+
+
+@router.get("/world/files", response_model=WorldFiles, summary="Whether the paired world's own files can be deleted from the app",
+            responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."}, 503: {"description": "The database is not answering."}})
+def world_files(db: Session = Depends(session), who: Login = Depends(host)) -> WorldFiles:
+    """For the host, before deleting a world: whether the app can find the world's folder on the machine it
+    runs on (among the game's saves, or the dedicated server's world), and whether the world is running.
+    DELETE /api/game/world with files=true deletes the folder with the world. Nothing is changed by
+    asking. Needs the host's login."""
+    link = link_of(db)
+    there = worldfiles.find(link.world_id)
+    return WorldFiles(found=there is not None, where=there[0] if there else None, folder=there[1].name if there else None,
+                      running=bool(link.world_id) and game_of(link).world.online)
 
 
 @router.put("/frozen", response_model=Game, summary="Freeze the paired world's game, or unfreeze it",
@@ -252,6 +371,34 @@ def freeze(body: Freeze, db: Session = Depends(session), who: Login = Depends(ho
     return game_of(link)
 
 
+def chronicle(db: Session, link: GameLink, beat: Heartbeat, before: dict) -> None:
+    """What a heartbeat means for the scores and the timeline: the players' counts are kept, each team's score
+    is written down every five minutes, and what the game says has happened, or the app can see has changed
+    since the last heartbeat, joins the events. What a heartbeat says of these that cannot be read is left out."""
+    from pydantic import ValidationError
+
+    from . import events, scores  # both are built on this module
+
+    after = {"teams": json.loads(link.roster) if link.roster else None, "holdings": json.loads(link.holdings) if link.holdings else None, "clock": json.loads(link.clock) if link.clock else None}
+    day, time = (after["clock"] or {}).get("day"), (after["clock"] or {}).get("time")
+    said, told = [], []
+    for one in beat.stats or []:
+        try:
+            said.append(scores.Said.model_validate(one))
+        except ValidationError:
+            pass
+    for one in beat.events:
+        try:
+            told.append(events.Told.model_validate(one))
+        except ValidationError:
+            pass
+    scores.take(db, link.world_id, said)
+    events.take(db, link.world_id, told, after["teams"] or [], day, time)
+    events.noticed(db, link.world_id, before, after, day, time)
+    if after["teams"]:
+        scores.mark(db, link)
+
+
 @router.get("/pairing", response_model=Pairing, summary="Check a pairing key without pairing",
             responses={401: {"description": "The key sent is not this app's pairing key."},
                        503: {"description": "The database is not answering."}})
@@ -269,18 +416,28 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
     """For the game, every five seconds, with the pairing key as "Authorization: Bearer <key>". The first
     world to send one is paired with the app. The game runs only while this answers 200; on any other
     answer, or none, it freezes. A world with teams sends them along, each with its players, and the app
-    keeps the last it was sent (GET /api/game/teams). A game that keeps the stamp of its setup sends that
+    keeps the last it was sent (GET /api/game/teams); so with what each team has ("holdings") and the world's time and counters ("clock",
+    GET /api/game/clock). A game that keeps the stamp of its setup sends that
     too: the answer's "setup_current" is false once the host has submitted a different setup in the app,
     and the game then holds everyone still until the world is restarted with the new one; "restart" says
     whether it is to restart by itself (App config's restart_on_setup_change), and "frozen" whether the
     host has the game frozen from the app (PUT /api/game/frozen). The answer also
     hands the game the changes to its teams asked for in the app ("orders"), and the game says how each
     went with its next heartbeat ("results"): see the routes under /api/game/teams. It names, too, the
-    players who said in the app that they will watch ("spectators")."""
+    players who said in the app that they will watch ("spectators"), and those whose View Location window is
+    open ("watching": the game then says where they are, POST /api/game/locations); and it lists the
+    waypoints set on the app's Map page ("waypoints"), which the game shows each player in their own map.
+    It names once the players whose maps the Map page's Refresh asked for ("map_pull": the game asks each
+    who is online for their changed tiles; POST /api/game/teams/{team}/map/pull).
+    A game of mod 2.50.0 also says what each online player has done ("stats", for the scores) and what has
+    happened ("events", for the timeline)."""
     from .setup import submitted_stamp  # setup.py is built on this module
     from .teams import settle, waiting  # and so is teams.py
     from .appconfig import config_of
     from .auth import PlayerAccount
+    from .location import watching  # location.py is built on this module
+    from .maps import pulls  # and so is maps.py
+    from .waypoints import listed  # and so is waypoints.py
 
     if link.world_id is None:
         link.world_id = beat.world_id
@@ -289,17 +446,28 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
         raise HTTPException(status_code=409, detail=f'This app is paired with another world, "{link.world_name}".')
     link.world_name = beat.world_name
     link.last_heard_at = now()
+    before = {"teams": json.loads(link.roster) if link.roster else None, "holdings": json.loads(link.holdings) if link.holdings else None, "clock": json.loads(link.clock) if link.clock else None}
     if beat.teams is not None:
-        link.roster = json.dumps([team.model_dump() for team in beat.teams])
+        from .maps import follow  # maps.py is built on this module
+
+        teams = [team.model_dump() for team in beat.teams]
+        follow(db, link.world_id, json.loads(link.roster) if link.roster else [], teams)  # a player new to a team brings it their map
+        link.roster = json.dumps(teams)
+    if beat.holdings is not None:
+        link.holdings = json.dumps([holding.model_dump() for holding in beat.holdings])
+    if beat.clock is not None:
+        link.clock = beat.clock.model_dump_json()
     try:
         wanted = submitted_stamp(db) if beat.setup_stamp else None
         link.setup_stamp = beat.setup_stamp
         link.setup_current = None if beat.setup_stamp is None else wanted is None or wanted == beat.setup_stamp
         settle(db, link.world_id, beat.results)
+        chronicle(db, link, beat, before)
         orders = waiting(db, link.world_id)
         spectators = sorted(db.scalars(select(PlayerAccount.key).where(PlayerAccount.spectator.is_(True))).all())
         restart = link.setup_current is False and config_of(db).restart_on_setup_change
+        waypoints = listed(db, link.world_id)
         db.commit()
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem
-    return Accepted(status="ok", setup_current=link.setup_current is not False, frozen=bool(link.frozen), restart=restart, orders=orders, spectators=spectators)
+    return Accepted(status="ok", setup_current=link.setup_current is not False, frozen=bool(link.frozen), restart=restart, orders=orders, spectators=spectators, watching=watching(), waypoints=waypoints, map_pull=pulls())

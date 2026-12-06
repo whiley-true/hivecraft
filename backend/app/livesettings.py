@@ -10,6 +10,9 @@ undo it. How it reaches the world is by the setting:
         a game that is running is handed it as an order with the answer to its next heartbeat (teams.py:
         kind "setting"), and applies it at once. It is left out of the setup's stamp (setup.stamp_of), so
         the game is not held for it
+    setup.APP (how many declarations a team, and posts a player, may make in a day of the world)
+        the app keeps these itself, reading the submitted setup each time: the change counts at once,
+        nothing is sent to the game, and it is not held (they are left out of the stamp as well)
     the rest of CHANGEABLE (difficulty, raids, the API's limits, backups, the map, downtime, ...)
         the world takes the submitted setup when it next starts. A game that is running is held from its
         next heartbeat until it is restarted, by the host or, where App config says so, by itself (game.py)
@@ -115,6 +118,7 @@ def change_settings(changes: Changes, db: Session = Depends(session), who: Login
     refused, being fixed from then on, or changed on the Set up game page before. A setting a running world
     can be handed is sent to it with the answer to its next heartbeat, within five seconds, and applied at
     once ("sent" says how many; each is an order, GET /api/game/teams/orders), without holding the game.
+    The limits the app keeps itself (daily_declarations, player_daily_post_limit) count from this answer on.
     Any other needs the world restarted ("restart": true): a game that is running is held from its next
     heartbeat until it is, by the host or, where App config has restart_on_setup_change on, by itself."""
     row = row_of(db)

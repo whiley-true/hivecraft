@@ -9,7 +9,7 @@
       "modid": "mekanism"
     }
   ],
-  "type": "minecraft:crafting_shaped",
+  "type": "hivecraft:hand_crafted",
   "category": "misc",
   "pattern": [
     "ABA",
@@ -30,7 +30,7 @@
       "item": "computercraft:monitor_advanced"
     },
     "E": {
-      "item": "computercraft:pocket_computer_advanced"
+      "item": "computercraft:computer_normal"
     },
     "F": {
       "item": "computercraft:computer_advanced"

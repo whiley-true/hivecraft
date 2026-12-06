@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HiveMind module tree (proposal)</title>
+<style>
+  :root { --bg:#f6f5f1; --ink:#22211e; --dim:#6b6a65; --line:#8d8c86; --panel:#ffffff; --edge:#d9d7cf; --band:#eceae3;
+    --basic-f:#e1f5ee; --basic-s:#0f6e56; --adv-f:#eeedfe; --adv-s:#534ab7; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1b1b19; --ink:#ecebe6; --dim:#a3a29c; --line:#7d7c76; --panel:#262624; --edge:#3a3a37; --band:#232321;
+    --basic-f:#085041; --basic-s:#5dcaa5; --adv-f:#3c3489; --adv-s:#afa9ec; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui,"Segoe UI",sans-serif; }
+  header { display:flex; align-items:center; gap:24px; flex-wrap:wrap; padding:12px 20px 8px; }
+  h1 { font-size:17px; font-weight:600; margin:0 12px 0 0; }
+  .key { display:flex; align-items:center; gap:7px; font-size:13px; color:var(--dim); }
+  .sw { width:22px; height:14px; border-radius:4px; border:1.5px solid; }
+  #info { margin:0 20px 8px; padding:9px 14px; min-height:62px; background:var(--panel); border:1px solid var(--edge); border-radius:8px; font-size:13.5px; }
+  #info b { font-weight:600; font-size:15px; }
+  #info .m { color:var(--dim); }
+  svg { display:block; width:100%; height:auto; }
+  text { fill:var(--ink); }
+  .band { fill:var(--band); }
+  .gt { font-size:16px; font-weight:600; }
+  .gs, .th { font-size:12.5px; fill:var(--dim); }
+  .tt { font-size:14px; font-weight:600; }
+  .n { cursor:pointer; }
+  .n rect { stroke-width:1.4; }
+  .n text { pointer-events:none; }
+  .n .t { font-size:16.5px; font-weight:600; }
+  .n .s { font-size:12.5px; fill:var(--dim); }
+  .basic rect { fill:var(--basic-f); stroke:var(--basic-s); }
+  .adv rect { fill:var(--adv-f); stroke:var(--adv-s); stroke-width:3.5; }
+  .e { fill:none; stroke:var(--line); stroke-width:1.8; }
+  svg.hl .e { opacity:.1; } svg.hl .n { opacity:.25; }
+  svg.hl .e.on { opacity:1; stroke:var(--ink); stroke-width:2.6; } svg.hl .n.on { opacity:1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>HiveMind module tree (proposal)</h1>
+  <span class="key"><span class="sw" style="background:var(--basic-f);border-color:var(--basic-s)"></span>Basic module (tiers 1 and 2)</span>
+  <span class="key"><span class="sw" style="background:var(--adv-f);border-color:var(--adv-s);border-width:3px"></span>Advanced module (tier 3 on)</span>
+  <span class="key">A line runs from a module to the module it unlocks. Each band is a group of pages in the app.</span>
+</header>
+<div id="info"><span class="m">Hover or click a module to see what it needs and what it leads to. Tier 1 needs only a founded hive; every other module can be made and fitted once each module on a line into it is fitted.</span></div>
+<svg id="tree" viewBox="0 0 1824 716" role="img" aria-label="HiveMind module tree, left to right by tier, grouped by page group"></svg>
+<script>
+const W = 222, H = 50, PX = 276, PY = 64, X0 = 200, Y0 = 44;
+// the app's page groups, two rows each, top to bottom
+const GROUPS = [["Comms", "Chat, sound, alerts, alliances"], ["Work", "Turtles, colony, trains"], ["Hive", "Storage, crafting, power"], ["World", "Maps, positions, defence"], ["Team", "Players and their gear"]];
+const TIERS = ["Tier 1 · 6 modules", "Tier 2 · 5 modules", "Tier 3 · 4 modules", "Tier 4 · 3 modules", "Tier 5 · 2 modules", "Tier 6 · 1 module"];
+// id, tier (from 0), row, kind, title, needs, what it is for
+const N = [
+ ["chat",0,0,"basic","Chat",[],"Chat features, and free chat inside the hive's boundary."],
+ ["rc",0,2,"basic","RC",[],"Remote control of your team's turtles."],
+ ["storage",0,4,"basic","Storage",[],"Move and export what is in the hive's storage."],
+ ["energy",0,5,"basic","Energy",[],"Watch the hive's power."],
+ ["survey",0,7,"basic","Survey",[],"A map of what your scanners and turtles have found."],
+ ["player",0,8,"basic","Player",[],"Player features, and free detection of friendly players inside the hive's boundary."],
+
+ ["audio",1,0,"basic","Audio",["chat"],"Sound at the hive through its speakers: announcements, alarms and music."],
+ ["colony",1,3,"basic","Colony",["storage"],"Citizens, requests and what the builders need."],
+ ["crafting",1,4,"basic","Crafting",["storage"],"Crafting at the hive."],
+ ["mapping",1,7,"basic","Mapping",["survey"],"Plot masks of chunks and blocks from the hive."],
+ ["inventory",1,8,"basic","Inventory",["player"],"Work on your players' inventories and backpacks."],
+
+ ["relay",2,0,"adv","Relay",["audio"],"Alerts sent outside the game. Chat is needed too, through Audio."],
+ ["automation",2,2,"adv","Automation",["rc","crafting"],"Farms and workflows at the hive. Storage is needed too, through Crafting."],
+ ["security",2,6,"adv","Security",["energy","mapping"],"Enemies inside the hive's boundary, raid alerts and force fields."],
+ ["gps",2,7,"adv","GPS",["mapping"],"Positions from the hive, and from a GPS satellite."],
+
+ ["transit",3,3,"adv","Transit",["colony","automation"],"Your trains: where they are and where they go."],
+ ["magic",3,4,"adv","Magic",["automation"],"Needed for automated enchanting and brewing."],
+ ["ar",3,9,"adv","AR",["inventory","gps"],"Work on your players' smart glasses."],
+
+ ["diplomacy",4,1,"adv","Diplomacy",["relay","transit"],"Alliances and trade with other teams."],
+ ["recall",4,8,"adv","Recall",["gps","magic"],"Return to the HiveMind, paid for in experience."],
+
+ ["api",5,4.5,"adv","API",[],"A key of your team's for building your own tools. Needs any 12 modules fitted, whichever they are."],
+];
+const by = Object.fromEntries(N.map(n => [n[0], n]));
+const pos = n => ({ x: X0 + n[1] * PX, y: Y0 + n[2] * PY });
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const names = n => n[5].map(p => by[p][4]).join(" + ");
+let out = "";
+GROUPS.forEach(([name, what], i) => {
+  const y = Y0 + i * 2 * PY - 7;
+  if (i % 2 === 0) out += `<rect class="band" x="12" y="${y}" width="1800" height="${2 * PY}" rx="10"/>`;
+  out += `<text class="gt" x="28" y="${y + PY - 4}">${name}</text><text class="gs" x="28" y="${y + PY + 15}">${what}</text>`;
+});
+TIERS.forEach((t, i) => { const [a, b] = t.split(" · "); out += `<text class="tt" x="${X0 + i * PX}" y="22">${a}</text><text class="th" x="${X0 + i * PX + 54}" y="22">${b}</text>`; });
+for (const n of N) for (const p of n[5]) {
+  const a = pos(by[p]), b = pos(n), x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2, k = (x2 - x1) / 2;
+  out += `<path class="e" data-a="${p}" data-b="${n[0]}" d="M${x1} ${y1} C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}"/>`;
+}
+for (const n of N) {
+  const { x, y } = pos(n);
+  const sub = n[0] === "api" ? "Needs any 12 modules" : names(n) ? "Needs " + names(n) : "Needs a founded hive";
+  out += `<g class="n ${n[3]}" data-id="${n[0]}"><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="9"/><text class="t" x="${x + 14}" y="${y + 22}">${esc(n[4])}</text><text class="s" x="${x + 14}" y="${y + 40}">${esc(sub)}</text></g>`;
+}
+const svg = document.getElementById("tree"), info = document.getElementById("info"), idle = info.innerHTML;
+svg.innerHTML = out;
+let pinned = null;
+function show(id) {
+  svg.querySelectorAll(".on").forEach(e => e.classList.remove("on"));
+  if (!id) { svg.classList.remove("hl"); info.innerHTML = idle; return; }
+  const n = by[id]; svg.classList.add("hl");
+  const keep = new Set([id]);
+  svg.querySelectorAll(".e").forEach(e => { if (e.dataset.a === id || e.dataset.b === id) { e.classList.add("on"); keep.add(e.dataset.a); keep.add(e.dataset.b); } });
+  svg.querySelectorAll(".n").forEach(g => { if (keep.has(g.dataset.id)) g.classList.add("on"); });
+  const opens = N.filter(m => m[5].includes(id)).map(m => m[4]).join(", ");
+  info.innerHTML = `<b>${esc(n[4])}</b> <span class="m">· ${n[3] === "adv" ? "Advanced" : "Basic"} module · tier ${n[1] + 1}${names(n) ? " · needs " + esc(names(n)) : ""}</span><br>${esc(n[6])}`
+    + `<br><span class="m">${opens ? "Unlocks: " + esc(opens) : "Unlocks nothing further"}</span>`;
+}
+svg.addEventListener("mouseover", e => { const g = e.target.closest(".n"); if (g && !pinned) show(g.dataset.id); });
+svg.addEventListener("mouseout", e => { if (!pinned && e.target.closest(".n")) show(null); });
+svg.addEventListener("click", e => { const g = e.target.closest(".n"); pinned = g && pinned !== g.dataset.id ? g.dataset.id : null; show(pinned); });
+</script>
+</body>
+</html>
