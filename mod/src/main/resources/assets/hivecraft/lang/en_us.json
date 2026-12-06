@@ -135,6 +135,7 @@
   "hivecraft.limit.turtles": "Your team already has its %s turtles",
   "hivecraft.limit.geo_scanners": "Your team already has its %s geo scanners",
   "hivecraft.vote.off": "There are no votes on commands in this game",
+  "hivecraft.natures_compass.coordinates": "Coords in HiveCraft",
   "hivecraft.host_commands.off": "The host has no commands of their own in this game. Where votes are on, call one: /hivecraft vote call <command>",
   "hivecraft.vote.none": "No vote is open. Call one: /hivecraft vote call <command>",
   "hivecraft.vote.open_already": "A vote is open already: /hivecraft vote",

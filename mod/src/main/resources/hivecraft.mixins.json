@@ -9,6 +9,7 @@
     "CraftedLoaderMixin",
     "CreativeTurtlesMixin",
     "ForceFieldMachineMixin",
+    "JourneyMapTeleportMixin",
     "PocketByHandMixin",
     "PocketDestroyedMixin",
     "ProjectorTickMixin",
@@ -35,6 +36,7 @@
     "FtbWaypointManagerMixin",
     "JourneyMapFullscreenMixin",
     "JourneyMapLabelMixin",
+    "JourneyMapNoTeleportMixin",
     "JourneyMapPopupMenuMixin",
     "JourneyMapRadarMixin",
     "JourneyMapShownBeaconMixin",
@@ -46,7 +48,8 @@
     "JourneyMapWaypointFactoryMixin",
     "JourneyMapWaypointMixin",
     "JourneyMapWaypointSlotMixin",
-    "JourneyMapWorldDataMixin"
+    "JourneyMapWorldDataMixin",
+    "NaturesCompassOverlayMixin"
   ],
   "injectors": {
     "defaultRequire": 0

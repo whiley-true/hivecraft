@@ -7,7 +7,8 @@ from test_game import OTHER, WORLD, client, key  # noqa: F401  (client is the fi
 from test_teams import player
 
 HERE = {"name": "Alex", "dimension": "minecraft:overworld", "x": 10.5, "y": 64.0, "z": -3.25, "facing": "north",
-        "target": {"x": 10, "y": 63, "z": -6, "block": "minecraft:stone", "name": "Stone"}}
+        "target": {"x": 10, "y": 63, "z": -6, "block": "minecraft:stone", "name": "Stone"},
+        "compass": {"biome": "minecraft:cherry_grove", "x": 120, "z": -340}}
 THERE = {"name": "Blaze", "dimension": "minecraft:the_nether", "x": 1.0, "y": 30.0, "z": 2.0}
 
 
@@ -49,6 +50,7 @@ def test_a_position_is_for_its_own_player_alone(client):
     assert say(client, headers, HERE, THERE).json() == {"watching": ["alex", "blaze"]}
     assert blaze.get("/api/game/location").json()["place"]["dimension"] == "minecraft:the_nether"
     assert blaze.get("/api/game/location").json()["place"]["target"] is None
+    assert blaze.get("/api/game/location").json()["place"]["compass"] is None  # no compass in hand
     assert alex.get("/api/game/location").json()["place"]["x"] == 10.5
     # the host has no place in the game, and nobody logged out is told anything
     assert client.get("/api/game/location").status_code == 403

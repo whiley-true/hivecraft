@@ -43,6 +43,8 @@ config/advancedperipherals/peripherals.toml  enableNBTStorage = false: the NBT S
 config/mffs-common.toml                 giveGuidebookOnFirstJoin = false: no Modular Force Field System book in a new
                                         player's inventory. The rest, its energy costs included, is left as the
                                         mod has it and written by the game at first launch
+config/naturescompass-common.toml       allowTeleport = false: Nature's Compass moves nobody to the biome it found,
+                                        operator or not; the rest as the mod writes it
 config/minecolonies-common.toml         generatesupplyloot = false: no supply ships or camps in loot chests
 config/minecolonies-server.toml         as the dev instance has it; allowinfinitecolonies = false is what limits a
                                         player to one colony (and one supply ship or camp)
@@ -118,6 +120,12 @@ computer to an advanced one is kept. The mod holds each player to one pocket com
 a pocket computer needs no power, so the recipe is where it costs. Not loaded in a game yet: `/hivesetup`
 reports both recipes once it has been.
 
+Since 2026-12-06 osmium needs an iron pickaxe: `hive_setup.js` (header point 20) moves Mekanism's osmium ore
+and deepslate osmium ore from `minecraft:needs_stone_tool` to `minecraft:needs_iron_tool`. A stone pickaxe
+breaks the ore and drops nothing. It is a tag, so ore in a world already generated follows it after a restart
+or `/reload`, and osmium already mined is untouched. Not loaded in a game yet: the log line
+`[hive] tools: 2 ores need an iron pickaxe` says it applied.
+
 Recipes the mod adds (they are in its jar, not in `hive_setup.js`): the small crate, one wooden trapdoor over
 two planks in a column; reinforced glass, four steel ingots at the corners and five glass panes in a plus,
 making four (any `c:ingots/steel`: Mekanism's or Railcraft's); the crate, two wooden trapdoors over a
@@ -155,7 +163,7 @@ jars, `tools/depcheck.py` clean. What the pack does with it:
 Energy is as MFFS ships it: 400 FE for 1 Fortron, up to 200 Fortron a tick from one coercion deriver. Not
 tuned yet. The mod's part passes its game tests on a test server; none of it has been played.
 
-Since 2026-12-05 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.62.0 (2.36.0 to 2.61.0 earlier that day, 2.35.0 the day before): still 102 jars
+Since 2026-12-06 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.65.0 (2.63.0 and 2.64.0 earlier that day, 2.62.0 the day before, 2.36.0 to 2.61.0 earlier that day, 2.35.0 the day before that): still 102 jars
 in the instance (98 on the server, without the four that only a game's window can load), `tools/depcheck.py`
 clean on both. What that jar does with the pack's own settings, each time a world with a setup starts:
 

@@ -132,7 +132,7 @@ async function freeze(frozen: boolean) {
 // View Location: a small window of its own (pages/Location.vue), which a stream or a recording of the game
 // does not show; opened again, the one window comes to the front
 function viewLocation() {
-  window.open("/location", "hc-location", "popup,width=340,height=300")?.focus();
+  window.open("/location", "hc-location", "popup,width=340,height=380")?.focus();
 }
 
 // the host chooses the active world from the bar: a right click (or a click) on the world opens the list,

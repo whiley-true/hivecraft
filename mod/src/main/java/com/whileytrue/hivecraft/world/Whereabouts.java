@@ -22,7 +22,8 @@ import net.minecraft.world.phys.HitResult;
  *   name, dimension ("minecraft:overworld"), x, y, z (their feet, to a thousandth of a block), facing
  *   ("north", "east", "south", "west"), and target: the block they look at within REACH blocks, as the
  *   game's own debug screen has it (x, y, z, block: its id, name: as the game shows it); left out when
- *   they look at none
+ *   they look at none; and compass: the biome the Nature's Compass in their hand has found (biome: its
+ *   id, x, z; BiomeCompass), left out when they hold none or it has found nothing
  */
 public final class Whereabouts {
     /** How far a looked-at block may be: as the debug screen's. */
@@ -60,6 +61,8 @@ public final class Whereabouts {
             target.addProperty("name", state.getBlock().getName().getString());
             place.add("target", target);
         }
+        JsonObject compass = BiomeCompass.held(player);
+        if (compass != null) place.add("compass", compass);
         return place;
     }
 

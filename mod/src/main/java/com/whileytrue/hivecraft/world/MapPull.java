@@ -38,6 +38,12 @@ import org.slf4j.Logger;
  * so asking sooner would find nothing new; and one player a team keeps what a minute costs small however
  * many play. A player on no team is a team of one here, and is asked every minute. Not where "map_pull" is off.
  *
+ * Asking a team's players one a minute leaves the newest of what the others have seen out of the team's
+ * map for a few minutes. The app's Map page can ask for all of it at once (since 2.65.0): its Refresh names
+ * every player of the team to the game with the app's next answer ("map_pull", AppLink.mapPulls), and each
+ * of those who is online is asked for the tiles that changed (askNamed). The app lets a team do so once a
+ * minute. Not where "map_pull" is off.
+ *
  * A player's map is also fetched when it is first drawn, without waiting for those hours: each player is
  * asked for the whole of theirs once, as soon as they are in the running game (within ten seconds; two
  * minutes in, before mod 2.52.0). Their game answers once JourneyMap has saved a tile to send, looking every
@@ -165,6 +171,33 @@ public final class MapPull {
             }
             PacketDistributor.sendToPlayer(player, new MapRequestPayload(false));
         });
+    }
+
+    /** Asks each of these players who is online for the tiles that changed: the app's Map page asked for
+     *  their team's map now. Nobody where the setup has no maps fetched, or the game is not running.
+     *  @param names in lower case
+     *  @return how many were asked */
+    public static int askNamed(MinecraftServer server, java.util.Set<String> names) {
+        if (names.isEmpty() || !on || !WorldStart.running()) return 0;
+        HiveWorldData data = HiveWorldData.get(server);
+        int asked = 0;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (!named(names, player.getGameProfile().getName())) continue;
+            // a game that has sent nothing yet sends the whole of its map: that is this player's first asking
+            if (!data.mapAsked(player.getUUID())) {
+                data.setMapAsked(player.getUUID());
+                waited.remove(player.getUUID());
+            }
+            PacketDistributor.sendToPlayer(player, new MapRequestPayload(false));
+            asked++;
+        }
+        if (asked > 0) LOGGER.info("HiveCraft: the app asked for {} players' maps at once", asked);
+        return asked;
+    }
+
+    /** Whether a player of this name is among those the app named, which it names in lower case. */
+    public static boolean named(java.util.Set<String> names, String player) {
+        return names.contains(player.toLowerCase(java.util.Locale.ROOT));
     }
 
     /** Whose turn it is among a team's players who are online: the one after the player asked last, by id,

@@ -1644,7 +1644,7 @@
           "game"
         ],
         "summary": "The game says its world is running",
-        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams); so with what each team has (\"holdings\") and the world's time and counters (\"clock\",\nGET /api/game/clock). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change), and \"frozen\" whether the\nhost has the game frozen from the app (PUT /api/game/frozen). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\"), and those whose View Location window is\nopen (\"watching\": the game then says where they are, POST /api/game/locations); and it lists the\nwaypoints set on the app's Map page (\"waypoints\"), which the game shows each player in their own map.\nA game of mod 2.50.0 also says what each online player has done (\"stats\", for the scores) and what has\nhappened (\"events\", for the timeline).",
+        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams); so with what each team has (\"holdings\") and the world's time and counters (\"clock\",\nGET /api/game/clock). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change), and \"frozen\" whether the\nhost has the game frozen from the app (PUT /api/game/frozen). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\"), and those whose View Location window is\nopen (\"watching\": the game then says where they are, POST /api/game/locations); and it lists the\nwaypoints set on the app's Map page (\"waypoints\"), which the game shows each player in their own map.\nIt names once the players whose maps the Map page's Refresh asked for (\"map_pull\": the game asks each\nwho is online for their changed tiles; POST /api/game/teams/{team}/map/pull).\nA game of mod 2.50.0 also says what each online player has done (\"stats\", for the scores) and what has\nhappened (\"events\", for the timeline).",
         "operationId": "heartbeat_api_game_heartbeat_post",
         "parameters": [
           {
@@ -3899,7 +3899,7 @@
           "game"
         ],
         "summary": "Where the player asking is, live",
-        "description": "For a player, about themselves alone: where they stand in the game (dimension, x, y, z, the way they\nface) and the block they look at, as the game said within the last three seconds. Asking is what has the\ngame say it: a player who asks is \"watched\" for the next ten seconds, the game learns so with its next\nheartbeat (within five seconds), and then reports ten times a second (POST /api/game/locations). So the\nView Location window asks this ten times a second while it is open, gets null at first, and the\nposition from then on. Null too while the game is not running or the player is not in it. Nobody's\nposition is given to anyone else, and none is kept.",
+        "description": "For a player, about themselves alone: where they stand in the game (dimension, x, y, z, the way they\nface), the block they look at, and the biome the Nature's Compass in their hand has found (\"compass\":\nits id, x and z; null with no compass held or nothing found), as the game said within the last three seconds. Asking is what has the\ngame say it: a player who asks is \"watched\" for the next ten seconds, the game learns so with its next\nheartbeat (within five seconds), and then reports ten times a second (POST /api/game/locations). So the\nView Location window asks this ten times a second while it is open, gets null at first, and the\nposition from then on. Null too while the game is not running or the player is not in it. Nobody's\nposition is given to anyone else, and none is kept.",
         "operationId": "location_api_game_location_get",
         "parameters": [
           {
@@ -3955,7 +3955,7 @@
           "game"
         ],
         "summary": "The game says where the watched players are",
-        "description": "For the game, ten times a second while a heartbeat's answer or the last answer here named anyone in\n\"watching\", with the pairing key as \"Authorization: Bearer <key>\": where each of those players who is in\nthe game stands, and the block each looks at. The app holds the last it was told for each, in memory,\nfor that player's own View Location window (GET /api/game/location); a player nobody watches is left\nout of what is kept. The answer names who is watched now, so the game goes on, or stops when it is\nempty. Pairs nothing: a world the app is not paired with is refused.",
+        "description": "For the game, ten times a second while a heartbeat's answer or the last answer here named anyone in\n\"watching\", with the pairing key as \"Authorization: Bearer <key>\": where each of those players who is in\nthe game stands, the block each looks at, and what the Nature's Compass each holds has found. The app holds the last it was told for each, in memory,\nfor that player's own View Location window (GET /api/game/location); a player nobody watches is left\nout of what is kept. The answer names who is watched now, so the game goes on, or stops when it is\nempty. Pairs nothing: a world the app is not paired with is refused.",
         "operationId": "locations_api_game_locations_post",
         "parameters": [
           {
@@ -4454,6 +4454,80 @@
           },
           "503": {
             "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/map/pull": {
+      "post": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Fetch the map of every player of a team now",
+        "description": "For the players of the team of this number, and the host: has the game ask every player of the team\nwho is online for the tiles of their map that changed, at once, where it would ask one of them a minute\nin turn. This is the Map page's Refresh. The game hears with its next heartbeat (within five seconds:\nthe answer's \"map_pull\"), each player's game sends its tiles, and they are in the team's map\n(GET /api/game/teams/{team}/map) as they come in, most within a quarter of a minute. A player who is\nnot in the game is not asked, and what they brought stays as it is. A team is asked once a minute at\nmost: asked sooner, nothing is done, and \"again_in\" says how long is left. Changes nothing in the\ndatabase.",
+        "operationId": "pull_team_map_api_game_teams__team__map_pull_post",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pulled"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is neither the host nor on this team."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "409": {
+            "description": "The game is not running: there is nobody to ask."
           },
           "422": {
             "description": "Validation Error",
@@ -7521,6 +7595,15 @@
             "description": "Whether the game is to restart its world by itself to take the setup: setup_current is false, and the host has App config's restart_on_setup_change on. The game warns its players in chat for half a minute, then stops and starts again. False = it stays held until the host restarts it.",
             "default": false
           },
+          "map_pull": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Map Pull",
+            "description": "The Minecraft names, in lower case, of the players whose maps are asked for now from the app's Map page (POST /api/game/teams/{team}/map/pull): every player of a team. The game asks each who is online for the tiles of their map that changed, at once. Named in one answer only. Since mod 2.65.0; an older game ignores it.",
+            "default": []
+          },
           "watching": {
             "items": {
               "type": "string"
@@ -8081,6 +8164,33 @@
           "mine"
         ],
         "title": "Comment"
+      },
+      "Compass": {
+        "properties": {
+          "biome": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Biome",
+            "description": "The id of the biome the compass found: \"minecraft:cherry_grove\".",
+            "default": ""
+          },
+          "x": {
+            "type": "integer",
+            "title": "X",
+            "description": "The x of the spot the compass found the biome at."
+          },
+          "z": {
+            "type": "integer",
+            "title": "Z",
+            "description": "Its z. A compass finds no height."
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "z"
+        ],
+        "title": "Compass"
       },
       "Component": {
         "properties": {
@@ -10868,6 +10978,17 @@
               }
             ],
             "description": "The block they look at, within 20 blocks; null = none."
+          },
+          "compass": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Compass"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The biome the Nature's Compass in their hand has found, and where; null = they hold none, or it has found nothing. The game writes \"Coords in HiveCraft\" where the compass wrote these."
           }
         },
         "type": "object",
@@ -11135,6 +11256,17 @@
             ],
             "description": "The block they look at, within 20 blocks; null = none."
           },
+          "compass": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Compass"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The biome the Nature's Compass in their hand has found, and where; null = they hold none, or it has found nothing. The game writes \"Coords in HiveCraft\" where the compass wrote these."
+          },
           "name": {
             "type": "string",
             "maxLength": 40,
@@ -11308,6 +11440,35 @@
           "support_link"
         ],
         "title": "PublicConfig"
+      },
+      "Pulled": {
+        "properties": {
+          "asked": {
+            "type": "boolean",
+            "title": "Asked",
+            "description": "Whether the team's players are being asked now. False = they were asked less than a minute ago, and are not asked again yet."
+          },
+          "players": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Players",
+            "description": "The team's players the game is told to ask, by Minecraft name: each who is online is asked. Empty when not asked."
+          },
+          "again_in": {
+            "type": "integer",
+            "title": "Again In",
+            "description": "Seconds until the team may be asked again."
+          }
+        },
+        "type": "object",
+        "required": [
+          "asked",
+          "players",
+          "again_in"
+        ],
+        "title": "Pulled"
       },
       "Reacted": {
         "properties": {

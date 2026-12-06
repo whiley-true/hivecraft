@@ -43,6 +43,8 @@ const whose = ref(EVERYONE); // whose map is shown: the whole team's, or one pla
 const dimension = ref("overworld");
 const size = ref(256); // pixels a tile is drawn at
 const problem = ref("");
+const fetched = ref(""); // what Refresh did, in a line
+const asking = ref(false); // Refresh is asking the game
 const coords = ref(false); // whether coordinates are shown: never when the page loads
 const pointer = ref<{ x: number; z: number } | null>(null); // the block under the pointer
 const warning = ref<HTMLDialogElement | null>(null); // asked before coordinates are shown, until the player says not to be
@@ -132,6 +134,32 @@ async function load(quiet = false) {
   if (!mappers.value.some((each) => each.player === whose.value)) whose.value = EVERYONE;
   if (!dimensions.value.includes(dimension.value)) dimension.value = dimensions.value[0] ?? "overworld";
   if (first) nextTick(middle);
+}
+
+// Refresh: has the game fetch the map of every player of the team now (it would ask one of them a minute),
+// then shows what the app holds. What their games send comes in over the next quarter of a minute, and the
+// page shows it as it asks again by itself.
+async function refresh() {
+  if (asking.value) return;
+  asking.value = true;
+  fetched.value = "";
+  try {
+    const of = number.value;
+    if (of !== null) {
+      try {
+        const response = await fetch(`/api/game/teams/${of}/map/pull`, { method: "POST" });
+        const answer = await response.json().catch(() => null);
+        if (response.ok && answer?.asked) fetched.value = `Asked the game for ${answer.players.length === 1 ? "1 player's map" : `all ${answer.players.length} players' maps`}. What is new shows here within a minute.`;
+        else if (response.ok && answer) fetched.value = `The game was asked for every player's map a moment ago. It can be asked again in ${answer.again_in} ${answer.again_in === 1 ? "second" : "seconds"}.`;
+        else if (response.status === 409) fetched.value = "The game is not running, so no new map can be fetched. This is what the app holds.";
+      } catch {
+        /* the app did not answer: load says so */
+      }
+    }
+    await load();
+  } finally {
+    asking.value = false;
+  }
 }
 
 async function remove() {
@@ -398,11 +426,12 @@ onUnmounted(() => {
             Coordinates
           </button>
           <button v-if="shown.length && !isHost" type="button" class="secondary" :class="{ on: placing }" :aria-pressed="placing" @click="begin">{{ placing ? "Cancel waypoint" : "Add waypoint" }}</button>
-          <button type="button" class="secondary" title="The map updates itself every quarter of a minute; this asks now" @click="load()">Refresh</button>
+          <button type="button" class="secondary" :disabled="asking" title="Fetches every team member's map from the game now, where it would fetch one of them a minute" @click="refresh">Refresh</button>
           <button v-if="isHost && whose" type="button" class="secondary danger" @click="remove">Delete {{ whose }}'s map</button>
         </div>
       </div>
       <p v-if="problem" class="err" role="alert">{{ problem }}</p>
+      <p v-else-if="fetched" class="hint facts-line" role="status">{{ fetched }}</p>
       <p v-if="shown.length" class="hint facts-line">
         <template v-if="players.length > 1">From {{ mappers.length }} of {{ players.length }} players{{ leavers ? `, ${leavers} of whom left the team` : "" }}. </template>
         {{ shown.length }} {{ shown.length === 1 ? "tile" : "tiles" }}. Last fetched {{ latest }}. North is at the top. Drag to move, scroll to zoom.

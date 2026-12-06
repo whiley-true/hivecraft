@@ -208,6 +208,7 @@ public final class WorldStart {
         ticks++;
         if (app != null && ticks % CHECK_EVERY == 0) {
             AppOrders.carryOut(server, app); // what the app handed over with its last answer
+            MapPull.askNamed(server, app.takeMapPulls()); // the maps the app's Map page asked for, all at once
             if (!Teams.all().isEmpty()) {
                 app.tell(Teams.roster(server));
                 app.tellHoldings(TeamReport.holdings(server));

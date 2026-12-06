@@ -4,10 +4,13 @@
 // a recording of it shows none either: this window is the player's alone, and shows nothing until clicked.
 // While it shows, it asks GET /api/game/location a few times a second; that asking is what has the game
 // say where the player is (backend/app/location.py), so the first answers have no place in them.
+// With a Nature's Compass in hand that has found its biome, a third panel shows where that is: the game
+// writes "Coords in HiveCraft" where the compass wrote its x and z.
 import { computed, onMounted, onUnmounted, ref } from "vue";
 
 type Target = { x: number; y: number; z: number; block: string; name: string };
-type Place = { dimension: string; x: number; y: number; z: number; facing: string; target: Target | null };
+type Compass = { biome: string; x: number; z: number };
+type Place = { dimension: string; x: number; y: number; z: number; facing: string; target: Target | null; compass: Compass | null };
 
 const EVERY = 100; // milliseconds between askings
 
@@ -24,6 +27,8 @@ const DIMENSIONS: Record<string, string> = { "minecraft:overworld": "Overworld",
 const here = computed(() => (place.value ? { x: Math.floor(place.value.x), y: Math.floor(place.value.y), z: Math.floor(place.value.z) } : null));
 const dimension = computed(() => (place.value ? (DIMENSIONS[place.value.dimension] ?? place.value.dimension) : ""));
 const exact = computed(() => (place.value ? [place.value.x, place.value.y, place.value.z].map((n) => n.toFixed(2)).join("  ") : ""));
+// "minecraft:cherry_grove" as "Cherry Grove": the game's own name for a biome is in the player's language, which the server has not
+const biome = computed(() => (place.value?.compass?.biome ?? "").replace(/^.*:/, "").split("_").filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)).join(" "));
 // the game takes up to five seconds to hear that the window is open; after eight, something else is the matter
 const waiting = computed(() => (asked.value * EVERY > 8000 ? "The game is not saying where you are. Is it running, and are you in it?" : "Waiting for the game…"));
 
@@ -60,9 +65,9 @@ function hide() {
   window.clearTimeout(timer);
 }
 
-async function copy(what: string, at: { x: number; y: number; z: number }) {
+async function copy(what: string, at: { x: number; y?: number; z: number }) {
   try {
-    await navigator.clipboard.writeText(`${at.x} ${at.y} ${at.z}`);
+    await navigator.clipboard.writeText([at.x, at.y, at.z].filter((n) => n !== undefined).join(" "));
     copied.value = what;
     window.setTimeout(() => (copied.value = copied.value === what ? "" : copied.value), 1200);
   } catch {
@@ -103,6 +108,13 @@ onUnmounted(() => {
           </button>
           <p v-else class="xyz none">No block in reach</p>
           <p class="sub">{{ copied === "target" ? "Copied" : place.target ? place.target.block : "Within 20 blocks" }}</p>
+        </section>
+        <section v-if="place.compass">
+          <h2>Nature's Compass <span>{{ biome }}</span></h2>
+          <button type="button" class="xyz" :title="copied === 'compass' ? 'Copied' : 'Copy x z'" @click="copy('compass', place.compass)">
+            <span><i>X</i>{{ place.compass.x }}</span><span><i>Z</i>{{ place.compass.z }}</span>
+          </button>
+          <p class="sub">{{ copied === "compass" ? "Copied" : place.compass.biome || "The biome your compass found" }}</p>
         </section>
       </template>
       <button type="button" class="hide secondary" @click="hide">Hide</button>

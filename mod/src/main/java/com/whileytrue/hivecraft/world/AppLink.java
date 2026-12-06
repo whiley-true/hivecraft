@@ -114,6 +114,7 @@ public final class AppLink {
     private volatile State state;
     private volatile java.util.Set<String> spectators = java.util.Set.of(); // who said in the app that they will watch
     private volatile java.util.Set<String> watching = java.util.Set.of(); // whose View Location window is open in the app
+    private final java.util.Set<String> mapPulls = java.util.concurrent.ConcurrentHashMap.newKeySet(); // whose maps the app's Map page asked for, until the game has asked them
     private final java.util.concurrent.atomic.AtomicBoolean placing = new java.util.concurrent.atomic.AtomicBoolean(); // whether a tellPlaces is on its way
     private volatile JsonArray waypoints; // the waypoints set in the app, as its last accepted answer listed them; null = it listed none (AppWaypoints)
     private volatile boolean frozen; // whether the host has the game frozen from the app (WorldStart holds it)
@@ -268,6 +269,7 @@ public final class AppLink {
                 }
                 this.spectators = spectators(response.body());
                 this.watching = watching(response.body());
+                this.mapPulls.addAll(mapPulls(response.body()));
                 this.waypoints = waypoints(response.body());
                 this.restart = restart(response.body());
                 this.frozen = frozen(response.body());
@@ -316,6 +318,19 @@ public final class AppLink {
     /** The names in an answer's "watching", in lower case; none in an answer without them, or one that cannot be read. */
     public static java.util.Set<String> watching(String answer) {
         return names(answer, "watching");
+    }
+
+    /** The players whose maps the app's Map page asked for since this was last called, by name in lower
+     *  case: the app names them in one answer, so they are handed on once (MapPull.askNamed). */
+    java.util.Set<String> takeMapPulls() {
+        java.util.Set<String> taken = new java.util.HashSet<>();
+        this.mapPulls.removeIf(taken::add);
+        return taken;
+    }
+
+    /** The names in an accepted heartbeat's answer ("map_pull"), in lower case; none in an answer without them (an app from before it named any), or one that cannot be read. */
+    public static java.util.Set<String> mapPulls(String answer) {
+        return names(answer, "map_pull");
     }
 
     /** Tells the app where the watched players are (Whereabouts.of; POST /api/game/locations). Its answer

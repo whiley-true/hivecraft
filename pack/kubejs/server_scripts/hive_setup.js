@@ -105,6 +105,11 @@
 //    second steel ingot, so both recipes go and both items are hidden (HIVE_RECIPES.mffs_steel); every
 //    MFFS recipe asks for #c:ingots/steel, so Mekanism's steel builds all of it. Its Infinite Power Card
 //    is in HIVE_CREATIVE_ITEMS. What a hit on a field costs and the computer methods are the mod's.
+// 20. Osmium needs an iron pickaxe (2026-12-06): Mekanism 10.7.14 puts its osmium ore and deepslate
+//    osmium ore in minecraft:needs_stone_tool; HIVE_IRON_TOOL_ORES moves them to
+//    minecraft:needs_iron_tool, so a stone pickaxe breaks the ore and drops nothing. It is a tag, read
+//    when the world loads: ore in chunks already generated follows it with no change to the world, and
+//    osmium a team already holds stays theirs.
 //
 // Install: copy to <instance>/minecraft/kubejs/server_scripts/hive_setup.js, then run /hivesetup
 // once in the world. When the file replaces an older version in a world that is already running,
@@ -1538,6 +1543,21 @@ ServerEvents.tags('item', event => {
     }
   }
   console.info(`[hive] loot: ${Object.keys(HIVE_LOOT_TAGS).length} Railcraft chest loot tags rebuilt without the hidden items`)
+})
+
+// Header point 20: the ores that need an iron pickaxe though their mod asks for stone.
+const HIVE_IRON_TOOL_ORES = ['mekanism:osmium_ore', 'mekanism:deepslate_osmium_ore']
+
+ServerEvents.tags('block', event => {
+  let ores = HIVE_IRON_TOOL_ORES.filter(id => Platform.isLoaded(id.split(':')[0]))
+  if (!ores.length) return
+  try {
+    event.remove('minecraft:needs_stone_tool', ores)
+    event.add('minecraft:needs_iron_tool', ores)
+    console.info(`[hive] tools: ${ores.length} ores need an iron pickaxe (${ores.join(', ')})`)
+  } catch (e) {
+    console.error(`[hive] tools: iron pickaxe tag failed: ${e}`)
+  }
 })
 
 // Railcraft's sulfur ore and deepslate sulfur ore drop railcraft:sulfur_dust, a loser (Mekanism's dust

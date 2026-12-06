@@ -430,6 +430,12 @@ public class MoreRulesTests {
         helper.assertTrue(AppLink.spectators("{\"status\": \"ok\", \"spectators\": [\"Steve\", \"alex\"]}").equals(Set.of("steve", "alex")), "the app's answer names who will watch");
         helper.assertTrue(AppLink.spectators("{\"status\": \"ok\"}").isEmpty() && AppLink.spectators("not json").isEmpty(), "an answer that names nobody puts nobody to watch");
 
+        // whose maps the app's Map page asked for at once
+        helper.assertTrue(AppLink.mapPulls("{\"status\": \"ok\", \"map_pull\": [\"alex\", \"Blaze\"]}").equals(Set.of("alex", "blaze")) && AppLink.mapPulls("{\"status\": \"ok\"}").isEmpty(),
+                "the app's answer names whose maps it wants now, and an older app's names nobody");
+        helper.assertTrue(MapPull.named(Set.of("alex", "blaze"), "Alex") && !MapPull.named(Set.of("alex", "blaze"), "Casey"), "a player is asked where the app named them, however their name is written");
+        helper.assertTrue(MapPull.askNamed(helper.getLevel().getServer(), Set.of()) == 0, "and nobody is asked where it named none");
+
         // whose View Location window is open in the app, and what the app is told of where such a player is
         helper.assertTrue(AppLink.watching("{\"status\": \"ok\", \"watching\": [\"Steve\"]}").equals(Set.of("steve")), "the app's answer names whose place it wants");
         helper.assertTrue(AppLink.watching("{\"status\": \"ok\"}").isEmpty() && AppLink.watching("not json").isEmpty(), "an answer that names nobody asks for nobody's place");
@@ -444,6 +450,15 @@ public class MoreRulesTests {
         JsonObject target = place.getAsJsonObject("target");
         helper.assertTrue(target != null && target.get("x").getAsInt() == stone.getX() && target.get("y").getAsInt() == stone.getY() && target.get("z").getAsInt() == stone.getZ()
                 && target.get("block").getAsString().equals("minecraft:stone"), "and the block they look at is told with it");
+        // a held Nature's Compass: the app is told the biome it found, and nothing of one that has found none
+        helper.assertTrue(place.get("compass") == null, "a player with no compass in hand has no found biome");
+        JsonObject found = com.whileytrue.hivecraft.world.BiomeCompass.found(com.whileytrue.hivecraft.world.BiomeCompass.FOUND, 120, -340, "minecraft:cherry_grove");
+        helper.assertTrue(found != null && found.get("x").getAsInt() == 120 && found.get("z").getAsInt() == -340 && found.get("biome").getAsString().equals("minecraft:cherry_grove"),
+                "a compass that has found its biome says which and where");
+        helper.assertTrue(com.whileytrue.hivecraft.world.BiomeCompass.found(1, 120, -340, "minecraft:cherry_grove") == null && com.whileytrue.hivecraft.world.BiomeCompass.found(null, null, null, null) == null,
+                "one still searching, or never used, says nothing");
+        helper.assertTrue(com.whileytrue.hivecraft.client.HiddenCoordinates.isNaturesCompassPosition("120, -340") && !com.whileytrue.hivecraft.client.HiddenCoordinates.isNaturesCompassPosition("1482")
+                && !com.whileytrue.hivecraft.client.HiddenCoordinates.isNaturesCompassPosition("Cherry Grove"), "of the lines the compass writes on the screen, only the position is hidden");
         helper.succeed();
     }
 

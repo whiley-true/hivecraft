@@ -17,13 +17,20 @@ the game says who is on which (the heartbeat's "teams"). So a player who changes
 their own map and nothing of the old team's; and the old team keeps what that player had shown it up to
 then, which no longer changes. A team's map is kept by world, and is never shown to another team.
 
+A team's map is brought up to date a player a minute, each of its players in turn, so a place one of them
+has just been may be missing for a few minutes. The Map page's Refresh asks for all of it now
+(POST /api/game/teams/{team}/map/pull): the app names every player of the team in its answer to the game's
+next heartbeat ("map_pull"), and the game asks each of those who is online for the tiles that changed. Who
+is waiting to be asked is held in memory, not in the database, and a team is asked once a minute at most:
+a player's game writes its changed tiles down once a minute, so asking sooner would find nothing new.
+
 The tiles are kept in the database, and go when the host deletes a player's map: theirs, and what they
 brought to any team.
 """
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -33,7 +40,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .auth import Login, host, signed_in
 from .db import Base, aware, now, session
-from .game import GameLink, keyed, link_of
+from .game import ONLINE_WITHIN, GameLink, keyed, link_of
 
 router = APIRouter(prefix="/api/game", tags=["maps"])
 
@@ -43,6 +50,11 @@ LARGEST_TILE = 2 * 1024 * 1024  # bytes: a tile of 512 by 512 is a few hundred t
 FARTHEST = 100_000  # tiles from the middle: 51 million blocks, past the world's edge
 PNG = b"\x89PNG\r\n\x1a\n"
 TILE_BLOCKS = 512
+PULL_EVERY = timedelta(seconds=60)  # how often one team's players may all be asked for their maps at once
+PULL_KEPT = timedelta(seconds=30)  # how long a player waits to be named to the game: a few heartbeats
+
+_to_pull: dict[str, datetime] = {}  # a player's name in lower case -> when their map was asked for, until the game is told
+_pulled: dict[tuple[str, int], datetime] = {}  # a world's team -> when its players were last all asked
 
 
 class MapTile(Base):
@@ -121,6 +133,12 @@ class TeamMap(BaseModel):
     tiles: list[SharedTile] = Field(description="Every place any of them has a tile, by dimension and then by place, with whose.")
 
 
+class Pulled(BaseModel):
+    asked: bool = Field(description="Whether the team's players are being asked now. False = they were asked less than a minute ago, and are not asked again yet.")
+    players: list[str] = Field(description="The team's players the game is told to ask, by Minecraft name: each who is online is asked. Empty when not asked.")
+    again_in: int = Field(description="Seconds until the team may be asked again.")
+
+
 class Kept(BaseModel):
     status: str = Field(description='Always "ok".')
 
@@ -170,6 +188,21 @@ def follow(db: Session, world_id: str, before: list[dict], after: list[dict]) ->
                     share(db, world_id, team, player)
     except SQLAlchemyError:
         pass
+
+
+def pulls(at: datetime | None = None) -> list[str]:
+    """The players whose maps were asked for and whom the game has not been told of, by name in lower case:
+    given once, to the heartbeat that asks, and forgotten."""
+    at = at or now()
+    names = sorted(name for name, asked in _to_pull.items() if at - asked <= PULL_KEPT)
+    _to_pull.clear()
+    return names
+
+
+def forget_pulls() -> None:
+    """Nobody waits to be asked, and no team has been (between tests)."""
+    _to_pull.clear()
+    _pulled.clear()
 
 
 def checked(player: str, dimension: str, x: int, z: int) -> None:
@@ -311,6 +344,33 @@ def team_map(team: int, db: Session = Depends(session), who: Login = Depends(sig
         tiles.setdefault((dimension, x, z), SharedTile(dimension=dimension, x=x, z=z, layers=[])).layers.append(Layer(player=known[player], updated_at=aware(at)))
     return TeamMap(team=team, name=found["name"], tile_blocks=TILE_BLOCKS, tiles=list(tiles.values()),
                    players=[Mapper(player=known[key], tiles=held[key], left=key not in names) for key in held])
+
+
+@router.post("/teams/{team}/map/pull", response_model=Pulled, summary="Fetch the map of every player of a team now",
+             responses={**TEAMS_OWN, 409: {"description": "The game is not running: there is nobody to ask."}})
+def pull_team_map(team: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> Pulled:
+    """For the players of the team of this number, and the host: has the game ask every player of the team
+    who is online for the tiles of their map that changed, at once, where it would ask one of them a minute
+    in turn. This is the Map page's Refresh. The game hears with its next heartbeat (within five seconds:
+    the answer's "map_pull"), each player's game sends its tiles, and they are in the team's map
+    (GET /api/game/teams/{team}/map) as they come in, most within a quarter of a minute. A player who is
+    not in the game is not asked, and what they brought stays as it is. A team is asked once a minute at
+    most: asked sooner, nothing is done, and "again_in" says how long is left. Changes nothing in the
+    database."""
+    try:
+        link, _, names = team_seen(db, who, team)
+    except SQLAlchemyError as problem:
+        raise broken(problem) from problem
+    at = now()
+    if link.last_heard_at is None or at - aware(link.last_heard_at) > ONLINE_WITHIN:
+        raise HTTPException(status_code=409, detail="The game is not running, so no map can be fetched.")
+    last = _pulled.get((link.world_id, team))
+    if last is not None and at - last < PULL_EVERY:
+        return Pulled(asked=False, players=[], again_in=max(1, int((PULL_EVERY - (at - last)).total_seconds())))
+    _pulled[(link.world_id, team)] = at
+    for name in names:
+        _to_pull[name] = at
+    return Pulled(asked=True, players=sorted(names.values(), key=str.lower), again_in=int(PULL_EVERY.total_seconds()))
 
 
 @router.get("/teams/{team}/map/{player}/{dimension}/{x}/{z}", summary="One tile of a team's map, as a picture", response_class=Response,

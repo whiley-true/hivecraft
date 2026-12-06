@@ -225,6 +225,7 @@ class Accepted(BaseModel):
     spectators: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players who said in the app that they will join the game as a spectator (the tick on the login and invite pages). The game puts such a player to watch when they first join, where the setup has room for spectators; one who already has a team is left on it.")
     frozen: bool = Field(default=False, description="Whether the host has the game frozen from the app (PUT /api/game/frozen). True = the game holds every player still, and does not let the world's time pass, until a heartbeat's answer says false again.")
     restart: bool = Field(default=False, description="Whether the game is to restart its world by itself to take the setup: setup_current is false, and the host has App config's restart_on_setup_change on. The game warns its players in chat for half a minute, then stops and starts again. False = it stays held until the host restarts it.")
+    map_pull: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players whose maps are asked for now from the app's Map page (POST /api/game/teams/{team}/map/pull): every player of a team. The game asks each who is online for the tiles of their map that changed, at once. Named in one answer only. Since mod 2.65.0; an older game ignores it.")
     watching: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players whose View Location window is open in the app (GET /api/game/location). The game says where those players are ten times a second (POST /api/game/locations) until an answer there names nobody. Since mod 2.40.0; every two ticks since 2.41.0, every five before.")
     waypoints: list[dict] = Field(default=[], description='Every waypoint set on the app\'s Map page in this world (the routes under /api/game/waypoints): "id", "name", "rgb" (its colour, as one number), "dimension" (as the map names it: "overworld"), "x", "z", "scope" ("personal" or "team"), "owner" (its maker\'s Minecraft name in lower case) and "team" (the team\'s number, or null). The game shows each player their own personal ones and their team\'s, in their own JourneyMap. Since mod 2.43.0.')
     setup_current: bool = Field(description="Whether the stamp sent is that of the setup submitted in the app. False = the setup was changed in the app since this world took it: the game holds every player still, and does not let the world's time pass, until the world is restarted and takes the new setup (GET /api/game/pairing/setup). True where the game sent no stamp, or no setup is submitted.")
@@ -426,6 +427,8 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
     players who said in the app that they will watch ("spectators"), and those whose View Location window is
     open ("watching": the game then says where they are, POST /api/game/locations); and it lists the
     waypoints set on the app's Map page ("waypoints"), which the game shows each player in their own map.
+    It names once the players whose maps the Map page's Refresh asked for ("map_pull": the game asks each
+    who is online for their changed tiles; POST /api/game/teams/{team}/map/pull).
     A game of mod 2.50.0 also says what each online player has done ("stats", for the scores) and what has
     happened ("events", for the timeline)."""
     from .setup import submitted_stamp  # setup.py is built on this module
@@ -433,6 +436,7 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
     from .appconfig import config_of
     from .auth import PlayerAccount
     from .location import watching  # location.py is built on this module
+    from .maps import pulls  # and so is maps.py
     from .waypoints import listed  # and so is waypoints.py
 
     if link.world_id is None:
@@ -466,4 +470,4 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
         db.commit()
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem
-    return Accepted(status="ok", setup_current=link.setup_current is not False, frozen=bool(link.frozen), restart=restart, orders=orders, spectators=spectators, watching=watching(), waypoints=waypoints)
+    return Accepted(status="ok", setup_current=link.setup_current is not False, frozen=bool(link.frozen), restart=restart, orders=orders, spectators=spectators, watching=watching(), waypoints=waypoints, map_pull=pulls())

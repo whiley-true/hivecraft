@@ -159,6 +159,11 @@ online player of each team is asked for their changed tiles, the team's players 
 which `MoreRulesTests` checks). A minute is how often JourneyMap 6.0.0-beta.50 writes changed tiles to
 disk, so a tile reaches the app within about two minutes of its player's turn. A player on no team is a team
 of one here, and is asked every minute. Not where `map_pull` is off.
+Since 2.65.0 the app's Map page can have a whole team asked at once: its Refresh names every player of the
+team in the app's next answer to the heartbeat (`map_pull`, read by `AppLink.mapPulls`), and each of those
+who is online is asked for their changed tiles (`MapPull.askNamed`), so what a team mate has just seen need
+not wait for their turn. The app lets a team do so once a minute. `MoreRulesTests` checks how the answer
+is read and who is named; a real player's game answering has not been tried.
 Since 2.47.0 that is all the setup says of it: `map_pull` is `on` or `off`, with no hours (the app's
 setting is Yes or Never). A setup from before, with `play` or `real` and `map_pull_hours`, is read as it
 was, and its world still asks every player at once on those hours as well; a mod older than 2.47.0 given
@@ -225,6 +230,25 @@ which takes waypoints only from a JourneyMap plugin), and four mixins (`JourneyM
 the four places JourneyMap asks whether waypoints are on before it draws any: JourneyMap's waypoints stay
 off for the player, who can make, change and list none (`JourneyMapStateMixin`), and the app's are drawn
 all the same. None of this has been seen in a game.
+
+Since 2.63.0 JourneyMap teleports nobody. It offered Teleport, in the menu a right click on its full map
+opens and in its waypoint manager, to any operator whatever its server settings said (`teleportEnabled` is
+off), and the host is an operator where the setup's `host_commands` is on. Its one check of who may is
+answered no in a player's game (`mixin/JourneyMapNoTeleportMixin`), so neither is offered, and the server
+refuses the request itself (`mixin/JourneyMapTeleportMixin`), for a game without the first. The host's
+commands are as they were, `/tp` among them. JourneyMap is not in the test server, so no test covers it.
+
+Since 2.64.0 a held Nature's Compass writes no position either. Under "Coordinates" it wrote the x and z of
+the biome it found; that line now reads "Coords in HiveCraft" (`mixin/NaturesCompassOverlayMixin`, which
+passes every line the compass writes through `HiddenCoordinates.naturesCompassLine` and swaps the one that
+is two numbers with a comma between), and its distance line is as it was. The app is told the position in
+its place: while a player's View Location window is open, what the server says of where they are has a
+`compass` in it (the biome's id, x and z) when the compass in their hand has found its biome
+(`world/BiomeCompass`, which reads what the compass keeps on itself by name and asks Nature's Compass
+nothing), and the window shows it in a third panel. Nature's Compass's own teleport to the biome, which it
+gave an operator, is off in the pack's `config/naturescompass-common.toml`. `MoreRulesTests` checks which
+lines are hidden and what is told of a compass's state; Nature's Compass is not in the test server, so a
+real compass in a real hand has not been tried.
 
 ## Votes on commands
 

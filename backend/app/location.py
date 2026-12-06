@@ -2,6 +2,8 @@
 
 The game hides its coordinates everywhere else. A player who opens the window and clicks it is shown their
 own position and the block they look at, live: for the programs they write for their computers and turtles.
+With a Nature's Compass in hand that has found its biome, they are shown where that is too: the compass's
+own line on the game's screen says only that the coordinates are here.
 
 While the window is open it asks GET /api/game/location ten times a second, and that asking is what
 makes the player "watched". The game learns who is watched from the answer to its heartbeat (at most five
@@ -39,6 +41,12 @@ class Target(BaseModel):
     name: str = Field(default="", max_length=200, description="What the game calls it.")
 
 
+class Compass(BaseModel):
+    biome: str = Field(default="", max_length=200, description='The id of the biome the compass found: "minecraft:cherry_grove".')
+    x: int = Field(description="The x of the spot the compass found the biome at.")
+    z: int = Field(description="Its z. A compass finds no height.")
+
+
 class Place(BaseModel):
     dimension: str = Field(max_length=200, description='The dimension the player is in: "minecraft:overworld".')
     x: float = Field(description="Where their feet are, east of the world's centre. The block they stand in is this rounded down.")
@@ -46,6 +54,7 @@ class Place(BaseModel):
     z: float = Field(description="Where their feet are, south of the world's centre.")
     facing: str = Field(default="", max_length=10, description='The way they face: "north", "east", "south" or "west".')
     target: Target | None = Field(default=None, description="The block they look at, within 20 blocks; null = none.")
+    compass: Compass | None = Field(default=None, description="The biome the Nature's Compass in their hand has found, and where; null = they hold none, or it has found nothing. The game writes \"Coords in HiveCraft\" where the compass wrote these.")
 
 
 class PlayerPlace(Place):
@@ -85,7 +94,8 @@ def forget() -> None:
             responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is the host: only a player has a place in the game."}})
 def location(who: Login = Depends(signed_in)) -> Located:
     """For a player, about themselves alone: where they stand in the game (dimension, x, y, z, the way they
-    face) and the block they look at, as the game said within the last three seconds. Asking is what has the
+    face), the block they look at, and the biome the Nature's Compass in their hand has found ("compass":
+    its id, x and z; null with no compass held or nothing found), as the game said within the last three seconds. Asking is what has the
     game say it: a player who asks is "watched" for the next ten seconds, the game learns so with its next
     heartbeat (within five seconds), and then reports ten times a second (POST /api/game/locations). So the
     View Location window asks this ten times a second while it is open, gets null at first, and the
@@ -109,7 +119,7 @@ def location(who: Login = Depends(signed_in)) -> Located:
 def locations(said: Places, link: GameLink = Depends(keyed)) -> Watching:
     """For the game, ten times a second while a heartbeat's answer or the last answer here named anyone in
     "watching", with the pairing key as "Authorization: Bearer <key>": where each of those players who is in
-    the game stands, and the block each looks at. The app holds the last it was told for each, in memory,
+    the game stands, the block each looks at, and what the Nature's Compass each holds has found. The app holds the last it was told for each, in memory,
     for that player's own View Location window (GET /api/game/location); a player nobody watches is left
     out of what is kept. The answer names who is watched now, so the game goes on, or stops when it is
     empty. Pairs nothing: a world the app is not paired with is refused."""
