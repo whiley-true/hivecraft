@@ -31,7 +31,7 @@ COMPONENTS = ["power", "computer", "storage", "peripheral"]
 MODULES = {
     "rc": (False, "#E8792B", "#FFFFFF",
            ["..XXXX..", ".X.XX.X.", "X.XXXX.X", "XXX..XXX", "XXX..XXX", "X.XXXX.X", ".X.XX.X.", "..XXXX.."],
-           "computercraft:turtle_advanced", "computercraft:wireless_modem_normal"),
+           "computercraft:turtle_normal", "computercraft:wireless_modem_normal"),
     "chat": (False, "#E4E4E4", "#33363C",
              [".XXXXXX.", "X......X", "X.X..X.X", "X......X", ".XXXXXX.", "..XX....", ".XX.....", "........"],
              "advancedperipherals:chat_box", "computercraft:speaker"),

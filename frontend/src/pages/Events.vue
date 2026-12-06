@@ -38,6 +38,8 @@ const down = ref(false);
 const teams = ref<TeamName[]>([]);
 const myTeam = ref<number | null>(null);
 const declarations = ref<Declaration[]>([]);
+const daily = ref(0); // how many declarations a team may make in a day of the world; 0 = any number
+const leftToday = ref<number | null>(null); // how many more this player's team may put up today; null = not counted
 const records = ref<Record_[]>([]);
 const players = ref<PlayerLine[]>([]);
 const text = ref("");
@@ -75,7 +77,7 @@ async function load() {
   const [timeline, roster, said, bests] = await Promise.all([
     get<{ events: Event[]; more: boolean }>(`/api/game/events?limit=${Math.max(50, events.value.length)}`),
     get<{ teams: TeamName[] | null }>("/api/game/teams"),
-    get<{ team: number | null; declarations: Declaration[] }>("/api/game/declarations"),
+    get<{ team: number | null; declarations: Declaration[]; daily: number; left_today: number | null }>("/api/game/declarations"),
     get<{ records: Record_[]; players: PlayerLine[] }>("/api/game/events/stats"),
   ]);
   down.value = !timeline;
@@ -88,6 +90,8 @@ async function load() {
   if (said) {
     declarations.value = said.declarations;
     myTeam.value = said.team;
+    daily.value = said.daily;
+    leftToday.value = said.left_today;
   }
   if (bests) {
     records.value = bests.records;
@@ -166,7 +170,7 @@ onUnmounted(() => window.clearInterval(timer));
         <section class="card">
           <div class="card-head row-between">
             <h2>Declarations</h2>
-            <span class="muted">Two thirds of a team make one.</span>
+            <span class="muted">Two thirds of a team make one<template v-if="daily">; {{ daily }} a day<template v-if="leftToday !== null">, {{ leftToday }} left today</template></template>.</span>
           </div>
           <p v-if="problem" class="err" role="alert">{{ problem }}</p>
           <div v-if="open" class="open">
@@ -180,6 +184,7 @@ onUnmounted(() => window.clearInterval(timer));
               <button type="button" :class="open.my_vote === false ? 'primary' : 'secondary'" :disabled="busy" @click="vote(open, false)">{{ open.my_vote === false ? "✓ You are against" : "Vote against" }}</button>
             </div>
           </div>
+          <p v-else-if="myTeam && leftToday === 0" class="hint">Your team has made {{ daily === 1 ? "its declaration" : `its ${daily} declarations` }} for today. It can make another on the next day of the world.</p>
           <form v-else-if="myTeam" class="put" @submit.prevent="propose">
             <label for="declare">What does your team declare?</label>
             <textarea id="declare" v-model="text" rows="2" maxlength="200" placeholder="A line for every team to read" />

@@ -50,7 +50,9 @@ import org.slf4j.Logger;
  * comes online on neither is placed at once, and looked at again every second:
  *
  *   a place kept    a player the setup keeps a place for on a team ("reserved_for"), or names as its
- *                   leader, goes to that team, however full it is
+ *                   leader, goes to that team, however full it is. A place the host adds to the setup of
+ *                   a world that is already running is given when the world restarts with that setup
+ *                   (since mod 2.52.0): a player who is on another team by then, or watching, is moved
  *   the rule        anyone else goes by the setup's rule for new players: the team with the fewest
  *                   players ("smallest"), one at random ("random"), the one they pick ("choose":
  *                   /hivecraft join) or the one the host picks ("host": /hivecraft team set)
@@ -139,12 +141,57 @@ public final class Teams {
     private Teams() {
     }
 
+    private static java.util.Map<String, Integer> newPlaces = java.util.Map.of(); // places a changed setup keeps anew, until the teams are loaded
+
     public static void started(MinecraftServer server) {
         String setup = HiveWorldData.get(server).setup();
         teams = List.copyOf(read(setup));
         rules = teams.isEmpty() ? NO_RULES : rules(setup);
+        place(server);
         TeamAlliances.started(server);
         TeamBoard.sync(server, teams, rules.friendlyFire()); // with no teams, clears away an earlier game's
+    }
+
+    /**
+     * The places a setup keeps that the one before it did not: each player's name in lower case, and the
+     * number of the team that now keeps a place for them (a team's named leader has one too). A place a
+     * player had kept already is not among them, so a player the host has since moved elsewhere is not
+     * fetched back by a setup that changed something else.
+     */
+    public static java.util.Map<String, Integer> newlyKept(String before, String after) {
+        java.util.Map<Integer, Set<String>> had = new java.util.HashMap<>();
+        for (Team team : read(before)) had.put(team.number(), team.reserved());
+        java.util.Map<String, Integer> kept = new java.util.LinkedHashMap<>();
+        for (Team team : read(after)) {
+            if (team.number() == DEFEATED) continue;
+            for (String name : team.reserved()) {
+                if (!had.getOrDefault(team.number(), Set.of()).contains(name)) kept.put(name, team.number());
+            }
+        }
+        return kept;
+    }
+
+    /** The places the setup this world has just taken keeps anew (SetupSync), to be given when the teams are loaded. */
+    static void keep(java.util.Map<String, Integer> places) {
+        newPlaces = java.util.Map.copyOf(places);
+    }
+
+    /**
+     * Gives the places a changed setup keeps anew to the players who are in the game already: one who is
+     * on another team, or watching, goes to the team that now keeps a place for them, as the host's own
+     * move would put them. One the game has never seen has theirs when they first join (placeFor). A team
+     * that is out of the game takes nobody.
+     */
+    private static void place(MinecraftServer server) {
+        java.util.Map<String, Integer> places = newPlaces;
+        newPlaces = java.util.Map.of();
+        TeamRoster roster = TeamRoster.get(server);
+        places.forEach((name, number) -> {
+            TeamRoster.Member member = roster.named(name);
+            if (member == null || member.team() == number || byNumber(number) == null || roster.isDefeated(number)) return;
+            assign(server, member.id(), member.name(), number);
+            LOGGER.info("HiveCraft: the changed setup keeps a place for {} on team {}, so they were moved to it", member.name(), number);
+        });
     }
 
     /** Has this run every second, and whenever a player changes teams, in a world with teams. */
@@ -161,6 +208,7 @@ public final class Teams {
     public static void stopped() {
         teams = List.of();
         rules = NO_RULES;
+        newPlaces = java.util.Map.of();
         TeamAlliances.stopped();
     }
 

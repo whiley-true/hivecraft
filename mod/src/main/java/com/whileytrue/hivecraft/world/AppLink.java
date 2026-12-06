@@ -350,6 +350,27 @@ public final class AppLink {
 
     /** Hands the app something at a place of its own with the world's key (PUT): a tile of a player's map.
      *  Nothing waits for the answer; one that is refused is only written to the log. */
+    /** As put, and what the app answered is handed on: its words where it took what was sent, or null. */
+    void put(String path, byte[] body, String type, java.util.function.Consumer<String> answer) {
+        if (this.heartbeat == null || this.key.isEmpty()) {
+            answer.accept(null);
+            return;
+        }
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(this.heartbeat.toString().replace("/api/game/heartbeat", path))).timeout(Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + this.key).header("Content-Type", type)
+                    .PUT(HttpRequest.BodyPublishers.ofByteArray(body)).build();
+            client().sendAsync(request, HttpResponse.BodyHandlers.ofString()).whenComplete((response, problem) -> {
+                boolean taken = problem == null && response.statusCode() == 200;
+                if (!taken) LOGGER.warn("HiveCraft: the app did not take {}: {}", path.split("\\?")[0], problem != null ? "no answer" : response.statusCode());
+                answer.accept(taken ? response.body() : null);
+            });
+        } catch (IllegalArgumentException e) {
+            LOGGER.warn("HiveCraft: {} is no place on the app", path.split("\\?")[0]);
+            answer.accept(null);
+        }
+    }
+
     void put(String path, byte[] body, String type) {
         if (this.heartbeat == null || this.key.isEmpty()) return;
         try {

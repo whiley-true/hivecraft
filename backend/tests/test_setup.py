@@ -250,7 +250,7 @@ def test_raid_lists_and_colony_protection_reach_the_game(client):
 def test_each_raid_has_its_own_rules_and_the_rest_of_the_new_settings_reach_the_game(client):
     sent = {"raid_types": ["horde", "shamble"], "horde_mobs": ["minecraft:witch", "minecraft:zombie"], "horde_level": 30, "shamble_by_day": True,
             "crawl_weight": 20, "commands": "starting_vote", "enemy_colony_entry": "drain", "colony_drain_kills": False,
-            "hive_officers": 4, "officers_enchant_equipment": False, "pocket_computers_per_team": 0}
+            "hive_officers": 4, "officers_enchant_equipment": False, "pocket_computers": False, "geo_scanners_per_team": 0}
     assert client.put("/api/game/setup", json=sent).status_code == 200
     game = setup.game_json(client.get("/api/game/setup").json()["choices"])
     rules = game["hivecraft"]["raids"]["raid_rules"]
@@ -260,7 +260,8 @@ def test_each_raid_has_its_own_rules_and_the_rest_of_the_new_settings_reach_the_
     assert game["world"]["commands"] == "starting_vote" and game["world"]["command_vote_percent"] == 51
     assert game["hivecraft"]["colony"]["colony_drain_kills"] is False
     assert game["hivecraft"]["officers"] == {"hive_officers": 4, "officers_enchant_equipment": False}
-    assert game["system"]["team_limits"]["pocket_computers_per_team"] == "unlimited"
+    assert game["system"]["team_limits"]["geo_scanners_per_team"] == "unlimited" and "pocket_computers_per_team" not in game["system"]["team_limits"]
+    assert game["hivecraft"]["pocket_computers"] is False and setup.defaults()["pocket_computers"] is True
     start = setup.defaults()
     assert start["forfeit_days"] == 21 and start["hive_officers"] == 10 and start["colony_drain_kills"] is True
     assert "colony_drain_kills" not in setup.game_json(start)["hivecraft"]["colony"]  # entry is not "drain": the drain's settings are not sent

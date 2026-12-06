@@ -1541,7 +1541,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Freeze"
+                "$ref": "#/components/schemas/app__game__Freeze"
               }
             }
           }
@@ -2841,7 +2841,7 @@
           "teams"
         ],
         "summary": "What a team has of the things it may have only so many of",
-        "description": "For the players of the team of this number, and the host: every kind of thing a team is limited in\n(team chests, force field projectors, energized tables and stands, computers, turtles, geo scanners and\nenvironment detectors), with how many the team has placed and how many it may, as the game last sent\nthem with its heartbeat. What counts is what a player of the team placed: a thing that is gone is\nstruck off the next time the team places one of its kind. Computers and turtles are each counted\ntogether, normal and advanced: the limit is on both. Pocket computers and Potions of Trespass (since\nmod 2.46.0) are counted where they are held: on the team's players, in their backpacks and in its team\nchest. Before those come the hive's own: the one\nHiveMind, its four components, and the modules fitted. Never shown to another team.",
+        "description": "For the players of the team of this number, and the host: every kind of thing a team is limited in\n(team chests, force field projectors, energized tables and stands, computers, turtles, geo scanners and\nenvironment detectors), with how many the team has placed and how many it may, as the game last sent\nthem with its heartbeat. What counts is what a player of the team placed: a thing that is gone is\nstruck off the next time the team places one of its kind. Computers and turtles are each counted\ntogether, normal and advanced: the limit is on both. Potions of Trespass (since mod 2.46.0) are counted\nwhere they are held: on the team's players, in their backpacks and in its team chest. Pocket computers\nare one to a player (since mod 2.54.0): the line says how many of the team's players have theirs, of\nhow many players, and is left out where the setup has pocket computers off. Before those come the hive's own: the one\nHiveMind, its four components, and the modules fitted. Never shown to another team.",
         "operationId": "limits_api_game_teams__team__limits_get",
         "parameters": [
           {
@@ -3834,7 +3834,7 @@
           "game settings"
         ],
         "summary": "Change settings of a world that is already created",
-        "description": "For the host: changes the settings sent, in the submitted setup and in the draft. Only what can be\nchanged once a world is created is taken (\"changeable\" in GET /api/game/settings): anything else is\nrefused, being fixed from then on, or changed on the Set up game page before. A setting a running world\ncan be handed is sent to it with the answer to its next heartbeat, within five seconds, and applied at\nonce (\"sent\" says how many; each is an order, GET /api/game/teams/orders), without holding the game.\nAny other needs the world restarted (\"restart\": true): a game that is running is held from its next\nheartbeat until it is, by the host or, where App config has restart_on_setup_change on, by itself.",
+        "description": "For the host: changes the settings sent, in the submitted setup and in the draft. Only what can be\nchanged once a world is created is taken (\"changeable\" in GET /api/game/settings): anything else is\nrefused, being fixed from then on, or changed on the Set up game page before. A setting a running world\ncan be handed is sent to it with the answer to its next heartbeat, within five seconds, and applied at\nonce (\"sent\" says how many; each is an order, GET /api/game/teams/orders), without holding the game.\nThe limits the app keeps itself (daily_declarations, player_daily_post_limit) count from this answer on.\nAny other needs the world restarted (\"restart\": true): a game that is running is held from its next\nheartbeat until it is, by the host or, where App config has restart_on_setup_change on, by itself.",
         "operationId": "change_settings_api_game_settings_put",
         "parameters": [
           {
@@ -5084,7 +5084,7 @@
           "events"
         ],
         "summary": "Put a declaration to your team's vote",
-        "description": "For any player on a team that is in the game: puts a declaration, a line the team says to everyone, to\nthe team's vote. Whoever puts it up has voted for it. It is made, and shows on the timeline, once two\nthirds of the team's players have voted for it (rounded up: 2 of 2, 2 of 3, 3 of 4), so a player alone\non a team makes theirs at once; it fails once that can no longer be reached, or after a day. A team\nhas one being voted on at a time.",
+        "description": "For any player on a team that is in the game: puts a declaration, a line the team says to everyone, to\nthe team's vote. Whoever puts it up has voted for it. It is made, and shows on the timeline, once two\nthirds of the team's players have voted for it (rounded up: 2 of 2, 2 of 3, 3 of 4), so a player alone\non a team makes theirs at once; it fails once that can no longer be reached, or after a day. A team\nhas one being voted on at a time, and may make only so many in a day of the world (the setup's\ndaily_declarations, 1 unless the host changed it; 0 = any number): one put up counts for the day of\nthe world it was put up on, unless it fails. GET /api/game/declarations says how many are left today.\nNothing is counted while the game has sent no time (a game older than mod 2.39.0).",
         "operationId": "propose_api_game_declarations_post",
         "parameters": [
           {
@@ -5135,7 +5135,7 @@
             "description": "Whoever is logged in is on no team that is in the game: the host, a spectator, a player on none."
           },
           "409": {
-            "description": "detail says why not: no world is paired, the team already has a declaration being voted on, or this one is no longer being voted on."
+            "description": "detail says why not: no world is paired, the team already has a declaration being voted on, the team has made all the declarations it may today, or this one is no longer being voted on."
           },
           "422": {
             "description": "The declaration is empty or longer than 200 letters."
@@ -5209,7 +5209,7 @@
             "description": "Whoever is logged in is on no team that is in the game: the host, a spectator, a player on none."
           },
           "409": {
-            "description": "detail says why not: no world is paired, the team already has a declaration being voted on, or this one is no longer being voted on."
+            "description": "detail says why not: no world is paired, the team already has a declaration being voted on, the team has made all the declarations it may today, or this one is no longer being voted on."
           },
           "404": {
             "description": "Your team has no such declaration."
@@ -5266,6 +5266,1255 @@
           },
           "401": {
             "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/pairing/reel/{player}": {
+      "put": {
+        "tags": [
+          "social"
+        ],
+        "summary": "The game hands over a photo or a clip a player has taken",
+        "description": "For the game, with the pairing key as \"Authorization: Bearer <key>\": a photo a player took with a\ncamera, as the JPEG or PNG picture their own game made, in the body. \"player\" is their Minecraft name.\nIt is kept in that player's reel in the paired world, with the day and time of the world as the game\nlast said them. 1.5 MB at most, and a reel holds 200 photos: a full one refuses more. With \"post\" it is\nput on the feed too, where the player may post now; where they may not (their posts for today are made,\nor the host has stopped them) it is kept in the reel all the same, and \"why\" says why it was not posted.\nThe answer gives the number it was kept under. A clip is handed over the same way, as the one file\nthe game makes of its frames (\"HCV1\", then the frames, each a JPEG: 100 frames and 3 MB at most).",
+        "operationId": "put_photo_api_game_pairing_reel__player__put",
+        "parameters": [
+          {
+            "name": "player",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Player"
+            }
+          },
+          {
+            "name": "caption",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "What the player wrote under it.",
+              "default": "",
+              "title": "Caption"
+            },
+            "description": "What the player wrote under it."
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "The filter it was taken with: \"none\", \"warm\", \"mono\", \"sepia\", \"vivid\" or \"night\".",
+              "default": "none",
+              "title": "Filter"
+            },
+            "description": "The filter it was taken with: \"none\", \"warm\", \"mono\", \"sepia\", \"vivid\" or \"night\"."
+          },
+          {
+            "name": "selfie",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Whether it was taken from the end of a selfie stick.",
+              "default": false,
+              "title": "Selfie"
+            },
+            "description": "Whether it was taken from the end of a selfie stick."
+          },
+          {
+            "name": "post",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Whether to put it on the feed as well, for every team to see (the game's Save and post).",
+              "default": false,
+              "title": "Post"
+            },
+            "description": "Whether to put it on the feed as well, for every team to see (the game's Save and post)."
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Taken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key sent is not this app's pairing key."
+          },
+          "409": {
+            "description": "The app is paired with no world yet (a heartbeat pairs it), or the player's reel is full."
+          },
+          "413": {
+            "description": "The photo is over 1.5 MB, or the clip over 3 MB."
+          },
+          "422": {
+            "description": "The name is not a Minecraft name, the filter is not one, the caption is over 100 letters, or the body is not a JPEG or PNG picture or a whole clip."
+          },
+          "503": {
+            "description": "The database is not answering."
+          }
+        }
+      }
+    },
+    "/api/game/reel": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "A player's reel: the photos they have taken",
+        "description": "For a player: the photos in their own reel in the paired world, newest first, each with the post\nit is on the feed as, if it is; and how many posts they may still make today. For the host: every\nplayer's, or one player's. The pictures themselves are fetched one by one\n(GET /api/game/reel/{id}/picture). A photo is shown to other players only once it is posted.",
+        "operationId": "reel_api_game_reel_get",
+        "parameters": [
+          {
+            "name": "player",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "For the host: only this player's. A player is always given their own, whatever this says.",
+              "title": "Player"
+            },
+            "description": "For the host: only this player's. A player is always given their own, whatever this says."
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reel"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/reel/{photo_id}/picture": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "One photo, as a picture",
+        "description": "For the player whose reel it is in, or the host: the picture itself, a JPEG or a PNG; for a clip,\nits first frame. A photo never changes, so the browser may keep it for a day.",
+        "operationId": "picture_api_game_reel__photo_id__picture_get",
+        "parameters": [
+          {
+            "name": "photo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Photo Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The photo, as the player's game made it: no wider than 854 pixels.",
+            "content": {
+              "image/jpeg": {},
+              "image/png": {}
+            }
+          },
+          "404": {
+            "description": "There is no such photo in the reel of whoever is logged in (the host: in any reel)."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/reel/{photo_id}/clip": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "One clip, to be played",
+        "description": "For the player whose reel it is in, or the host: the whole of a clip, its frames in one file, which\nthe Social page plays by drawing them one after another.",
+        "operationId": "clip_api_game_reel__photo_id__clip_get",
+        "parameters": [
+          {
+            "name": "photo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Photo Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The clip as the game made it: \"HCV1\", a byte of frames a second, how many frames, how wide and how tall (two bytes each, big end first), then each frame as four bytes of length and a JPEG.",
+            "content": {
+              "application/vnd.hivecraft.clip": {}
+            }
+          },
+          "404": {
+            "description": "There is no such clip in the reel of whoever is logged in (the host: in any reel): none of that number, or it is a photo."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/reel/{photo_id}": {
+      "delete": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Delete a photo from a reel",
+        "description": "For the player whose reel it is in, or the host: the photo is deleted, for good. If it is posted,\nits post leaves the feed with it.",
+        "operationId": "delete_photo_api_game_reel__photo_id__delete",
+        "parameters": [
+          {
+            "name": "photo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Photo Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gone"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such photo in the reel of whoever is logged in (the host: in any reel)."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/reel/{photo_id}/post": {
+      "post": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Post a photo of your reel to the feed",
+        "description": "For a player: puts a photo of their own reel on the feed, for every team to see, under their name,\nthe team they are on, and the day and time of the world. A photo is posted once. It counts as one of\nthe player's posts for today (the setup's player_daily_post_limit; GET /api/game/reel says how many are\nleft), and goes on counting if it is deleted.",
+        "operationId": "post_photo_api_game_reel__photo_id__post_post",
+        "parameters": [
+          {
+            "name": "photo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Photo Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedItem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Whoever is logged in is the host: only a player does this."
+          },
+          "404": {
+            "description": "There is no such photo in your reel."
+          },
+          "409": {
+            "description": "detail says why not: the photo is posted already, your posts for today are made, or the host has stopped you posting."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/feed": {
+      "post": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Post words to the feed: a title and a body",
+        "description": "For a player: a text post, a title and a body with no photo, put on the feed for every team to see\nunder their name, the team they are on, and the day and time of the world. It counts as one of the\nplayer's posts for today, as a photo does, and goes on counting if it is deleted.",
+        "operationId": "post_words_api_game_feed_post",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Words"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedItem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Whoever is logged in is the host: only a player does this."
+          },
+          "409": {
+            "description": "detail says why not: no world is paired, your posts for today are made, or the host has stopped you posting."
+          },
+          "422": {
+            "description": "The title or the body is empty, or too long (80 and 1000 letters)."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "The feed: every team's posts and declarations",
+        "description": "For anyone logged in: the posts players have made in the paired world and the declarations its\nteams have made (POST /api/game/declarations), newest first, each with its team, the day and time of\nthe world, and for a post its caption, the reactions it has, the comments under it, and whether whoever\nasks may delete it. A post's picture is GET /api/game/feed/{id}/picture. None says where it was taken.\nFor a player it also says how many posts they may still make today.",
+        "operationId": "feed_api_game_feed_get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this team's: the posts of players who were on it when they posted, and its declarations.",
+              "title": "Team"
+            },
+            "description": "Only this team's: the posts of players who were on it when they posted, and its declarations."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only what is older than this: the \"at\" of the last one given, for the next page.",
+              "title": "Before"
+            },
+            "description": "Only what is older than this: the \"at\" of the last one given, for the next page."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "How many at most.",
+              "default": 30,
+              "title": "Limit"
+            },
+            "description": "How many at most."
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/feed/{post_id}/picture": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "A post's photo, as a picture",
+        "description": "For anyone logged in: the photo of a post on the feed, a JPEG or a PNG; for a clip, its first\nframe. It never changes, so the browser may keep it for a day.",
+        "operationId": "post_picture_api_game_feed__post_id__picture_get",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The photo: no wider than 854 pixels.",
+            "content": {
+              "image/jpeg": {},
+              "image/png": {}
+            }
+          },
+          "404": {
+            "description": "There is no such post on the feed, or it is a text post, which has no picture."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/feed/{post_id}/clip": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "A post's clip, to be played",
+        "description": "For anyone logged in: the whole of a clip that is posted, its frames in one file.",
+        "operationId": "post_clip_api_game_feed__post_id__clip_get",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The clip, as GET /api/game/reel/{id}/clip gives one.",
+            "content": {
+              "application/vnd.hivecraft.clip": {}
+            }
+          },
+          "404": {
+            "description": "There is no such post on the feed, or it is a photo."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/feed/comments/{comment_id}": {
+      "delete": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Delete a comment",
+        "description": "For the player who wrote the comment, or the host: it is deleted.",
+        "operationId": "delete_comment_api_game_feed_comments__comment_id__delete",
+        "parameters": [
+          {
+            "name": "comment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Comment Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gone"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The comment is another player's."
+          },
+          "404": {
+            "description": "There is no such comment."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/feed/{post_id}": {
+      "delete": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Delete a post from the feed",
+        "description": "For the player who made the post, or the host: it leaves the feed, with its reactions and comments.\nIts photo stays in its player's reel, and it still counts as one of their posts for the day it was made.",
+        "operationId": "delete_post_api_game_feed__post_id__delete",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gone"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The post is another player's."
+          },
+          "404": {
+            "description": "There is no such post on the feed."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/feed/{post_id}/reaction": {
+      "put": {
+        "tags": [
+          "social"
+        ],
+        "summary": "React to a post, or take the reaction back",
+        "description": "For a player: gives a post their one reaction, changes it to another kind, or with null takes it\nback. The answer says how the post's reactions stand.",
+        "operationId": "react_api_game_feed__post_id__reaction_put",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reaction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reacted"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Whoever is logged in is the host: only a player does this."
+          },
+          "404": {
+            "description": "There is no such post on the feed."
+          },
+          "422": {
+            "description": "The kind is not one of the reactions there are."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          }
+        }
+      }
+    },
+    "/api/game/feed/{post_id}/comments": {
+      "post": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Write a comment under a post",
+        "description": "For a player: writes a line under a post, 200 letters at most, with the day and time of the world.\nA post takes 100 comments.",
+        "operationId": "comment_api_game_feed__post_id__comments_post",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Written"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Whoever is logged in is the host: only a player does this."
+          },
+          "404": {
+            "description": "There is no such post on the feed."
+          },
+          "409": {
+            "description": "The post has 100 comments already."
+          },
+          "422": {
+            "description": "The comment is empty or longer than 200 letters."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          }
+        }
+      }
+    },
+    "/api/game/social/freezes": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "The players the host has stopped from posting",
+        "description": "For the host: who may not post in the paired world now, and until which day of the world.",
+        "operationId": "freezes_api_game_social_freezes_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Freezes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/social/freezes/{player}": {
+      "put": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Stop a player posting for some days of the world",
+        "description": "For the host: the player may not post for this many days of the world, 1 to 7, counted from today:\nwith 1 they may post again tomorrow. It replaces any stop there was. They still read the feed, react\nand comment, and take photos for their reel.",
+        "operationId": "freeze_api_game_social_freezes__player__put",
+        "parameters": [
+          {
+            "name": "player",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Player"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__social__Freeze"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Freezes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "409": {
+            "description": "No world is paired, or its game has sent no time yet: days cannot be counted."
+          },
+          "422": {
+            "description": "The name is not a Minecraft name, or the days are not 1 to 7."
+          },
+          "503": {
+            "description": "The database is not answering."
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Let a player post again",
+        "description": "For the host: the player may post again at once. Nothing happens where they were not stopped.",
+        "operationId": "unfreeze_api_game_social_freezes__player__delete",
+        "parameters": [
+          {
+            "name": "player",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Player"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Freezes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
           },
           "503": {
             "description": "The database is not answering."
@@ -6771,6 +8020,68 @@
         ],
         "title": "ClockNow"
       },
+      "Comment": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "player": {
+            "type": "string",
+            "title": "Player",
+            "description": "The Minecraft name of whoever wrote it."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day",
+            "description": "The day of the world it was written on. Null where the game had sent no time."
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time",
+            "description": "Ticks into that day."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "mine": {
+            "type": "boolean",
+            "title": "Mine",
+            "description": "Whether whoever is logged in may delete it: its writer, or the host."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "player",
+          "text",
+          "day",
+          "time",
+          "at",
+          "mine"
+        ],
+        "title": "Comment"
+      },
       "Component": {
         "properties": {
           "count": {
@@ -6977,6 +8288,24 @@
             "type": "array",
             "title": "Declarations",
             "description": "Their team's, for the host every team's: the ones being voted on, then the last ten settled, newest first."
+          },
+          "daily": {
+            "type": "integer",
+            "title": "Daily",
+            "description": "How many declarations a team may make in a day of the world (the setup's daily_declarations). 0 = any number.",
+            "default": 0
+          },
+          "left_today": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left Today",
+            "description": "For a player on a team: how many more their team may put up today. Null where there is no limit, the game has sent no time yet, or whoever asks is on no team."
           }
         },
         "type": "object",
@@ -7106,6 +8435,213 @@
           "more"
         ],
         "title": "Events"
+      },
+      "Feed": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FeedItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Posts and declarations, newest first."
+          },
+          "more": {
+            "type": "boolean",
+            "title": "More",
+            "description": "Whether there are older ones: ask again with \"before\" set to the last one's \"at\"."
+          },
+          "reactions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reactions",
+            "description": "The kinds of reaction there are."
+          },
+          "posting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Posting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a player: how many posts they may still make today, and whether the host has stopped them. Null for the host."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "more",
+          "reactions",
+          "posting"
+        ],
+        "title": "Feed"
+      },
+      "FeedItem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "\"post\" (a player's photo) or \"declaration\" (a line a team made on the Events page)."
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "A post's number, or a declaration's."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "When it was posted, or the declaration made."
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day",
+            "description": "The day of the world. Null where the game had sent no time."
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time",
+            "description": "Ticks into that day; null for a declaration."
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team",
+            "description": "The team its player was on when they posted, or the team that declared. Null for a player on none."
+          },
+          "team_name": {
+            "type": "string",
+            "title": "Team Name",
+            "description": "What that team is called now; empty for none."
+          },
+          "team_colour": {
+            "type": "string",
+            "title": "Team Colour",
+            "description": "Its colour, as the setup names it (\"red\"); empty for none."
+          },
+          "player": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player",
+            "description": "A post's player; null for a declaration."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "A photo's caption, a text post's body (its lines parted by line breaks), or what the team declared."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "A text post's title; empty for anything else.",
+            "default": ""
+          },
+          "picture": {
+            "type": "boolean",
+            "title": "Picture",
+            "description": "A post: whether it has a photo or clip (GET /api/game/feed/{id}/picture). False for a text post.",
+            "default": false
+          },
+          "selfie": {
+            "type": "boolean",
+            "title": "Selfie",
+            "description": "A post: whether it was taken from the end of a selfie stick.",
+            "default": false
+          },
+          "filter": {
+            "type": "string",
+            "title": "Filter",
+            "description": "A post: the filter its photo has.",
+            "default": "none"
+          },
+          "video": {
+            "type": "boolean",
+            "title": "Video",
+            "description": "A post: whether it is a clip, a short video: its picture is then its first frame, and GET /api/game/feed/{id}/clip the whole of it.",
+            "default": false
+          },
+          "reactions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Reactions",
+            "description": "A post: how many players gave it each kind of reaction; a kind nobody gave is left out.",
+            "default": {}
+          },
+          "my_reaction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Reaction",
+            "description": "A post: the reaction whoever is logged in gave it, or null."
+          },
+          "comments": {
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            },
+            "type": "array",
+            "title": "Comments",
+            "description": "A post: the lines under it, oldest first.",
+            "default": []
+          },
+          "mine": {
+            "type": "boolean",
+            "title": "Mine",
+            "description": "A post: whether whoever is logged in may delete it: its player, or the host.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "at",
+          "day",
+          "time",
+          "team",
+          "team_name",
+          "team_colour",
+          "player",
+          "text"
+        ],
+        "title": "FeedItem"
       },
       "ForGame": {
         "properties": {
@@ -7392,19 +8928,61 @@
         ],
         "title": "FormSection"
       },
-      "Freeze": {
+      "Freezes": {
         "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day",
+            "description": "The day of the world, as the game last said. Null while it has sent no time: nobody can be stopped until it has."
+          },
           "frozen": {
-            "type": "boolean",
+            "items": {
+              "$ref": "#/components/schemas/Frozen"
+            },
+            "type": "array",
             "title": "Frozen",
-            "description": "True to freeze the game, false to let it run again."
+            "description": "The players stopped from posting now, by name."
           }
         },
         "type": "object",
         "required": [
+          "day",
           "frozen"
         ],
-        "title": "Freeze"
+        "title": "Freezes"
+      },
+      "Frozen": {
+        "properties": {
+          "player": {
+            "type": "string",
+            "title": "Player",
+            "description": "The Minecraft name of the player."
+          },
+          "until_day": {
+            "type": "integer",
+            "title": "Until Day",
+            "description": "The first day of the world they may post again."
+          },
+          "days_left": {
+            "type": "integer",
+            "title": "Days Left",
+            "description": "How many days of the world are left of it, as the game last said the day."
+          }
+        },
+        "type": "object",
+        "required": [
+          "player",
+          "until_day",
+          "days_left"
+        ],
+        "title": "Frozen"
       },
       "Game": {
         "properties": {
@@ -7513,6 +9091,20 @@
           "heard_at"
         ],
         "title": "GameClock"
+      },
+      "Gone": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Always \"ok\"."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "Gone"
       },
       "HTTPValidationError": {
         "properties": {
@@ -8078,7 +9670,7 @@
             "type": "string",
             "maxLength": 40,
             "title": "Kind",
-            "description": "What is limited, as the mod names it: \"chest\", \"projector\", \"enchanting_table\", \"brewing_stand\", \"computer\", \"turtle\", \"geo_scanner\", \"environment_detector\"; and, held and not placed, \"pocket_computer\", \"trespass_potion\"."
+            "description": "What is limited, as the mod names it: \"chest\", \"projector\", \"enchanting_table\", \"brewing_stand\", \"computer\", \"turtle\", \"geo_scanner\", \"environment_detector\"; and, not placed, \"trespass_potion\" (held by the team) and \"pocket_computer\" (one to a player: how many of its players have theirs, of how many players)."
           },
           "count": {
             "type": "integer",
@@ -9141,6 +10733,101 @@
         ],
         "title": "Part"
       },
+      "Photo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The photo's number: its picture is GET /api/game/reel/{id}/picture."
+          },
+          "player": {
+            "type": "string",
+            "title": "Player",
+            "description": "The Minecraft name of the player whose reel it is in."
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption",
+            "description": "What its player wrote under it; empty where they wrote nothing."
+          },
+          "filter": {
+            "type": "string",
+            "title": "Filter",
+            "description": "The filter it was taken with: \"none\", \"warm\", \"mono\", \"sepia\", \"vivid\" or \"night\". The picture already has it."
+          },
+          "selfie": {
+            "type": "boolean",
+            "title": "Selfie",
+            "description": "Whether it was taken from the end of a selfie stick, looking back at its player."
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day",
+            "description": "The day of the world it was taken on. Null where the game had sent no time."
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time",
+            "description": "Ticks into that day, 0 to 23999: 0 is six in the morning."
+          },
+          "taken_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Taken At",
+            "description": "When the app was handed it."
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes",
+            "description": "How big the picture is."
+          },
+          "posted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posted",
+            "description": "The number of the post it is on the feed as (DELETE /api/game/feed/{id} takes it down); null while it is not posted."
+          },
+          "video": {
+            "type": "boolean",
+            "title": "Video",
+            "description": "Whether it is a clip, a short video: its picture is then its first frame, and GET /api/game/reel/{id}/clip the whole of it.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "player",
+          "caption",
+          "filter",
+          "selfie",
+          "day",
+          "time",
+          "taken_at",
+          "bytes"
+        ],
+        "title": "Photo"
+      },
       "Place": {
         "properties": {
           "dimension": {
@@ -9552,6 +11239,46 @@
         ],
         "title": "Point"
       },
+      "Posting": {
+        "properties": {
+          "daily": {
+            "type": "integer",
+            "title": "Daily",
+            "description": "How many posts a player may make in a day of the world (the setup's player_daily_post_limit). 0 = any number."
+          },
+          "left_today": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left Today",
+            "description": "How many more this player may make today. Null where there is no limit, or the game has sent no time yet."
+          },
+          "frozen_until": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frozen Until",
+            "description": "The first day of the world this player may post again, where the host has stopped them. Null where they are not stopped."
+          }
+        },
+        "type": "object",
+        "required": [
+          "daily",
+          "left_today",
+          "frozen_until"
+        ],
+        "title": "Posting"
+      },
       "Proposed": {
         "properties": {
           "text": {
@@ -9581,6 +11308,57 @@
           "support_link"
         ],
         "title": "PublicConfig"
+      },
+      "Reacted": {
+        "properties": {
+          "reactions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Reactions",
+            "description": "How many players gave the post each kind of reaction now."
+          },
+          "my_reaction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Reaction",
+            "description": "The reaction whoever is logged in gave it now, or null."
+          }
+        },
+        "type": "object",
+        "required": [
+          "reactions",
+          "my_reaction"
+        ],
+        "title": "Reacted"
+      },
+      "Reaction": {
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind",
+            "description": "One of the kinds GET /api/game/feed lists (\"like\", \"laugh\", \"wow\", \"sad\", \"fire\"), or null to take the reaction back."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "Reaction"
       },
       "Recommended": {
         "properties": {
@@ -9664,6 +11442,40 @@
           "value"
         ],
         "title": "Record"
+      },
+      "Reel": {
+        "properties": {
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/Photo"
+            },
+            "type": "array",
+            "title": "Photos",
+            "description": "The photos, newest first: for a player their own, for the host every player's (or one player's, with ?player=)."
+          },
+          "most": {
+            "type": "integer",
+            "title": "Most",
+            "description": "How many photos one player's reel holds in one world. A full reel takes no more until some are deleted."
+          },
+          "posting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Posting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a player: how many posts they may still make today, and whether the host has stopped them. Null for the host."
+          }
+        },
+        "type": "object",
+        "required": [
+          "photos",
+          "most"
+        ],
+        "title": "Reel"
       },
       "Removed": {
         "properties": {
@@ -10041,6 +11853,38 @@
           "players"
         ],
         "title": "Stats"
+      },
+      "Taken": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Always \"ok\"."
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The number the photo was kept under."
+          },
+          "posted": {
+            "type": "boolean",
+            "title": "Posted",
+            "description": "Whether it was put on the feed as well, where \"post\" asked for that.",
+            "default": false
+          },
+          "why": {
+            "type": "string",
+            "title": "Why",
+            "description": "Where it was asked to be posted and was not: why not, in a line to show the player. The photo is in their reel all the same.",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "id"
+        ],
+        "title": "Taken"
       },
       "Target": {
         "properties": {
@@ -10721,6 +12565,30 @@
         ],
         "title": "Whole"
       },
+      "Words": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title",
+            "description": "The post's title, in a line: 80 letters at most."
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Body",
+            "description": "What it says: 1000 letters at most. Line breaks are kept."
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "body"
+        ],
+        "title": "Words"
+      },
       "World": {
         "properties": {
           "id": {
@@ -10840,6 +12708,52 @@
           "aside"
         ],
         "title": "Worlds"
+      },
+      "Written": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Text",
+            "description": "The comment, in a line."
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Written"
+      },
+      "app__game__Freeze": {
+        "properties": {
+          "frozen": {
+            "type": "boolean",
+            "title": "Frozen",
+            "description": "True to freeze the game, false to let it run again."
+          }
+        },
+        "type": "object",
+        "required": [
+          "frozen"
+        ],
+        "title": "Freeze"
+      },
+      "app__social__Freeze": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Days",
+            "description": "How many days of the world the player may not post for, counted from today: 1 to 7."
+          }
+        },
+        "type": "object",
+        "required": [
+          "days"
+        ],
+        "title": "Freeze"
       }
     }
   }

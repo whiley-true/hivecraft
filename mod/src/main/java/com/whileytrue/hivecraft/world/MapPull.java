@@ -39,9 +39,9 @@ import org.slf4j.Logger;
  * many play. A player on no team is a team of one here, and is asked every minute. Not where "map_pull" is off.
  *
  * A player's map is also fetched when it is first drawn, without waiting for those hours: each player is
- * asked for the whole of theirs once, two minutes into their first time in the running game, which gives
- * JourneyMap time to draw and save where they stand. Their game answers once it has a tile to send, however
- * long that takes (client/MapSender). Who has been asked is kept in the world. Not where "map_pull" is off.
+ * asked for the whole of theirs once, as soon as they are in the running game (within ten seconds; two
+ * minutes in, before mod 2.52.0). Their game answers once JourneyMap has saved a tile to send, looking every
+ * ten seconds until it has (client/MapSender), so a first map reaches the app within about a minute. Who has been asked is kept in the world. Not where "map_pull" is off.
  *
  * Asked, a player's game sends the tiles of its JourneyMap that changed since it last sent any
  * (client/MapSender), each in pieces (MapTilePayload). The pieces are put together here, and a whole tile
@@ -58,7 +58,7 @@ public final class MapPull {
     private static final int PENDING = 8;
     private static final int LOOK_EVERY = 200;
     private static final int TURN_EVERY = 1200; // ticks between one player of each team being asked: a minute
-    private static final int FIRST_AFTER = 12; // looks a player is in the running game before their first map is asked for: two minutes
+    private static final int FIRST_AFTER = 1; // looks a player is in the running game before their first map is asked for: the first, within ten seconds
 
     /** @param clock whether the hours are the clock's, not the game's
      *  @param hours 0 = never */

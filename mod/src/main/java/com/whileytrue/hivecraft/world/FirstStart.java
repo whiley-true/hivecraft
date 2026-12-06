@@ -50,7 +50,7 @@ import org.slf4j.Logger;
  *            there.
  *
  * What ("player_starting_resources"): the standard kit is a backpack (Sophisticated Backpacks' plain one,
- * where that mod is installed), 3 iron ingots, a stone pickaxe, a stone sword, and a few each, at random,
+ * where that mod is installed), 3 iron ingots, a stone pickaxe, a stone sword, a selfie camera (camera/Cameras), and a few each, at random,
  * of torches, planks, logs, apples and bread. Minimal gives nothing. The generous and quickstart kits are
  * not written yet: they give the standard one.
  *
@@ -206,6 +206,7 @@ public final class FirstStart extends SavedData {
         kit.add(new ItemStack(Items.IRON_INGOT, 3));
         kit.add(new ItemStack(Items.STONE_PICKAXE));
         kit.add(new ItemStack(Items.STONE_SWORD));
+        kit.add(new ItemStack(com.whileytrue.hivecraft.camera.Cameras.SELFIE_CAMERA.get()));
         some(kit, random, Items.TORCH, 4, 8);
         some(kit, random, Items.OAK_PLANKS, 4, 12);
         some(kit, random, Items.OAK_LOG, 2, 6);

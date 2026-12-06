@@ -110,7 +110,7 @@ def test_a_declaration_takes_two_thirds_of_its_team(client):
     assert put["status"] == "voting" and put["text"] == "The Reds claim the north." and (put["yes"], put["no"], put["voters"], put["needed"], put["my_vote"]) == (1, 0, 2, 2, True)
     assert alex.post("/api/game/declarations", json={"text": "Another"}).status_code == 409  # one at a time
     assert casey.post(f'/api/game/declarations/{put["id"]}/vote', json={"yes": True}).status_code == 404  # not Casey's team's
-    assert casey.get("/api/game/declarations").json() == {"team": 2, "declarations": []} and casey.get("/api/game/events").json()["events"] == []
+    assert casey.get("/api/game/declarations").json() == {"team": 2, "declarations": [], "daily": 1, "left_today": None} and casey.get("/api/game/events").json()["events"] == []
     assert [notice["id"] for notice in alex.get("/api/game/notices").json()["notices"]] == [f'vote:{put["id"]}']
     assert blaze.get("/api/game/notices").json()["notices"] == [] and casey.get("/api/game/notices").json()["notices"] == []  # Blaze has voted; it is not Casey's
     made = alex.post(f'/api/game/declarations/{put["id"]}/vote', json={"yes": True}).json()
@@ -126,6 +126,37 @@ def test_a_declaration_takes_two_thirds_of_its_team(client):
     assert casey.post("/api/game/declarations", json={"text": "Blues stand alone"}).json()["status"] == "made"
     assert len(client.get("/api/game/declarations").json()["declarations"]) == 3 and client.get("/api/game/declarations").json()["team"] is None
     assert len(casey.get("/api/game/events").json()["events"]) == 2
+
+
+def test_a_team_makes_only_so_many_declarations_in_a_day_of_the_world(client):
+    headers = key(client)
+    alex, casey = player(client, "Alex"), player(client, "Casey")
+    alone = [TEAMS[0], TEAMS[1] | {"players": [TEAMS[1]["players"][0]]}, TEAMS[2]]  # Alex alone on the Reds: what he puts up is made at once
+    clock = lambda day: {"day": day, "time": 100}  # noqa: E731
+    beat(client, headers, alone)  # the game has sent no time: nothing is counted
+    assert alex.get("/api/game/declarations").json()["daily"] == 1 and alex.get("/api/game/declarations").json()["left_today"] is None
+    assert alex.post("/api/game/declarations", json={"text": "Before the clock"}).status_code == 200
+    beat(client, headers, alone, clock=clock(3))
+    assert alex.get("/api/game/declarations").json()["left_today"] == 1
+    assert alex.post("/api/game/declarations", json={"text": "One"}).json()["status"] == "made"
+    assert alex.get("/api/game/declarations").json()["left_today"] == 0
+    refused = alex.post("/api/game/declarations", json={"text": "Two"})
+    assert refused.status_code == 409 and "for today" in refused.json()["detail"]
+    assert casey.post("/api/game/declarations", json={"text": "The Blues' own"}).status_code == 200  # each team has its own
+    beat(client, headers, alone, clock=clock(4))  # the next day of the world
+    assert alex.post("/api/game/declarations", json={"text": "Two"}).status_code == 200
+
+    # the host sets how many: it counts at once, and the game is not held for it
+    submit(client, daily_declarations=3)
+    stamp = client.get("/api/game/pairing/setup", headers=headers).json()["stamp"]
+    assert alex.get("/api/game/declarations").json() | {"declarations": []} == {"team": 1, "declarations": [], "daily": 3, "left_today": 2}
+    changed = client.put("/api/game/settings", json={"values": {"daily_declarations": 0, "player_daily_post_limit": 2}}).json()
+    assert changed["restart"] is False and changed["sent"] == 0 and client.get("/api/game/pairing/setup", headers=headers).json()["stamp"] == stamp
+    assert alex.get("/api/game/declarations").json()["left_today"] is None
+    for text in ("Three", "Four", "Five"):
+        assert alex.post("/api/game/declarations", json={"text": text}).status_code == 200
+    game = client.get("/api/game/pairing/setup", headers=headers).json()["setup"]
+    assert game["teams"]["daily_declarations"] == "unlimited" and game["teams"]["social"] == {"player_daily_post_limit": 2}
 
 
 def test_a_declaration_fails_after_a_day(client, monkeypatch):

@@ -161,7 +161,7 @@ HIVE_PARTS = [
      [GLASS, CIRCUIT, (2, "minecraft:lava_bucket", "Lava Bucket"), (1, "advancedperipherals:energy_detector", "Energy Detector"), (3, "mekanismgenerators:heat_generator", "Heat Generator")]),
     ("computer", "HiveMind Computer Component", "A HiveMind's thinking",
      [GLASS, CIRCUIT, (2, "computercraft:wired_modem_full", "Wired Modem (full block)"), (1, "computercraft:monitor_advanced", "Advanced Monitor"),
-      (2, "computercraft:pocket_computer_advanced", "Advanced Pocket Computer"), (1, "computercraft:computer_advanced", "Advanced Computer")]),
+      (2, "computercraft:computer_normal", "Computer"), (1, "computercraft:computer_advanced", "Advanced Computer")]),
     ("storage", "HiveMind Storage Component", "A HiveMind's memory",
      [GLASS, CIRCUIT, (1, "#refinedstorage:crafting_grids", "Crafting Grid"), (1, "#refinedstorage:controllers", "Controller"), (1, "advancedperipherals:rs_bridge", "RS Bridge"),
       (2, "refinedstorage:64k_storage_disk", "64k Storage Disk"), (1, "refinedstorage:disk_drive", "Disk Drive")]),
@@ -173,7 +173,7 @@ HIVEMIND = [(1, "hivecraft:hivemind_power_component", "HiveMind Power Component"
             (1, "hivecraft:hivemind_storage_component", "HiveMind Storage Component"), (1, "hivecraft:hivemind_peripheral_component", "HiveMind Peripheral Component"),
             GLASS, (1, "computercraft:wireless_modem_advanced", "Ender Modem"), (1, "mob_grinding_utils:fluid_xp_bucket", "Fluid XP Bucket"), (1, "minecraft:spawner", "Monster Spawner")]
 PARTS = {
-    "rc": [(1, "computercraft:turtle_advanced", "Advanced Turtle"), (2, "computercraft:wireless_modem_normal", "Wireless Modem")],
+    "rc": [(1, "computercraft:turtle_normal", "Turtle"), (2, "computercraft:wireless_modem_normal", "Wireless Modem")],
     "chat": [(1, "advancedperipherals:chat_box", "Chat Box"), (2, "computercraft:speaker", "Speaker")],
     "player": [(1, "advancedperipherals:player_detector", "Player Detector"), (2, "minecraft:observer", "Observer")],
     "inventory": [(1, "hivecraft:backpack_manager", "Backpack Manager"), (2, "advancedperipherals:inventory_manager", "Inventory Manager")],
@@ -422,7 +422,7 @@ def chest(team: int, db: Session = Depends(session), who: Login = Depends(signed
 # what a team may have only so many of, as the mod names each kind (TeamLimits.Kind) and as it is shown
 LIMITED = {"chest": "Team chests", "projector": "Force field projectors", "enchanting_table": "Energized Enchanting Tables", "brewing_stand": "Energized Brewing Stands",
            "computer": "Computers (all kinds)", "turtle": "Turtles (all kinds)", "geo_scanner": "Geo Scanners",
-           "environment_detector": "Environment Detectors", "pocket_computer": "Pocket computers (all kinds)", "trespass_potion": "Potions of Trespass"}
+           "environment_detector": "Environment Detectors", "pocket_computer": "Pocket computers (one a player)", "trespass_potion": "Potions of Trespass"}
 
 
 class LimitNow(BaseModel):
@@ -446,9 +446,10 @@ def limits(team: int, db: Session = Depends(session), who: Login = Depends(signe
     environment detectors), with how many the team has placed and how many it may, as the game last sent
     them with its heartbeat. What counts is what a player of the team placed: a thing that is gone is
     struck off the next time the team places one of its kind. Computers and turtles are each counted
-    together, normal and advanced: the limit is on both. Pocket computers and Potions of Trespass (since
-    mod 2.46.0) are counted where they are held: on the team's players, in their backpacks and in its team
-    chest. Before those come the hive's own: the one
+    together, normal and advanced: the limit is on both. Potions of Trespass (since mod 2.46.0) are counted
+    where they are held: on the team's players, in their backpacks and in its team chest. Pocket computers
+    are one to a player (since mod 2.54.0): the line says how many of the team's players have theirs, of
+    how many players, and is left out where the setup has pocket computers off. Before those come the hive's own: the one
     HiveMind, its four components, and the modules fitted. Never shown to another team."""
     found, holding = holding_of(db, who, team)
     if holding is None:

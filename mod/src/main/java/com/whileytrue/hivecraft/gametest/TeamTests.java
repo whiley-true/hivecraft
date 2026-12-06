@@ -44,6 +44,23 @@ public class TeamTests {
 
     /** The setup's teams are the game's, each with an id of its own from the start, and a player is on the team the roster has them on. */
     @GameTest(template = "empty", batch = "teams")
+    public static void aChangedSetupSaysWhichPlacesItKeepsAnew(GameTestHelper helper) {
+        String before = """
+                {"teams": {"teams": [
+                    {"team": 1, "name": "Reds", "colour": "red", "hive": true, "reserved_for": ["Alex"]},
+                    {"team": 2, "name": "Blues", "colour": "blue", "hive": true}]}}""";
+        String after = """
+                {"teams": {"teams": [
+                    {"team": 1, "name": "Reds", "colour": "red", "hive": true, "reserved_for": ["Alex", "Blaze"]},
+                    {"team": 2, "name": "Blues", "colour": "blue", "hive": true, "reserved_for": ["Casey"], "leader": "Dana"}]}}""";
+        java.util.Map<String, Integer> kept = Teams.newlyKept(before, after);
+        helper.assertTrue(kept.equals(java.util.Map.of("blaze", 1, "casey", 2, "dana", 2)), "the places added, a named leader's too, and not the one kept before: " + kept);
+        helper.assertTrue(Teams.newlyKept(after, after).isEmpty() && Teams.newlyKept(after, before).isEmpty(), "none where nothing was added");
+        helper.assertTrue(Teams.newlyKept("", after).size() == 4, "and every one of a world's first setup");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "teams")
     public static void aPlayerIsOnTheTeamTheRosterHasThemOn(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         HiveWorldData data = HiveWorldData.get(server);

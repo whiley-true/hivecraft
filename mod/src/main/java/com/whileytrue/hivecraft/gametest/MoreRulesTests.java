@@ -419,7 +419,7 @@ public class MoreRulesTests {
         helper.assertTrue(!MapPull.due(rules, 0, 143_999) && MapPull.due(rules, 0, 144_000), "two hours of play are 144,000 ticks");
         helper.assertFalse(MapPull.due(rules, -1, 1_000_000), "nothing is due before there is a first time to count from");
         helper.assertTrue(MapPull.due(new MapPull.Rules(true, 1), 0, 3_600_000) && !MapPull.due(new MapPull.Rules(true, 1), 0, 3_599_999), "an hour by the clock is an hour");
-        helper.assertTrue(!MapPull.first(11) && MapPull.first(12), "a new player's map is asked for two minutes into their first time in the running game");
+        helper.assertTrue(!MapPull.first(0) && MapPull.first(1), "a new player's map is asked for the first time they are seen in the running game");
         UUID one = new UUID(0, 1), two = new UUID(0, 2), three = new UUID(0, 3);
         helper.assertTrue(MapPull.turn(List.of(two, one, three), null).equals(one) && MapPull.turn(List.of(two, one, three), one).equals(two) && MapPull.turn(List.of(two, one, three), three).equals(one),
                 "a team's players are asked for their maps in turn, a minute each, and round again");

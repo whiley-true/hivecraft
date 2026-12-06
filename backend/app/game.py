@@ -172,7 +172,7 @@ class Hive(BaseModel):
 
 
 class Limited(BaseModel):
-    kind: str = Field(max_length=40, description='What is limited, as the mod names it: "chest", "projector", "enchanting_table", "brewing_stand", "computer", "turtle", "geo_scanner", "environment_detector"; and, held and not placed, "pocket_computer", "trespass_potion".')
+    kind: str = Field(max_length=40, description='What is limited, as the mod names it: "chest", "projector", "enchanting_table", "brewing_stand", "computer", "turtle", "geo_scanner", "environment_detector"; and, not placed, "trespass_potion" (held by the team) and "pocket_computer" (one to a player: how many of its players have theirs, of how many players).')
     count: int = Field(ge=0, le=100000, description="How many of them the team has placed and are counted against it.")
     limit: int = Field(ge=0, le=100000, description="How many it may have; 0 = any number.")
 

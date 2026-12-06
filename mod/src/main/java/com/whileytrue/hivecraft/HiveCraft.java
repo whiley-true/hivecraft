@@ -52,6 +52,8 @@ import org.slf4j.LoggerFactory;
 public class HiveCraft {
     public static final String ID = "hivecraft";
     private static final Logger LOG = LoggerFactory.getLogger(ID);
+    /** Where the cameras say what went wrong (client/Viewfinder, client/PhotoScreen). */
+    public static final Logger LOG_CAMERA = LoggerFactory.getLogger(ID + "/camera");
 
     public HiveCraft(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.COMMON, HiveConfig.SPEC);
@@ -70,6 +72,7 @@ public class HiveCraft {
         // (asked here, not of BackpackGear: that class cannot even be loaded without CC: Tweaked)
         if (ModList.get().isLoaded("computercraft") && ModList.get().isLoaded("sophisticatedbackpacks")) BackpackGear.register(modBus);
         Trespass.register(modBus);
+        com.whileytrue.hivecraft.camera.Cameras.register(modBus); // the digital camera, the selfie stick and the selfie camera
         // force fields that can be hit, and worked by a computer: only with Modular Force Field System installed
         if (ModList.get().isLoaded(ForceFields.MFFS)) ForceFields.register(modBus);
         // the game's teams as FTB Teams parties: only with FTB Teams installed
@@ -87,7 +90,11 @@ public class HiveCraft {
                 .playToClient(com.whileytrue.hivecraft.net.WaypointsPayload.TYPE, com.whileytrue.hivecraft.net.WaypointsPayload.CODEC, (payload, context) -> com.whileytrue.hivecraft.net.WaypointsPayload.setWaiting(payload))
                 .playToServer(MapTilePayload.TYPE, MapTilePayload.CODEC, (payload, context) -> {
                     if (context.player() instanceof ServerPlayer player) MapPull.piece(player, payload);
+                })
+                .playToServer(com.whileytrue.hivecraft.net.PhotoPayload.TYPE, com.whileytrue.hivecraft.net.PhotoPayload.CODEC, (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player) com.whileytrue.hivecraft.camera.Photos.piece(player, payload);
                 }));
+        NeoForge.EVENT_BUS.addListener(com.whileytrue.hivecraft.camera.Photos::left);
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
             HostSettings.applyTo(event.getServer());
             ServerSetup.applyTo(event.getServer());
@@ -152,8 +159,10 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener(TeamLimits::placing);
         NeoForge.EVENT_BUS.addListener(PocketLimit::tick);
         NeoForge.EVENT_BUS.addListener(PocketLimit::pickingUp);
-        NeoForge.EVENT_BUS.addListener(PocketLimit::left);
-        NeoForge.EVENT_BUS.addListener(PocketLimit::joined);
+        NeoForge.EVENT_BUS.addListener(PocketLimit::crafted);
+        NeoForge.EVENT_BUS.addListener(PocketLimit::expired);
+        NeoForge.EVENT_BUS.addListener(PocketLimit::leaving);
+        NeoForge.EVENT_BUS.addListener(PocketLimit::commands);
         NeoForge.EVENT_BUS.addListener(FirstStart::tick);
         NeoForge.EVENT_BUS.addListener(CommandVotes::tick);
         NeoForge.EVENT_BUS.addListener(CommandVotes::commands);

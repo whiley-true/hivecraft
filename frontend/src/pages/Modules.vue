@@ -3,7 +3,10 @@
 // whether the team has fitted it and what it is for (GET /api/game/teams/{team}/hive, sent by the game with
 // its heartbeat), the HiveMind's four components with which of them the team still has to craft, and what each module's recipe takes, with the two casings' own recipes. What a module unlocks in this app is not built: the page says what each will be for.
 // A player sees their own team's; the host picks a team.
+// "See latest worktree idea" in the page's head opens the tree of which module may come to need which
+// (components/ModuleTree.vue): an idea being worked on, the same for every team, and asked of no API.
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import ModuleTree from "../components/ModuleTree.vue";
 import TeamPick from "../components/TeamPick.vue";
 import { HEX, get, useMyTeam } from "../myteam";
 
@@ -15,6 +18,7 @@ type Card = { team: number; known: boolean; founded: boolean; modules: Module[];
 
 const { teams, team, number, picked, isHost, loaded, down, load } = useMyTeam();
 const card = ref<Card | null>(null);
+const idea = ref(false); // whether the tree of the latest idea is open
 
 const shown = computed(() => (card.value && card.value.team === team.value?.team ? card.value : null));
 // the HiveMind's components the team still has to craft; null while the game has not said which it has made
@@ -48,10 +52,21 @@ watch(picked, look);
 
 <template>
   <main class="page">
-    <header class="page-head">
-      <h1>Modules</h1>
-      <TeamPick v-model="picked" :teams="teams" :team="team" :is-host="isHost" :loaded="loaded" :down="down" />
+    <header class="page-head row-between">
+      <div>
+        <h1>Modules</h1>
+        <TeamPick v-model="picked" :teams="teams" :team="team" :is-host="isHost" :loaded="loaded" :down="down" />
+      </div>
+      <button type="button" class="secondary" :aria-expanded="idea" aria-controls="module-idea" @click="idea = !idea">See latest worktree idea</button>
     </header>
+
+    <section v-if="idea" id="module-idea" class="card">
+      <div class="card-head row-between">
+        <h2>Latest worktree idea</h2>
+        <button type="button" class="secondary" @click="idea = false">Close</button>
+      </div>
+      <ModuleTree />
+    </section>
 
     <template v-if="team">
       <p v-if="!shown" class="card muted">Loading…</p>

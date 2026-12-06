@@ -282,9 +282,20 @@ public final class WorldStart {
         return app != null && app.spectators().contains(name.toLowerCase(Locale.ROOT));
     }
 
+    /** Whether this world has a link to the app, and the app is answering it. */
+    public static boolean linked() {
+        return app != null && app.up();
+    }
+
     /** Hands something to the app with the world's pairing key (AppLink.put); nothing happens in a world with no link. */
     public static void upload(String path, byte[] body, String type) {
         if (app != null) app.put(path, body, type);
+    }
+
+    /** As upload, and what the app answered is handed on (on a thread of its own): its words, or null where it did not take it. */
+    public static void upload(String path, byte[] body, String type, java.util.function.Consumer<String> answer) {
+        if (app != null) app.put(path, body, type, answer);
+        else answer.accept(null);
     }
 
     /** Whether a command comes from the host: the player whose own game is the server, an operator of level 4, or the console. */

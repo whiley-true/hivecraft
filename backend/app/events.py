@@ -28,7 +28,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -36,6 +36,7 @@ from .auth import Login, signed_in
 from .db import Base, aware, now, session
 from .game import GameLink, link_of
 from .scores import PlayerStat
+from .setup import GameSetup, known
 
 router = APIRouter(prefix="/api/game", tags=["events"])
 
@@ -70,6 +71,7 @@ class Declaration(Base):
     text: Mapped[str] = mapped_column(String(LONGEST))
     proposed_by: Mapped[str] = mapped_column(String(16))
     proposed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    day: Mapped[int | None] = mapped_column(Integer)  # the day of the world it was put up on, which it counts for; null = the game had sent no time
     status: Mapped[str] = mapped_column(String(10))  # "voting", "made" or "failed"
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -158,6 +160,8 @@ class DeclarationOut(BaseModel):
 class Declarations(BaseModel):
     team: int | None = Field(description="The number of the team whoever asks may propose and vote for; null = none (the host, a spectator, a player on no team or a team that is out).")
     declarations: list[DeclarationOut] = Field(description="Their team's, for the host every team's: the ones being voted on, then the last ten settled, newest first.")
+    daily: int = Field(default=0, description="How many declarations a team may make in a day of the world (the setup's daily_declarations). 0 = any number.")
+    left_today: int | None = Field(default=None, description="For a player on a team: how many more their team may put up today. Null where there is no limit, the game has sent no time yet, or whoever asks is on no team.")
 
 
 class Notice(BaseModel):
@@ -291,6 +295,28 @@ def shown(db: Session, row: Declaration, teams: list[dict], who: Login) -> Decla
                           voters=voters, needed=needed(voters), my_vote=votes.get(who.username.lower()) if who.role == "player" else None, ends_at=aware(row.proposed_at) + VOTE_LASTS)
 
 
+def daily(db: Session) -> int:
+    """How many declarations a team may make in a day of the world: the submitted setup's
+    daily_declarations, or its starting value while none is submitted. 0 = any number."""
+    row = db.get(GameSetup, 1)
+    return int(known(json.loads(row.submitted) if row is not None and row.submitted else {})["daily_declarations"])
+
+
+def today(link: GameLink) -> int | None:
+    """The day of the world, as the game last said; None while it has sent no time."""
+    return (json.loads(link.clock) if link.clock else {}).get("day")
+
+
+def used_today(db: Session, link: GameLink, team: int) -> int:
+    """How many of a team's declarations count for today: the ones put up today that are made or still
+    being voted on. One that failed counts for nothing."""
+    day = today(link)
+    if day is None:
+        return 0
+    return db.scalar(select(func.count()).select_from(Declaration).where(
+        Declaration.world_id == link.world_id, Declaration.team == team, Declaration.day == day, Declaration.status != "failed")) or 0
+
+
 def voting(db: Session, link: GameLink, teams: list[dict], team: int | None = None) -> list[Declaration]:
     """The declarations being voted on, each settled first where it can be: a team's, or every team's."""
     asked = select(Declaration).where(Declaration.world_id == link.world_id, Declaration.status == "voting")
@@ -355,12 +381,15 @@ def declarations(db: Session = Depends(session), who: Login = Depends(signed_in)
         teams = roster(link)
         mine = my_team(teams, who)
         if not link.world_id or (who.role != "host" and mine is None):
-            return Declarations(team=None, declarations=[])
+            return Declarations(team=None, declarations=[], daily=daily(db))
         team = None if who.role == "host" else mine["team"]
         open_ = voting(db, link, teams, team)
         asked = select(Declaration).where(Declaration.world_id == link.world_id, Declaration.status != "voting")
         settled = db.scalars((asked.where(Declaration.team == team) if team is not None else asked).order_by(Declaration.id.desc()).limit(10)).all()
-        answer = Declarations(team=mine["team"] if mine else None, declarations=[shown(db, row, teams, who) for row in [*sorted(open_, key=lambda row: -row.id), *settled]])
+        limit = daily(db)
+        left = max(0, limit - used_today(db, link, mine["team"])) if mine and limit and today(link) is not None else None
+        answer = Declarations(team=mine["team"] if mine else None, declarations=[shown(db, row, teams, who) for row in [*sorted(open_, key=lambda row: -row.id), *settled]],
+                              daily=limit, left_today=left)
         db.commit()
         return answer
     except SQLAlchemyError as problem:
@@ -368,7 +397,7 @@ def declarations(db: Session = Depends(session), who: Login = Depends(signed_in)
 
 
 CANNOT = DOWN | {403: {"description": "Whoever is logged in is on no team that is in the game: the host, a spectator, a player on none."},
-                 409: {"description": "detail says why not: no world is paired, the team already has a declaration being voted on, or this one is no longer being voted on."}}
+                 409: {"description": "detail says why not: no world is paired, the team already has a declaration being voted on, the team has made all the declarations it may today, or this one is no longer being voted on."}}
 
 
 @router.post("/declarations", response_model=DeclarationOut, summary="Put a declaration to your team's vote", responses=CANNOT | {422: {"description": "The declaration is empty or longer than 200 letters."}})
@@ -377,7 +406,10 @@ def propose(body: Proposed, db: Session = Depends(session), who: Login = Depends
     the team's vote. Whoever puts it up has voted for it. It is made, and shows on the timeline, once two
     thirds of the team's players have voted for it (rounded up: 2 of 2, 2 of 3, 3 of 4), so a player alone
     on a team makes theirs at once; it fails once that can no longer be reached, or after a day. A team
-    has one being voted on at a time."""
+    has one being voted on at a time, and may make only so many in a day of the world (the setup's
+    daily_declarations, 1 unless the host changed it; 0 = any number): one put up counts for the day of
+    the world it was put up on, unless it fails. GET /api/game/declarations says how many are left today.
+    Nothing is counted while the game has sent no time (a game older than mod 2.39.0)."""
     try:
         link = link_of(db)
         teams = roster(link)
@@ -391,7 +423,10 @@ def propose(body: Proposed, db: Session = Depends(session), who: Login = Depends
             raise HTTPException(status_code=422, detail="A declaration says something.")
         if voting(db, link, teams, mine["team"]):
             raise HTTPException(status_code=409, detail="Your team is already voting on a declaration. It can put up another once that one is settled.")
-        row = Declaration(world_id=link.world_id, team=mine["team"], text=text, proposed_by=who.username, proposed_at=now(), status="voting")
+        limit = daily(db)
+        if limit and used_today(db, link, mine["team"]) >= limit:
+            raise HTTPException(status_code=409, detail=f"Your team has made {'its declaration' if limit == 1 else f'its {limit} declarations'} for today. It can make another on the next day of the world.")
+        row = Declaration(world_id=link.world_id, team=mine["team"], text=text, proposed_by=who.username, proposed_at=now(), day=today(link), status="voting")
         db.add(row)
         db.flush()
         db.add(DeclarationVote(declaration_id=row.id, player=who.username.lower(), yes=True))

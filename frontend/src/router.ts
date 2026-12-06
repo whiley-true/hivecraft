@@ -31,6 +31,7 @@ const router = createRouter({
     { path: "/modules", component: Modules, meta: { only: "player" } },
     { path: "/maps", component: Maps, meta: { only: "player" } },
     { path: "/social", component: Social, meta: { only: "player" } },
+    { path: "/moderation", component: Social, meta: { only: "host" } }, // the same page as the host sees it: every post, with Delete, and who is stopped from posting
     { path: "/events", component: Events, meta: { only: "player" } },
     { path: "/location", component: Location, meta: { only: "player" } },
     { path: "/wiki", component: Wiki },

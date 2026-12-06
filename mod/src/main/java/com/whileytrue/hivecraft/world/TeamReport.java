@@ -27,7 +27,8 @@ import net.minecraft.world.item.ItemStack;
  *           name in small letters: "computer", "enchanting_table"), count (how many the team has placed
  *           that are counted against it) and limit (how many it may have; 0 = any number); and after
  *           them the two things a team may hold only so many of, wherever its players carry them:
- *           "pocket_computer" (PocketLimit) and "trespass_potion" (TrespassLimit)
+ *           "pocket_computer" (PocketLimit: how many of the team's players have theirs, of how many
+ *           players; left out where there are none in the game) and "trespass_potion" (TrespassLimit)
  *
  * The app shows a team's only to that team's players and to the host: that is the app's to see to.
  */
@@ -100,7 +101,10 @@ public final class TeamReport {
                 limited.add(one);
             }
             // and what a team may hold only so many of, wherever its players carry them (PocketLimit, TrespassLimit)
-            limited.add(held("pocket_computer", PocketLimit.held(server, team), PocketLimit.limit(server)));
+            if (PocketLimit.rule(server) == PocketLimit.Rule.ONE_EACH) { // one to a player: how many of the team's players have theirs
+                java.util.List<java.util.UUID> players = TeamRoster.get(server).members(team.number()).stream().map(TeamRoster.Member::id).toList();
+                if (!players.isEmpty()) limited.add(held("pocket_computer", PocketLimit.owned(server, players), players.size()));
+            }
             limited.add(held("trespass_potion", com.whileytrue.hivecraft.potion.TrespassLimit.held(server, team), com.whileytrue.hivecraft.potion.TrespassLimit.limit()));
             entry.add("limits", limited);
             list.add(entry);

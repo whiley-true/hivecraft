@@ -187,6 +187,8 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         flag("teams.alliances", "Alliances", False),
         flag("teams.alliance_changing", "Alliances can change", True, when=when("alliances", True)),
         flag("teams.friendly_fire", "Friendly fire", False),
+        number("teams.daily_declarations", "Daily Declarations (0 = unlimited)", 0, 20, 1, 1, off="unlimited"),
+        number("teams.social.player_daily_post_limit", "Player Daily Post Limit (0 = unlimited)", 0, 100, 1, 5, off="unlimited"),
         choice("teams.defeated_players", "Players of a defeated team", {"defeated_team": "Go to the Defeated team", "reassign": "Join a team still playing"}, "defeated_team"),
         choice("teams.defeated_players_join", "They join", {"losing": "The losing team"} | JOINS, "losing", when=when("defeated_players", "reassign")),
         Field("teams.defeated_team.name", "text", "The Defeated team's name", "Defeated", when=when("defeated_players", "defeated_team")),
@@ -223,6 +225,7 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         number("hivecraft.computer_disk_kb", "Computer disk space (KB)", 100, 2000, 100, 500),
         number("hivecraft.advanced_computer_disk_kb", "Advanced computer disk space (KB)", 100, 4000, 100, 1000),
         flag("hivecraft.capturable_turtles", "Turtles can be captured", True),
+        flag("hivecraft.pocket_computers", "Pocket computers", True),
         number("hivecraft.colonies_for_difficulty", "Difficulty rises once this many teams have a colony", 1, MAX_TEAMS, 1, 1),
         number("hivecraft.mob_difficulty_cap", "Mob difficulty cap (0 = unlimited)", 0, 80, 5, 0, off="unlimited"),
         number("hivecraft.difficulty_per_day", "Difficulty gained per day", 0, 2, 0.1, 0.5),
@@ -262,7 +265,6 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         number("system.scan_max_radius", "Scanner max radius (blocks)", 8, 64, 4, 24),
         number("system.team_limits.computers_per_team", "Computers per team", 5, 200, 5, 50),
         number("system.team_limits.turtles_per_team", "Turtles per team", 5, 200, 5, 50),
-        number("system.team_limits.pocket_computers_per_team", "Pocket computers per team (0 = unlimited)", 0, 100, 1, 10, off="unlimited"),
         number("system.team_limits.geo_scanners_per_team", "Geo scanners per team (0 = unlimited)", 0, 32, 1, 8, off="unlimited"),
         number("system.team_limits.environment_detectors_per_team", "Environment detectors per team (0 = unlimited)", 0, 32, 1, 8, off="unlimited"),
         number("system.team_limits.geo_scans_per_minute_per_team", "Geo scans per minute per team", 10, 600, 10, 60),
@@ -303,12 +305,13 @@ SIZE = ["max_hives", "max_players", "max_starting_spectators"]
 LAYOUT: list[tuple[str, str, list[str]]] = [
     ("performance", "Performance", [
         "view_distance", "simulation_distance", "active_chunks_per_team", "max_active_citizens", "chunk_loading_turtles_per_team",
-        "computer_ms_per_tick", "computers_per_team", "turtles_per_team", "pocket_computers_per_team",
+        "computer_ms_per_tick", "computers_per_team", "turtles_per_team",
         "geo_scanners_per_team", "geo_scans_per_minute_per_team", "block_scan_cooldown",
         "environment_detectors_per_team", "environment_scans_per_minute_per_team", "entity_scan_cooldown",
         "scan_free_radius", "scan_max_radius"]),
     ("teams", "Teams", [
         "alliances", "alliance_changing", "max_players_per_team", "new_players", "team_switching", "team_switching_limit", "friendly_fire",
+        "daily_declarations", "player_daily_post_limit",
         "defeated_players", "defeated_players_join", "name", "players", "claimed_chunks_per_team"]),
     ("world", "World", [
         "world_name", "seed", "difficulty", "starving_to_death", "player_starting_resources", "spawning", "team_spawn_distance", "random_spawn_distance",
@@ -320,7 +323,7 @@ LAYOUT: list[tuple[str, str, list[str]]] = [
         "allied_victory", "joint_winners", "sudden_death_grace_minutes", "forfeit_days",
         "player_lives", "team_lives", "lives_drain", "buying_lives"]),
     ("mod", "Mod", [
-        "turtle_fuel_limit", "advanced_turtle_fuel_limit", "computer_disk_kb", "advanced_computer_disk_kb", "capturable_turtles",
+        "turtle_fuel_limit", "advanced_turtle_fuel_limit", "computer_disk_kb", "advanced_computer_disk_kb", "capturable_turtles", "pocket_computers",
         "colonies_for_difficulty", "mob_difficulty_cap", "difficulty_per_day",
         "no_colony_explosions", "mob_explosions", "players_harm_colonists", "enemy_colony_entry", "colony_drain", "colony_drain_kills",
         "potion_of_trespass", "trespass_potions_per_team",
@@ -339,7 +342,7 @@ SECTION_IDS = [section for section, _, _ in LAYOUT]
 assert sorted(SIZE + [name for _, _, names in LAYOUT for name in names]) == sorted(FIELDS), "every setting is on one page, once"
 # A page's settings are in groups: each of these starts one, a box with this name over it.
 HEADINGS = {"view_distance": "World and chunks", "computer_ms_per_tick": "Computers and turtles", "geo_scanners_per_team": "Scanners",
-            "alliances": "Team rules", "defeated_players": "Defeated teams", "claimed_chunks_per_team": "Land",
+            "alliances": "Team rules", "player_daily_post_limit": "Player Social Media Limits", "defeated_players": "Defeated teams", "claimed_chunks_per_team": "Land",
             "world_name": "The world", "spawning": "Spawning", "insomnia_days": "Sleep", "commands": "Commands",
             "conditions": "Ways to win", "allied_victory": "Allied victory", "forfeit_days": "Forfeit", "player_lives": "Lives",
             "turtle_fuel_limit": "Computers and Turtles", "colonies_for_difficulty": "Colony difficulty",
@@ -370,7 +373,6 @@ DESCRIPTIONS: dict[str, str] = {
     "scan_max_radius": "The farthest a scanner can reach at all.",
     "computers_per_team": "How many computers one team may have placed.",
     "turtles_per_team": "How many turtles one team may have.",
-    "pocket_computers_per_team": "How many pocket computers one team may hold, in its players' inventories and backpacks and its team chest together. A team at the limit picks up no more, and one it crafts or takes from a chest past the limit is dropped at the player's feet.",
     "geo_scanners_per_team": "How many geo scanners (they scan for blocks) one team may have.",
     "environment_detectors_per_team": "How many environment detectors (they scan for entities) one team may have.",
     "geo_scans_per_minute_per_team": "How many block scans a team's geo scanners may make a minute, all together.",
@@ -384,6 +386,8 @@ DESCRIPTIONS: dict[str, str] = {
     "alliances": "Whether teams may be allied.",
     "alliance_changing": "Whether alliances can be made and broken during the game.",
     "friendly_fire": "Whether players can hurt others of their own team.",
+    "daily_declarations": "How many declarations one team may make in a day of the world. A declaration is a line a team says to everyone, made on the Events page once two thirds of the team vote for it. One that fails its vote does not count.",
+    "player_daily_post_limit": "How many posts one player may put on the Social page in a day of the world. A photo or video kept in the player's own reel is not a post, and does not count.",
     "defeated_players": "What becomes of a team's players once the team is out of the game.",
     "defeated_players_join": "Which team a defeated player is moved to.",
     "name": "What the team of defeated players is called.",
@@ -433,6 +437,7 @@ DESCRIPTIONS: dict[str, str] = {
     "computer_disk_kb": "How much a computer can store.",
     "advanced_computer_disk_kb": "How much an advanced computer can store.",
     "capturable_turtles": "Whether a team can take another team's turtles for its own.",
+    "pocket_computers": "Whether pocket computers are in the game. Each player may have one: nobody else can carry it, and they can craft another only once it is destroyed or used up in a recipe. One kept in a chest is still theirs.",
     "colonies_for_difficulty": "Mob difficulty starts to rise once this many teams have founded a colony.",
     "mob_difficulty_cap": "The highest mob difficulty can rise to. It follows the town hall of the most advanced colony: level 1 runs from 0 to 15, level 2 to 30, level 3 to 45, level 4 to 60 and level 5 to 80, the top of the scale. A cap holds it below that.",
     "difficulty_per_day": "How much mob difficulty rises each day.",
@@ -490,7 +495,7 @@ SAYS: dict[str, dict[str, str]] = {
     "starving_to_death": {"true": "On: a player with no food left dies of hunger.", "false": "Off: hunger stops at half a heart."},
     "player_starting_resources": {
         "minimal": "Minimal: nothing at all.",
-        "standard": "Standard: a backpack, 3 iron ingots, a stone pickaxe and a stone sword, and a few each, at random, of torches, planks, logs, apples and bread.",
+        "standard": "Standard: a backpack, 3 iron ingots, a stone pickaxe, a stone sword and a selfie camera, and a few each, at random, of torches, planks, logs, apples and bread.",
         "generous": "Generous: a fuller kit, for a quicker start. Not written yet: the standard kit is given.",
         "quickstart": "Quickstart: enough to found a hive straight away. Not written yet: the standard kit is given."},
     "spawning": {"teams": "Each team starts in a zone of its own, the zones evenly round the world's spawn, and its players come back to life there until they sleep in a bed.",
@@ -519,6 +524,8 @@ SAYS: dict[str, dict[str, str]] = {
                               "choose": "They pick their own team.", "host": "They wait until the host picks a team for them.",
                               "random": "They join a team at random."},
     "players": {"spectate": "Watch: they can only look on.", "play": "Play on: they keep playing, with no team to win for."},
+    "daily_declarations": {"0": "Now 0: a team may make any number in a day."},
+    "player_daily_post_limit": {"0": "Now 0: a player may post any number in a day."},
     "player_lives": {"0": "Now 0: players have unlimited lives."},
     "team_lives": {"0": "Now 0: teams have no stockpile."},
     "lives_drain": {"team_first": "A death takes one from the team's stockpile while it has any, then the player's own.",
@@ -554,7 +561,6 @@ SAYS: dict[str, dict[str, str]] = {
                            "off": "Not allowed: a player who enters an enemy colony is teleported out."},
     "colony_drain_kills": {"true": "On: a player who stays is drained to death.", "false": "Off: the drain stops at half a heart."},
     "officers_enchant_equipment": {"true": "On: Officers' equipment can be enchanted.", "false": "Off: Officers' equipment cannot be enchanted."},
-    "pocket_computers_per_team": {"0": "Now 0: a team may hold any number of pocket computers."},
     "raid_types": {
         "shamble": "Zombies, joined by husks in a second wave. The first raid a young colony sees.",
         "crawl": "Spiders and cave spiders, in one wave: they come over walls.",
@@ -578,6 +584,7 @@ SAYS: dict[str, dict[str, str]] = {
     "allied_victory": {"true": "On: allied teams share a win.", "false": "Off: one team wins alone, even among allies."},
     "joint_winners": {"score": "The allied team with the most points wins.", "sudden_death": "The allied teams fight it out."},
     "capturable_turtles": {"true": "On: a turtle can be captured by another team.", "false": "Off: a turtle always stays its team's."},
+    "pocket_computers": {"true": "On: one for each player.", "false": "Off: none can be crafted, picked up or carried."},
     "backups": {"off": "Off: the world is never backed up by itself.", "play": "A backup is taken after every so many hours of play.",
                 "daily": "Backups are taken at set times every day."},
     "map_pull": {"on": "The maps are fetched, and kept up to date as the players play.", "off": "Never: the app shows no maps."},
@@ -597,7 +604,7 @@ def described(f: Field) -> str:
 # the mod's numbers (world/SystemSettings.java) less the ones it locks once the game has started.
 # tests/test_setup.py reads the mod's source and fails when this disagrees with it.
 LIVE = {"view_distance", "simulation_distance", "active_chunks_per_team", "max_active_citizens", "computer_ms_per_tick",
-        "computers_per_team", "turtles_per_team", "pocket_computers_per_team", "geo_scanners_per_team", "environment_detectors_per_team",
+        "computers_per_team", "turtles_per_team", "geo_scanners_per_team", "environment_detectors_per_team",
         "geo_scans_per_minute_per_team", "environment_scans_per_minute_per_team"}
 # The settings a host is meant to be able to change once the world is created: the Changeable column of the
 # Set up game page. The rule: what teams and players build, plan or program against is fixed (who is in the
@@ -605,7 +612,7 @@ LIVE = {"view_distance", "simulation_distance", "active_chunks_per_team", "max_a
 # runs, or how hard it is, can be changed. This is the design. The mod applies LIVE of it today; nothing
 # else reaches a world that is already running yet.
 CHANGEABLE = LIVE | {
-    "max_players", "max_starting_spectators", "new_players",
+    "max_players", "max_starting_spectators", "new_players", "daily_declarations", "player_daily_post_limit",
     "difficulty", "starving_to_death", "insomnia_days", "sleeping_percentage",
     "mob_difficulty_cap", "difficulty_per_day", "raid_difficulty",
     "raids", "raid_types", *(f"{raid}_{rule}" for raid in RAID_DEFAULTS for rule in RAID_RULES), "raid_nights_average", "raid_nights_minimum", "max_raiders", "raiders_break_blocks", "raiders_break_doors",
@@ -615,6 +622,11 @@ CHANGEABLE = LIVE | {
     "scheduled_downtime", "downtime_at", "downtime_hours",
 }
 assert LIVE <= CHANGEABLE <= set(FIELDS)
+# The changeable settings the app keeps by itself, reading the submitted setup each time (events.py): a
+# change counts from then on with nothing sent to the game. Left out of the setup's stamp like LIVE, so
+# changing one does not hold the game.
+APP = {"daily_declarations", "player_daily_post_limit"}
+assert APP <= CHANGEABLE - LIVE
 # written by game_json itself, from other fields, and not straight from their own value
 DERIVED = {"tiebreak", "backup_at", "backups_per_day"}
 # a team's own files, kept by teamfiles.py: the team names each by its id there and its file name
@@ -882,9 +894,9 @@ def stamp_of(values: dict) -> str:
     """A setup's stamp: a short word that is the same for the same setup and changes when any of it does
     that a world has to be restarted for. The game keeps the stamp of the setup it runs and sends it with
     its heartbeat (game.py). The settings a running world is handed as they change (LIVE, livesettings.py)
-    are left out: changing one does not hold the game."""
+    and the ones the app keeps by itself (APP) are left out: changing one does not hold the game."""
     setup = game_json(values)
-    for name in LIVE:
+    for name in LIVE | APP:
         *parents, last = FIELDS[name].path.split(".")
         into = setup
         for part in parents:

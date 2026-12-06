@@ -18,15 +18,15 @@ def test_the_host_changes_a_running_worlds_settings_in_the_app(client):
     assert beat()["setup_current"] is True
 
     # the game runs: each change is an order, the setup the world would take holds it, and the game is not held
-    changed = client.put("/api/game/settings", json={"values": {"view_distance": 12, "pocket_computers_per_team": 0}}).json()
+    changed = client.put("/api/game/settings", json={"values": {"view_distance": 12, "geo_scanners_per_team": 0}}).json()
     assert changed["sent"] == 2 and changed["running"] and changed["restart"] is False
     assert {each["id"]: each["value"] for each in changed["settings"]}["view_distance"] == 12
     answer = beat()
     assert answer["setup_current"] is True
-    assert [(order["kind"], order["setting"], order["value"]) for order in answer["orders"]] == [("setting", "view_distance", 12), ("setting", "pocket_computers_per_team", 0)]
+    assert [(order["kind"], order["setting"], order["value"]) for order in answer["orders"]] == [("setting", "view_distance", 12), ("setting", "geo_scanners_per_team", 0)]
     game = client.get("/api/game/pairing/setup", headers=headers).json()
     assert game["stamp"] == stamp and game["setup"]["system"]["view_distance"] == 12
-    assert game["setup"]["system"]["team_limits"]["pocket_computers_per_team"] == "unlimited"
+    assert game["setup"]["system"]["team_limits"]["geo_scanners_per_team"] == "unlimited"
     saved = client.get("/api/game/setup").json()
     assert saved["choices"]["view_distance"] == 12 and saved["submitted_is_draft"] is True
 

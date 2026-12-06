@@ -75,7 +75,7 @@ def test_a_team_sees_what_it_has_of_what_is_limited(client):
         {"kind": "hivemind", "name": "HiveMind", "count": 1, "limit": 1}, {"kind": "hive_components", "name": "HiveMind components made", "count": 1, "limit": 4},
         {"kind": "modules", "name": "Modules fitted", "count": 2, "limit": 21},
         {"kind": "computer", "name": "Computers (all kinds)", "count": 3, "limit": 8}, {"kind": "chest", "name": "Team chests", "count": 2, "limit": None},
-        {"kind": "pocket_computer", "name": "Pocket computers (all kinds)", "count": 2, "limit": 4}, {"kind": "something_new", "name": "Something new", "count": 1, "limit": 1}]
+        {"kind": "pocket_computer", "name": "Pocket computers (one a player)", "count": 2, "limit": 4}, {"kind": "something_new", "name": "Something new", "count": 1, "limit": 1}]
     # a game that says nothing of what is placed (older than mod 2.45.0, or not restarted since): the hive's lines alone
     blues = casey.get("/api/game/teams/2/limits").json()
     assert not blues["counted"] and [(each["kind"], each["count"]) for each in blues["limits"]] == [("hivemind", 0), ("hive_components", 1), ("modules", 0)]

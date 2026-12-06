@@ -501,6 +501,9 @@ async function submit() {
   // what is left is creating the world, which needs the key: an app that has none gets its first here
   await look();
   if (game.value && !game.value.has_key) await makeKey();
+  // a world that exists keeps its key: it takes the new setup when it restarts, and is held until then
+  const world = game.value?.world;
+  if (world) said.value = `Submitted. ${world.name || "The world"} takes what changed when it restarts${world.online ? " (its game is held until then, unless only live settings changed)" : ""}. Its pairing key stays the same.`;
   await nextTick();
   keyBox.value?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -658,7 +661,8 @@ onMounted(() => {
         This world is created, so most of its setup is fixed: what teams and players build and plan against. A
         <span class="tick">✓</span> under Changeable marks what can still be changed; everything else is greyed out.
         <strong>Save changes</strong> sends what you changed. The distances and the limits on computers, turtles and scanners reach a running
-        game within seconds; anything else is taken when the world restarts, and its game is held until then.
+        game within seconds, and the daily limits on declarations and posts count at once; anything else is taken when the world restarts, and its game
+        is held until then.
         <RouterLink to="/">Back to the home page</RouterLink>
       </p>
       <p v-else-if="form && choices">
@@ -988,7 +992,7 @@ onMounted(() => {
             <span v-else-if="savedAt" class="hint">Draft saved {{ new Date(savedAt).toLocaleString() }}</span>
             <span v-else class="hint">Nothing saved yet: these are the starting values.</span>
             <span v-if="submittedAt && (!submittedIsDraft || changed)" class="hint">· differs from the setup submitted {{ new Date(submittedAt).toLocaleString() }}</span>
-            <span v-else-if="submittedAt && said !== 'Submitted'" class="hint">· submitted {{ new Date(submittedAt).toLocaleString() }}</span>
+            <span v-else-if="submittedAt && !said.startsWith('Submitted')" class="hint">· submitted {{ new Date(submittedAt).toLocaleString() }}</span>
           </div>
         </div>
       </form>

@@ -183,6 +183,7 @@ onUnmounted(() => stop());
         <span class="badge">Host</span>
       </RouterLink>
       <nav aria-label="Pages">
+        <RouterLink to="/moderation" active-class="active">Moderation</RouterLink>
         <RouterLink to="/wiki" :class="{ active: inWiki }">Wiki</RouterLink>
       </nav>
       <div v-if="hosted" class="game" :class="hosted.kind" role="status" :title="freezeProblem || 'Right-click to choose the active world'" @contextmenu.prevent="openWorlds">

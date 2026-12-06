@@ -150,7 +150,7 @@ name and is not compiled against. Not done: the other dimensions, the night, cav
 a player who is offline when the maps are asked for (they are asked the next time).
 
 Since 2.36.0 a player's map is also fetched when it is first drawn, without waiting for those hours. Each
-player is asked for the whole of theirs once: two minutes into their first time in the running game (twelve
+player is asked for the whole of theirs once: as soon as they are in the running game, within ten seconds since 2.52.0 (two minutes in before that: twelve
 of the looks `MapPull` takes every ten seconds, counted only while the game is not held), which is kept in
 the world by the player's id. A game asked before JourneyMap has saved a tile looks again every ten
 seconds, for up to half an hour, and answers once there is one. Not where the setup's `map_pull` is off.
@@ -163,6 +163,11 @@ Since 2.47.0 that is all the setup says of it: `map_pull` is `on` or `off`, with
 setting is Yes or Never). A setup from before, with `play` or `real` and `map_pull_hours`, is read as it
 was, and its world still asks every player at once on those hours as well; a mod older than 2.47.0 given
 today's `on` fetches nothing, as it finds no hours.
+
+Since 2.52.0 a place the host adds to the setup of a world that already exists (a name under a team's
+places kept, or a team's named leader) is given when the world restarts with that setup: a player who is
+on another team by then, or watching, is moved to the team that now keeps a place for them. Before, a
+place was only given to a player on no team as they joined. A place that was kept already moves nobody.
 
 Since 2.51.0 what a spawner's mobs give counts for nothing in the scores. `Earned` marks a mob that a
 spawner or a trial spawner made, and the experience orbs it drops; a player's `xp_earned` is every orb they
@@ -199,9 +204,10 @@ held is told, and stays told when it is gone.
 
 Since 2.45.0 the app is told what each team has of everything it may have only so many of (`limits` in a
 team's holdings: for each `TeamLimits.Kind` its count and its limit, 0 for none), which the app's Team page
-shows. `TeamTests` checks every kind is told. Since 2.46.0 the list ends with the two things a team may
-hold only so many of, counted wherever its players carry them: pocket computers (`PocketLimit`) and Potions
-of Trespass (`TrespassLimit`).
+shows. `TeamTests` checks every kind is told. Since 2.46.0 the list ends with Potions of Trespass
+(`TrespassLimit`), counted wherever the team's players carry them, and pocket computers (`PocketLimit`):
+since 2.54.0 how many of the team's players have theirs, of how many players, left out where pocket
+computers are off.
 
 Since 2.44.0 a HiveMind component is made by a player's hand and no other way. The four recipes are of a
 kind of their own, `hivecraft:hand_crafted` (`hive/HandCraftedRecipe`: a shaped recipe, written as one),
@@ -314,13 +320,89 @@ taken from. A team at its number can make no more: one cannot be placed, taken f
 (`mixin/CraftedLoaderMixin`: the turtle stays in the result slot), or made by a turtle fitting the
 controller to itself. Not done: a loader over the number that already stands is left to load.
 
+## Cameras
+
+Since 2.55.0 (`camera/Cameras`, `camera/CameraRecipe`): three items for the app's Social page, each one to a
+slot and needing no power. A **digital camera** (iron ingots round a stone button, a glass pane, an amethyst
+shard and redstone), a **selfie stick** (an iron nugget, a stick and leather on a diagonal), and the two
+together, a **selfie camera**: a camera and a stick anywhere in a grid make one, and one alone in a grid
+comes apart again, the camera taken and the stick left in the grid. A stick has a length, 1 to 3, which is
+how far it reaches (3, 5 and 8 blocks): a stick or a selfie camera with two wooden sticks is one longer, and
+a selfie camera keeps the length of the stick it was made with (the item's custom data,
+`hivecraft_stick_length`). Recipe books list the first two recipes only, so each item's tooltip says the
+rest. Every starting kit but the minimal one has a selfie camera (`world/FirstStart`). `CameraTests` checks
+the recipes and the kits. The pictures are drawn by `tools/camera_textures.py`.
+
+Since 2.56.0 using a camera opens its **viewfinder** (`client/Viewfinder`), on the player's own game. It is
+no screen: the player still looks and walks about, with nothing of the game's own drawn over its picture.
+Scroll zooms (1 to 8 times); R is the next filter (none, warm, mono, sepia, vivid, night: the viewfinder
+only tints the view to say which, the photo gets the real one); F, with a selfie camera, flips to the
+player seen from the end of the stick (the game's own view from the front), where the up and down keys set
+how far out the stick is held, up to its reach; a left click takes the photo; a right click or Esc closes it.
+A photo is the game's picture with nothing over it, made no wider than 854 pixels, with the filter worked
+in. It is shown to its player at once (`client/PhotoScreen`), who may write a caption and **Save to reel**,
+**Save and post** (since 2.58.0: it is kept in the reel and put on the app's feed for every team, where the
+player may post now) or Discard. The server tells the player in chat how it went, from the app's answer:
+saved, saved and posted, or saved and not posted with the app's reason (their posts for today are made, or
+the host has stopped them). A saved photo goes to the server as a JPEG in
+pieces (`net/PhotoPayload`), is put together there (`camera/Photos`) and handed to the app
+(PUT /api/game/pairing/reel/{player}), which keeps it in that player's reel (the app's Social page). The
+server takes a photo only from a player who carries a camera, one at a time and a second apart, and a
+world with no link to the app takes none and says so. `CameraTests` checks the pieces; the viewfinder and
+the screen are a game's window's, which no test here opens. Since 2.57.0 JourneyMap's minimap is not drawn
+while a viewfinder is open (`mixin/JourneyMapViewfinderMixin`): it is drawn apart from the game's own marks,
+and sat over the viewfinder's top right corner.
+
+Since 2.61.0 the viewfinder's keys are its own while it is open (`mixin/ViewfinderKeysMixin`, on the game's
+first hearing of a key): R, F, V, up and down do nothing else then. In the pack R also reloaded the
+shaders (Iris), V opened a backpack (which closed the viewfinder) or changed a Mekanism helmet's mode, and
+F swapped hands; nearly every letter there is bound to something, so other letters would have clashed as
+well. The keys that would spoil a shot do nothing while it is open: drop, and change the view. The stick
+is set with up and down, where it was shift and scroll, which made the player sneak.
+
+Since 2.59.0 a photo can be **drawn on** before it is saved, on the same screen: a brush (six colours,
+three sizes, drawn with the mouse held down), text (written in a box, then put where the photo is clicked;
+drawn by the computer's own letters, since the game draws letters to the screen only), stickers (a smile,
+a heart, a star, a fire, a skull: small pictures of the mod's own, not the computer's emoji, which Java
+cannot draw in colour) and Undo, eight steps back. What is drawn is part of the photo that is saved.
+
+Since 2.59.0 too a camera takes **clips**: V in the viewfinder switches between photos and clips, a click
+starts one and a click stops it, and it stops by itself after ten seconds. A clip is the game's picture
+taken ten times a second, each frame made 427 pixels wide with the filter worked in (`camera/Clips`).
+Nothing in a game writes a real video, so a clip is its frames, each a JPEG, in one file of the mod's own
+laying out, which the app's Social page plays by drawing them one after another. It is shown to its player
+playing over and over, with a caption and the same three buttons; it cannot be drawn on. It is sent as a
+photo is, 3 MB at most, and since 2.60.0 is always made to fit: the frames are written smaller and smaller,
+and if the smallest is still too much, with every second frame left out, then two of every three, and so
+on. A clip too busy to send whole is sent rougher or jerkier, never thrown away; if this computer cannot
+write a JPEG at all, the player is told in chat. `CameraTests`
+checks the file; the recording and the drawing are a game's window's, which no test here opens.
+
 ## Pocket computers
 
-Since 2.31.0 (`world/PocketLimit`, kept as `hivecraft_pockets.dat`). A team may hold
-`pocket_computers_per_team` pocket computers (0 = no limit; the host can change it while the world runs),
-counted as the Potion of Trespass is: in its players' inventories and backpacks and its team chest, an
-offline player holding what they left with. A team at the limit picks up no more, and what its players
-carry over it is dropped at their feet within a second.
+Since 2.54.0 (`world/PocketLimit`, kept as `hivecraft_pocket_owners.dat`) pocket computers are in the game
+or not (`hivecraft.pocket_computers` in the setup; on unless it says off; fixed once the world is created),
+and where they are each player has **one**. It is theirs: the player who crafts it, or the first with none
+of their own to carry one that is nobody's yet. Whose it is is written on the item (its custom data,
+`hivecraft_pocket_owner`). While a player has theirs they can craft no other (`mixin/CraftedLoaderMixin`:
+it stays in the result slot; fitting an upgrade to theirs, or making theirs advanced, is not another) and
+carry no other: one that is nobody's or another player's is not picked up, and is dropped at their feet
+within a second however else it reached them. A player may craft another once theirs is **destroyed**:
+burnt or blown up where it lies (`mixin/PocketDestroyedMixin`), fallen out of the world, left on the ground
+until it is gone, or used up in a recipe (the API Module, smart glasses). One in a chest is still theirs.
+A pocket computer is made, and used up, **by a player's hand alone** (`mixin/PocketByHandMixin`, on the
+game's own recipe lookups; `hive/HandCraft` says whether a player is crafting, as it does for the HiveMind's
+components): a crafter block, a turtle, an autocrafter or a mechanical crafter finds no recipe that makes
+a pocket computer or takes one, and nor does another mod's crafting grid, though a player works it. So
+none is made that is nobody's, and none is used up without the game seeing whose it was.
+What the game still cannot see go (a command clearing it) leaves the player with one
+on the books: the host frees them with `/hivecraft pocket release <player>`. Where pocket computers are
+off, none can be crafted, picked up or carried. A player in creative mode is held to nothing, and a world
+with no setup has no rule. A pocket computer needs no power; the pack's recipe for one takes a diamond
+battery (`pack/kubejs`, `hive:pocket_computer_normal` and `_advanced`).
+
+Before 2.54.0 (since 2.31.0) a team could hold `pocket_computers_per_team` of them, counted wherever its
+players carried them; that setting is gone, and a setup that still has it is read without it.
 
 ## The Potion of Trespass
 
@@ -401,7 +483,7 @@ Core's bucket is not taken, and the pack hides it.
 | --- | --- | --- | --- |
 | HiveMind | glass, ender modem, glass | Power Component, bucket of experience, Computer Component | Storage Component, spawner, Peripheral Component |
 | Power Component | glass, elite control circuit, glass | lava bucket, energy detector, lava bucket | three heat generators |
-| Computer Component | glass, elite control circuit, glass | wired modem (block), advanced monitor, wired modem (block) | advanced pocket computer, advanced computer, advanced pocket computer |
+| Computer Component | glass, elite control circuit, glass | wired modem (block), advanced monitor, wired modem (block) | computer, advanced computer, computer |
 | Storage Component | glass, elite control circuit, glass | crafting grid, controller, RS bridge | 64k storage disk, disk drive (Refined Storage's), 64k storage disk |
 | Peripheral Component | glass, elite control circuit, glass | block reader, player detector, chat box | geo scanner, colony integrator, environment detector |
 | Module Casing | steel, glass, steel | glass, advanced control circuit, glass | steel, wired modem, steel |
@@ -411,7 +493,7 @@ A module is its signature item above its casing, with the same item on either si
 
 | Module | Casing | Signature | Either side |
 | --- | --- | --- | --- |
-| RC | basic | advanced turtle | wireless modem |
+| RC | basic | turtle | wireless modem |
 | Chat | basic | chat box | speaker |
 | Player | basic | player detector | observer |
 | Inventory | basic | Backpack Manager (below) | inventory manager |
@@ -636,7 +718,7 @@ heartbeat's answer; the team zones stand the setup's distance apart and the stan
 be; a hive has land, the Energized Enchanting Table goes only on it and only once, and a team with no hive
 places no town hall; the colony drain's rules are read and a drain that cannot kill stops at half a heart;
 only a leader claims and loads, and only so much; a turtle keeps its team until a hive captures it and a
-captured loader counts for the team it was taken from; and a team is held to its pocket computers. Not
+captured loader counts for the team it was taken from; and a player is held to their one pocket computer. Not
 covered, for want of a colony and of a player who can join the test server: a colony taken down off hive
 land, a player drained or put out by standing in one, FTB Chunks refusing a claim on its own screen, a
 loader refused from a crafting grid or at placing, and a player put at their start.

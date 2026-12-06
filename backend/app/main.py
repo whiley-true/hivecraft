@@ -21,6 +21,7 @@ from .players import router as players_router
 from .presets import router as presets_router
 from .scores import router as scores_router
 from .setup import router as setup_router
+from .social import router as social_router
 from .teamfiles import router as teamfiles_router
 from .teamlook import router as teamlook_router
 from .teams import router as teams_router
@@ -43,6 +44,7 @@ app.include_router(maps_router)
 app.include_router(waypoints_router)
 app.include_router(scores_router)
 app.include_router(events_router)
+app.include_router(social_router)
 app.include_router(performance_router)
 app.include_router(presets_router)
 app.include_router(wiki_router)
