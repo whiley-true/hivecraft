@@ -13,8 +13,8 @@ nobody until the game has ended:
   photos      where each photo and clip of a reel was taken (social.ReelPhoto)
   moments     what else happened to a player somewhere (Moment: the heartbeat's "moments", mod 2.71.0): a
               death in detail (its cause, its killer, the items and levels lost), the return to where they
-              died, a near miss (down to a heart or less, and alive), and every first: an advancement
-              earned, a first jetpack flight
+              died, a near miss (down to a heart or less, and alive), and a first: a first jetpack flight
+              (the game has had no advancements since mod 2.73.0: one told by an older mod is not kept)
   maps        how each team's map grew: a copy of each tile a player brought the team, one for each day of
               the world it changed on (MapHistory; the day map only)
 
@@ -182,12 +182,12 @@ class Killed(Where):
 class Happened(BaseModel):
     """A moment as a heartbeat says it (mod/…/world/RecordTracker.java)."""
 
-    id: str = Field(min_length=1, max_length=120, description="Its own id, made by the game, or what it is the only one of (\"first:Alex:minecraft:story/mine_diamond\"): the app takes one only once.")
+    id: str = Field(min_length=1, max_length=120, description="Its own id, made by the game, or what it is the only one of (\"first:Alex:jetpack\"): the app takes one only once.")
     kind: str = Field(pattern="^(death|return|near_miss|first)$", description='"death", "return" (back where they died), "near_miss" or "first".')
     player: str = Field(min_length=1, max_length=40)
     text: str = Field(min_length=1, max_length=300, description="What happened, in a line.")
     place: dict | None = Field(default=None, description='Where: "dimension", "x", "y", "z".')
-    data: dict = Field(default={}, description='What else is known. A death: "cause", "killer", "items", "levels". A return: "death" (the death\'s id) and "ticks". A near miss: "health", "cause". A first: "what" (an advancement\'s id, or "jetpack") and "title".')
+    data: dict = Field(default={}, description='What else is known. A death: "cause", "killer", "items", "levels". A return: "death" (the death\'s id) and "ticks". A near miss: "health", "cause". A first: "what" ("jetpack": a first jetpack flight, the only first there is; one of an advancement, which a mod before 2.73.0 told, is not kept) and "title".')
 
 
 def team_of(teams: list[dict], name: str | None) -> int | None:
@@ -205,53 +205,21 @@ def place_of(place) -> Where | None:
         return None
 
 
-def world_time_at(db: Session, world_id: str, earned_at) -> tuple[int, int] | None:
-    """The day of the world, and the ticks into it, that it was at a moment by the clock on the wall: worked
-    out from the scores, which have been written down with both every five minutes of the game running since
-    the world began. None for a moment that cannot be read, or a world with no score written down."""
-    from .scores import ScorePoint  # scores.py is built beside this module
-
-    try:
-        earned = aware(datetime.fromisoformat(str(earned_at).replace("Z", "+00:00")))
-    except ValueError:
-        return None
-    before = db.execute(select(ScorePoint.at, ScorePoint.day, ScorePoint.time).where(ScorePoint.world_id == world_id, ScorePoint.day.is_not(None), ScorePoint.at <= earned)
-                        .order_by(ScorePoint.at.desc()).limit(1)).first()
-    if before is None:  # earned before the first score was written down: the world was then at its beginning
-        first = db.execute(select(ScorePoint.day, ScorePoint.time).where(ScorePoint.world_id == world_id, ScorePoint.day.is_not(None)).order_by(ScorePoint.at).limit(1)).first()
-        return (first[0], first[1] or 0) if first else None
-    at, day, time = before
-    ticks = (day - 1) * DAY_TICKS + (time or 0)
-    # between two scores the world's time is taken to have passed evenly: none of it where the game was held
-    after = db.execute(select(ScorePoint.at, ScorePoint.day, ScorePoint.time).where(ScorePoint.world_id == world_id, ScorePoint.day.is_not(None), ScorePoint.at > earned)
-                       .order_by(ScorePoint.at).limit(1)).first()
-    if after is not None:
-        later = (after[1] - 1) * DAY_TICKS + (after[2] or 0)
-        whole = (aware(after[0]) - aware(at)).total_seconds()
-        if later > ticks and whole > 0:
-            ticks += int((later - ticks) * (earned - aware(at)).total_seconds() / whole)
-    return ticks // DAY_TICKS + 1, ticks % DAY_TICKS
-
-
 def take_moments(db: Session, link: GameLink, moments: list[dict], teams: list[dict], clock: dict) -> None:
-    """Keeps the moments a heartbeat carries, each once (not committed). One that happened before the game
-    could say so (an advancement from before mod 2.71.0, told with when it was earned by the clock on the
-    wall) is given the day of the world it was then, as the scores have it."""
+    """Keeps the moments a heartbeat carries, each once (not committed). The only first is a first jetpack
+    flight: the game has no advancements (mod 2.73.0), and one an older mod tells is not kept."""
     for one in moments:
         try:
             said = Happened.model_validate(one)
         except ValidationError:
+            continue
+        if said.kind == "first" and said.data.get("what") != "jetpack":
             continue
         if db.scalar(select(Moment.id).where(Moment.world_id == link.world_id, Moment.key == said.id).limit(1)) is not None:
             continue
         place = place_of(said.place) if said.place else None
         where = {"dimension": place.dimension, "x": place.x, "y": place.y, "z": place.z} if place is not None else {}
         day, time = clock.get("day"), clock.get("time")
-        if said.data.get("earned_at"):
-            then = world_time_at(db, link.world_id, said.data["earned_at"])
-            if then is not None:
-                day, time = then
-                said.data["estimated"] = True
         data = json.dumps(said.data)
         db.add(Moment(world_id=link.world_id, key=said.id, kind=said.kind, player=said.player, team=team_of(teams, said.player), text=said.text, data=data if len(data) <= 4000 else None,
                       day=day, time=time, at=now(), **where))
@@ -546,7 +514,7 @@ def stats(link: GameLink = Depends(reading), db: Session = Depends(session)) -> 
 
 
 class Mark(BaseModel):
-    kind: str = Field(description='"death", "boss", "travel" (an event of the timeline), "kill" (a mob killed), "player_kill", "photo", "clip", "near_miss" (down to a heart or less, and alive) or "first" (an advancement earned, a first jetpack flight).')
+    kind: str = Field(description='"death", "boss", "travel" (an event of the timeline), "kill" (a mob killed), "player_kill", "photo", "clip", "near_miss" (down to a heart or less, and alive) or "first" (a first jetpack flight).')
     text: str = Field(description="What happened, in a line.")
     player: str | None
     team: int | None
@@ -674,7 +642,7 @@ class MomentOut(BaseModel):
     tick: int | None = Field(description="The moment of the world: ticks since the morning of day 1.")
     day: int | None
     at: datetime
-    data: dict = Field(description='What else the game said. A death: "cause" (the kind of damage), "killer" (what or who, or null), "items" (how many items they carried) and "levels" (their experience levels); and, once they have been back within 30 minutes, "return_ticks" (how long that took). A near miss: "health", "cause". A first: "what" (an advancement\'s id, or "jetpack") and "title".')
+    data: dict = Field(description='What else the game said. A death: "cause" (the kind of damage), "killer" (what or who, or null), "items" (how many items they carried) and "levels" (their experience levels); and, once they have been back within 30 minutes, "return_ticks" (how long that took). A near miss: "health", "cause". A first: "what" ("jetpack": a first jetpack flight, the only first there is; one of an advancement, which a mod before 2.73.0 told, is not kept) and "title".')
 
 
 class Moments(BaseModel):
@@ -685,8 +653,8 @@ class Moments(BaseModel):
 def moments(link: GameLink = Depends(reading), db: Session = Depends(session)) -> Moments:
     """For whoever may read the record: every death with what caused it, who or what killed, what the player
     carried and how long they took to get back to the spot; every time a player was down to a heart or less
-    and lived; and every first: each advancement a player earned, and their first jetpack flight. Since mod
-    2.71.0."""
+    and lived; and every first, which is each player's first jetpack flight (the game has no advancements).
+    Since mod 2.71.0."""
     try:
         rows = db.scalars(select(Moment).where(Moment.world_id == link.world_id).order_by(Moment.id)).all()
     except SQLAlchemyError as problem:

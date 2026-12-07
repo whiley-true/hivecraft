@@ -1,14 +1,9 @@
 package com.whileytrue.hivecraft.world;
 
 import com.google.gson.JsonObject;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.advancements.AdvancementHolder;
-import net.minecraft.advancements.AdvancementProgress;
-import net.minecraft.advancements.CriterionProgress;
-import net.minecraft.advancements.DisplayInfo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -25,7 +20,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
-import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
@@ -52,9 +46,8 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
  *                 (none where the world keeps inventories) and their levels
  *   return        back within 8 blocks of where they died, inside half an hour: how long it took
  *   near_miss     hurt down to a heart or less, and alive. One until they are back above three hearts
- *   first         every advancement a player earns that has a name to show. The ones a player earned
- *                 before this was counted are told once when they next join, with the day they were
- *                 earned by the clock on the wall ("earned_at"), since the world's own day is not kept
+ *   first         a first jetpack flight, above. Until mod 2.72.0 every advancement a player earned was
+ *                 one too; the game has none to earn since 2.73.0 (mixin/NoAdvancementsMixin)
  */
 public final class RecordTracker {
     private static final String KEPT = "hivecraft_record";
@@ -81,8 +74,7 @@ public final class RecordTracker {
     public static void register() {
         NeoForge.EVENT_BUS.addListener(RecordTracker::tick);
         NeoForge.EVENT_BUS.addListener(RecordTracker::hurt);
-        NeoForge.EVENT_BUS.addListener(RecordTracker::earned);
-        NeoForge.EVENT_BUS.addListener(RecordTracker::joined);
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> NOW.remove(event.getEntity().getUUID()));
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> NOW.remove(event.getEntity().getUUID()));
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player && (event.getFrom() == Level.NETHER || event.getTo() == Level.NETHER)) add(player, "portal_uses", 1);
@@ -262,49 +254,5 @@ public final class RecordTracker {
         kept.putLong("death_tick", player.level().getGameTime());
         kept.putLong("underground_ticks", 0);
         keep(player, kept);
-    }
-
-    private static void earned(AdvancementEvent.AdvancementEarnEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && counts(player)) first(player, event.getAdvancement(), null);
-    }
-
-    /** An advancement a player has earned, as a moment: only one with a name to show. @param when when it was earned, where that was before now; else null */
-    private static void first(ServerPlayer player, AdvancementHolder advancement, Instant when) {
-        DisplayInfo shown = advancement.value().display().orElse(null);
-        if (shown == null) return; // a recipe unlocked, or the root of nothing
-        String name = player.getGameProfile().getName();
-        String title = shown.getTitle().getString();
-        JsonObject data = new JsonObject();
-        data.addProperty("what", advancement.id().toString());
-        data.addProperty("title", title);
-        data.addProperty("rank", shown.getType().getSerializedName());
-        if (when != null) data.addProperty("earned_at", when.toString());
-        GameRecord.moment(key(name, advancement.id().toString()), "first", name, name + " earned " + title, when == null ? GameRecord.place(player) : null, data);
-    }
-
-    /** What makes a first the only one of its kind: the player and what it is. */
-    public static String key(String player, String what) {
-        String key = "first:" + player + ":" + what;
-        return key.length() > 120 ? key.substring(0, 120) : key;
-    }
-
-    /** A player who joins is told to the app with what they had earned before this was counted, once. */
-    private static void joined(PlayerEvent.PlayerLoggedInEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || !counts(player)) return;
-        NOW.remove(player.getUUID());
-        CompoundTag kept = kept(player);
-        if (kept.getBoolean("firsts_told")) return;
-        kept.putBoolean("firsts_told", true);
-        keep(player, kept);
-        for (AdvancementHolder advancement : player.server.getAdvancements().getAllAdvancements()) {
-            AdvancementProgress progress = player.getAdvancements().getOrStartProgress(advancement);
-            if (!progress.isDone()) continue;
-            Instant when = Instant.EPOCH;
-            for (String criterion : progress.getCompletedCriteria()) {
-                CriterionProgress one = progress.getCriterion(criterion);
-                if (one != null && one.getObtained() != null && one.getObtained().isAfter(when)) when = one.getObtained();
-            }
-            first(player, advancement, when);
-        }
     }
 }

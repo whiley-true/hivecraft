@@ -157,14 +157,16 @@ def test_deaths_in_detail_near_misses_and_firsts_are_kept_once(client):
     headers = key(client)
     submit(client)
     death = {"id": "d1", "kind": "death", "player": "Alex", "text": "Alex fell from a high place", "place": HOME, "data": {"cause": "minecraft:fall", "killer": None, "items": 212, "levels": 17}}
-    first = {"id": "first:Alex:minecraft:story/mine_diamond", "kind": "first", "player": "Alex", "text": "Alex earned Diamonds!", "place": HOME, "data": {"what": "minecraft:story/mine_diamond", "title": "Diamonds!"}}
-    beat(client, headers, clock={"day": 6, "time": 10}, moments=[death, first, {"id": "n1", "kind": "near_miss", "player": "Casey", "text": "Casey was down to half a heart", "place": HOME, "data": {"health": 1}},
+    first = {"id": "first:Alex:jetpack", "kind": "first", "player": "Alex", "text": "Alex took off with a jetpack for the first time", "place": HOME, "data": {"what": "jetpack", "title": "First jetpack flight"}}
+    # the game has no advancements: one an older mod tells is not kept
+    earned = {"id": "first:Alex:minecraft:story/mine_diamond", "kind": "first", "player": "Alex", "text": "Alex earned Diamonds!", "place": HOME, "data": {"what": "minecraft:story/mine_diamond", "title": "Diamonds!"}}
+    beat(client, headers, clock={"day": 6, "time": 10}, moments=[death, first, earned, {"id": "n1", "kind": "near_miss", "player": "Casey", "text": "Casey was down to half a heart", "place": HOME, "data": {"health": 1}},
                                                                  {"id": "x", "kind": "nonsense", "player": "Alex", "text": "?"}])
     beat(client, headers, moments=[death, first, {"id": "r1", "kind": "return", "player": "Alex", "text": "Alex got back", "data": {"death": "d1", "ticks": 2400}}])
     client.put("/api/game/record/ended", json={"ended": True})
     kept = client.get("/api/game/record/moments").json()["moments"]
     assert [(one["kind"], one["player"], one["team"], one["day"]) for one in kept] == [("death", "Alex", 1, 6), ("first", "Alex", 1, 6), ("near_miss", "Casey", 2, 6)]
-    assert kept[0]["data"] == {"cause": "minecraft:fall", "killer": None, "items": 212, "levels": 17, "return_ticks": 2400} and kept[1]["data"]["title"] == "Diamonds!"
+    assert kept[0]["data"] == {"cause": "minecraft:fall", "killer": None, "items": 212, "levels": 17, "return_ticks": 2400} and kept[1]["data"]["title"] == "First jetpack flight"
     assert sorted(mark["kind"] for mark in client.get("/api/game/record/marks").json()["marks"]) == ["first", "near_miss"]
     assert client.get("/api/game/record").json()["counts"]["moments"] == 4
 
@@ -212,23 +214,3 @@ def test_politics_and_social_are_everyones_once_the_game_is_over(client):
     assert (by["Casey"]["reactions_given"], by["Casey"]["appearances"]) == (1, 1)
     assert [(one["player"], one["caption"], one["reactions"]) for one in shown["liked"]] == [("Alex", "Us", 1)]
 
-
-def test_an_advancement_from_before_is_given_the_day_the_world_was_at(client, monkeypatch):
-    headers = key(client)
-    submit(client)
-    real = scores.now
-    beat(client, headers, clock={"day": 3, "time": 1000}, stats=[said(ALEX, "Alex")])  # a score is written down: day 3
-    earlier, between = real() - timedelta(hours=1), real() + timedelta(minutes=2)
-    monkeypatch.setattr(scores, "now", lambda: real() + timedelta(minutes=10))
-    beat(client, headers, clock={"day": 9, "time": 0}, stats=[said(ALEX, "Alex")])  # and another, on day 9
-
-    def first(what, when):
-        return {"id": f"first:Alex:{what}", "kind": "first", "player": "Alex", "text": "Alex earned it", "data": {"what": what, "title": what, "earned_at": when}}
-
-    beat(client, headers, clock={"day": 20, "time": 5}, moments=[first("stone", earlier.isoformat()), first("iron", between.isoformat().replace("+00:00", "Z")), first("odd", "not a time"),
-                                                                 {"id": "first:Alex:now", "kind": "first", "player": "Alex", "text": "Alex earned it", "data": {"what": "now", "title": "now"}}])
-    client.put("/api/game/record/ended", json={"ended": True})
-    kept = {one["data"]["what"]: one for one in client.get("/api/game/record/moments").json()["moments"]}
-    assert (kept["stone"]["day"], kept["stone"]["data"]["estimated"]) == (3, True)  # before any score: the world's first
-    assert kept["iron"]["day"] == 4 and abs(kept["iron"]["tick"] - (49000 + (192000 - 49000) // 5)) < 300  # a fifth of the way from the score before it to the one after
-    assert kept["odd"]["day"] == 20 and "estimated" not in kept["odd"]["data"] and kept["now"]["day"] == 20

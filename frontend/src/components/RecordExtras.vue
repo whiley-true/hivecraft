@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The rest of the game's record, under the plan, the graph and the maps of pages/Record.vue: the firsts
-// (who earned what, and who was first), the deaths in detail, each player's records and habits, who spent
+// (who first flew a jetpack: the game has no advancements), the deaths in detail, each player's records and habits, who spent
 // time with whom, the alliances and declarations, and who photographed and posted the most. All of it is
 // fetched once, when the record is opened.
 import { computed, onMounted, ref } from "vue";
@@ -29,25 +29,13 @@ const short = (id: string | null | undefined) => (id ?? "").split(":").pop()!.re
 const span = (ticks: number) => (ticks >= 72000 ? `${(ticks / 72000).toFixed(1)} h` : ticks >= 1200 ? `${Math.round(ticks / 1200)} min` : `${Math.round(ticks / 20)} s`);
 const clock = (seconds: number) => (seconds >= 3600 ? `${(seconds / 3600).toFixed(1)} h` : seconds >= 60 ? `${Math.round(seconds / 60)} min` : `${seconds} s`);
 const most = (parts: { label: string; share: number }[]) => parts.reduce<{ label: string; share: number } | null>((best, part) => (!best || part.share > best.share ? part : best), null);
-const when = (moment: Moment) => (moment.day !== null ? `Day ${moment.day}` : moment.data.earned_at ? new Date(String(moment.data.earned_at)).toLocaleDateString() : "");
+const when = (moment: Moment) => (moment.day !== null ? `Day ${moment.day}` : "");
 
 // ---------------------------------------------------------------- firsts
 
-const stamp = (moment: Moment) => (moment.data.earned_at ? Date.parse(String(moment.data.earned_at)) : Date.parse(moment.at));
-const firsts = computed(() => moments.value.filter((moment) => moment.kind === "first").sort((a, b) => stamp(a) - stamp(b)));
-// what is worth a race: the steps every team takes sooner or later, in the order a game goes
-const RACE: { what: string; label: string }[] = [
-  { what: "minecraft:story/mine_stone", label: "Stone tools" },
-  { what: "minecraft:story/smelt_iron", label: "Iron" },
-  { what: "minecraft:story/mine_diamond", label: "Diamonds" },
-  { what: "minecraft:story/enchant_item", label: "First enchant" },
-  { what: "minecraft:story/enter_the_nether", label: "The Nether" },
-  { what: "jetpack", label: "Jetpack flight" },
-  { what: "minecraft:nether/obtain_blaze_rod", label: "Blaze rod" },
-  { what: "minecraft:story/enter_the_end", label: "The End" },
-  { what: "minecraft:end/elytra", label: "Elytra" },
-  { what: "minecraft:nether/create_beacon", label: "Beacon" },
-];
+const firsts = computed(() => moments.value.filter((moment) => moment.kind === "first").sort((a, b) => Date.parse(a.at) - Date.parse(b.at)));
+// what is worth a race. The game has no advancements (mod 2.73.0), so the one first it tells is a jetpack flight
+const RACE: { what: string; label: string }[] = [{ what: "jetpack", label: "Jetpack flight" }];
 const race = computed(() =>
   RACE.map((step) => {
     const earned = firsts.value.filter((moment) => moment.data.what === step.what);
@@ -55,18 +43,6 @@ const race = computed(() =>
     return { ...step, first: earned[0] ?? null, byTeam };
   }).filter((step) => step.first),
 );
-const counted = computed(() => {
-  const byPlayer = new Map<string, { player: string; team: number | null; total: number; challenges: number; last: Moment }>();
-  for (const moment of firsts.value) {
-    const one = byPlayer.get(moment.player) ?? { player: moment.player, team: moment.team, total: 0, challenges: 0, last: moment };
-    one.total++;
-    if (moment.data.rank === "challenge") one.challenges++;
-    one.last = moment;
-    byPlayer.set(moment.player, one);
-  }
-  return [...byPlayer.values()].sort((a, b) => b.total - a.total);
-});
-const everyFirst = ref(false);
 
 // ---------------------------------------------------------------- deaths
 
@@ -174,13 +150,10 @@ onMounted(async () => {
 
 <template>
   <section class="card">
-    <div class="row-between card-head">
-      <h2>Firsts</h2>
-      <button v-if="firsts.length" type="button" class="secondary" @click="everyFirst = !everyFirst">{{ everyFirst ? "Hide the full list" : `Every advancement (${firsts.length})` }}</button>
-    </div>
-    <p v-if="!firsts.length" class="muted none">No advancement has been told to the app yet. Each player's are sent the next time they join with mod 2.71.0.</p>
+    <h2>Firsts</h2>
+    <p v-if="!race.length" class="muted none">Nobody has flown a jetpack yet. That is the one first the game tells: it has no advancements.</p>
     <template v-else>
-      <div v-if="race.length" class="table-wrap">
+      <div class="table-wrap">
         <table class="list">
           <thead>
             <tr><th>Milestone</th><th>First of all</th><th v-for="team in teams" :key="team.team"><span class="dot" :style="{ background: HEX[team.colour] }" />{{ team.name }}</th></tr>
@@ -193,24 +166,6 @@ onMounted(async () => {
                 <template v-if="moment">{{ moment.player }} <span class="muted">{{ when(moment) }}</span></template>
                 <span v-else class="muted">not yet</span>
               </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <ul class="chips">
-        <li v-for="one in counted" :key="one.player" :title="`Latest: ${one.last.data.title}`">
-          <span class="dot" :style="{ background: colourOf(one.team) }" /><strong>{{ one.player }}</strong> {{ one.total }} advancements<template v-if="one.challenges">, {{ one.challenges }} of them challenges</template>
-        </li>
-      </ul>
-      <div v-if="everyFirst" class="table-wrap scroll">
-        <table class="list">
-          <thead><tr><th>When</th><th>Player</th><th>Advancement</th><th>From</th></tr></thead>
-          <tbody>
-            <tr v-for="moment in firsts" :key="moment.player + moment.data.what">
-              <td class="muted">{{ when(moment) }}</td>
-              <td><span class="dot" :style="{ background: colourOf(moment.team) }" />{{ moment.player }}</td>
-              <td class="name">{{ moment.data.title }} <span v-if="moment.data.rank === 'challenge'" class="badge warn">challenge</span></td>
-              <td class="muted">{{ String(moment.data.what).split(":")[0] }}</td>
             </tr>
           </tbody>
         </table>

@@ -7586,7 +7586,7 @@
           "record"
         ],
         "summary": "Deaths in detail, near misses and firsts",
-        "description": "For whoever may read the record: every death with what caused it, who or what killed, what the player\ncarried and how long they took to get back to the spot; every time a player was down to a heart or less\nand lived; and every first: each advancement a player earned, and their first jetpack flight. Since mod\n2.71.0.",
+        "description": "For whoever may read the record: every death with what caused it, who or what killed, what the player\ncarried and how long they took to get back to the spot; every time a player was down to a heart or less\nand lived; and every first, which is each player's first jetpack flight (the game has no advancements).\nSince mod 2.71.0.",
         "operationId": "moments_api_game_record_moments_get",
         "parameters": [
           {
@@ -10840,7 +10840,7 @@
             "type": "array",
             "maxItems": 200,
             "title": "Moments",
-            "description": "What else happened to a player, for the game's record (record.py): each with \"id\" (its own, or what it is the only one of), \"kind\" (\"death\": a death in detail, \"return\": back where they died, \"near_miss\": down to a heart or less and alive, \"first\": an advancement earned or a first jetpack flight), \"player\", \"text\" (a line), \"place\" (\"dimension\", \"x\", \"y\", \"z\") and \"data\" (a death: \"cause\", \"killer\", \"items\", \"levels\"; a return: \"death\", \"ticks\"; a near miss: \"health\", \"cause\"; a first: \"what\", \"title\"). Sent until a heartbeat carrying it is answered; the app takes an id once. Shown to nobody until the game has ended. Since mod 2.71.0.",
+            "description": "What else happened to a player, for the game's record (record.py): each with \"id\" (its own, or what it is the only one of), \"kind\" (\"death\": a death in detail, \"return\": back where they died, \"near_miss\": down to a heart or less and alive, \"first\": a first jetpack flight; the game has no advancements since mod 2.73.0, and one an older mod tells is not kept), \"player\", \"text\" (a line), \"place\" (\"dimension\", \"x\", \"y\", \"z\") and \"data\" (a death: \"cause\", \"killer\", \"items\", \"levels\"; a return: \"death\", \"ticks\"; a near miss: \"health\", \"cause\"; a first: \"what\", \"title\"). Sent until a heartbeat carrying it is answered; the app takes an id once. Shown to nobody until the game has ended. Since mod 2.71.0.",
             "default": []
           },
           "results": {
@@ -11967,7 +11967,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "\"death\", \"boss\", \"travel\" (an event of the timeline), \"kill\" (a mob killed), \"player_kill\", \"photo\", \"clip\", \"near_miss\" (down to a heart or less, and alive) or \"first\" (an advancement earned, a first jetpack flight)."
+            "description": "\"death\", \"boss\", \"travel\" (an event of the timeline), \"kill\" (a mob killed), \"player_kill\", \"photo\", \"clip\", \"near_miss\" (down to a heart or less, and alive) or \"first\" (a first jetpack flight)."
           },
           "text": {
             "type": "string",
@@ -12313,7 +12313,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Data",
-            "description": "What else the game said. A death: \"cause\" (the kind of damage), \"killer\" (what or who, or null), \"items\" (how many items they carried) and \"levels\" (their experience levels); and, once they have been back within 30 minutes, \"return_ticks\" (how long that took). A near miss: \"health\", \"cause\". A first: \"what\" (an advancement's id, or \"jetpack\") and \"title\"."
+            "description": "What else the game said. A death: \"cause\" (the kind of damage), \"killer\" (what or who, or null), \"items\" (how many items they carried) and \"levels\" (their experience levels); and, once they have been back within 30 minutes, \"return_ticks\" (how long that took). A near miss: \"health\", \"cause\". A first: \"what\" (\"jetpack\": a first jetpack flight, the only first there is; one of an advancement, which a mod before 2.73.0 told, is not kept) and \"title\"."
           }
         },
         "type": "object",

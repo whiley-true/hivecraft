@@ -33,12 +33,11 @@ rules are written by `RaidRules`; the raid's own events are MineColonies' and Cu
 
 ## Known gaps in what is kept
 - Nothing of where players were, or of kills and deaths in detail, before mod 2.70.0 / 2.71.0 reached the
-  world (day 20 of the first game). Advancements earned before then are placed on the world's day
-  the scores say it then was.
+  world (day 20 of the first game).
 - A MekaSuit counts as a jetpack where its body armour has a jetpack unit fitted (read from the suit's
   saved data, since 2.72.0); flight by its gravitational modulator does not.
-- Advancements from before 2.71.0 are given the world's day from the scores, which hold the clock on the
-  wall beside the world's day every five minutes: right to within five minutes of play.
+- The game has no advancements since mod 2.73.0 (`pack/removed_advancements.xlsx` lists what went), so the
+  only first is a first jetpack flight. The advancements the record held were taken out (migration 0031).
 - Who a photo shows is worked out from where its player looked (a cone of 40 degrees, 48 blocks, in line
   of sight), not from the picture.
 - The game has no end of its own yet: the host ends it on the Record page.

@@ -456,9 +456,9 @@ public class MoreRulesTests {
         com.whileytrue.hivecraft.world.GameRecord.taken(kills);
         helper.assertTrue(com.whileytrue.hivecraft.world.GameRecord.waiting().isEmpty(), "and is let go once the app has it");
         // a moment waits the same way; a first is the only one of its kind; and who a photo shows
-        com.whileytrue.hivecraft.world.GameRecord.moment(com.whileytrue.hivecraft.world.RecordTracker.key("Alex", "minecraft:story/mine_diamond"), "first", "Alex", "Alex earned Diamonds!", somewhere, new com.google.gson.JsonObject());
+        com.whileytrue.hivecraft.world.GameRecord.moment("first:Alex:jetpack", "first", "Alex", "Alex took off with a jetpack for the first time", somewhere, new com.google.gson.JsonObject());
         java.util.List<com.google.gson.JsonObject> moments = com.whileytrue.hivecraft.world.GameRecord.moments();
-        helper.assertTrue(moments.size() == 1 && moments.get(0).get("id").getAsString().equals("first:Alex:minecraft:story/mine_diamond") && moments.get(0).get("kind").getAsString().equals("first")
+        helper.assertTrue(moments.size() == 1 && moments.get(0).get("id").getAsString().equals("first:Alex:jetpack") && moments.get(0).get("kind").getAsString().equals("first")
                 && moments.get(0).getAsJsonObject("place").get("y").getAsInt() == 64, "a moment waits for the app with what it is and where");
         com.whileytrue.hivecraft.world.GameRecord.momentsTaken(moments);
         helper.assertTrue(com.whileytrue.hivecraft.world.GameRecord.moments().isEmpty(), "and is let go once the app has it");
@@ -521,6 +521,26 @@ public class MoreRulesTests {
             data.setSetup(before);
             Teams.started(server);
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "more_rules")
+    public static void theGameHasNoAdvancementsToEarn(GameTestHelper helper) {
+        java.util.Collection<net.minecraft.advancements.AdvancementHolder> all = helper.getLevel().getServer().getAdvancements().getAllAdvancements();
+        long shown = all.stream().filter(one -> one.value().display().isPresent()).count();
+        helper.assertTrue(shown == 0, "no advancement with anything to show is left: " + shown);
+        helper.assertTrue(helper.getLevel().getServer().getAdvancements().get(net.minecraft.resources.ResourceLocation.withDefaultNamespace("story/mine_diamond")) == null, "Diamonds! is gone");
+        helper.assertTrue(all.stream().anyMatch(one -> one.id().getPath().startsWith("recipes/")), "the unseen ones that unlock recipes are kept");
+
+        java.util.Map<net.minecraft.resources.ResourceLocation, com.google.gson.JsonElement> read = new java.util.HashMap<>();
+        read.put(net.minecraft.resources.ResourceLocation.parse("a:root"), JsonParser.parseString("{\"display\": {}}"));
+        read.put(net.minecraft.resources.ResourceLocation.parse("a:unseen"), JsonParser.parseString("{\"parent\": \"a:root\"}"));
+        read.put(net.minecraft.resources.ResourceLocation.parse("a:under"), JsonParser.parseString("{\"parent\": \"a:unseen\"}"));
+        read.put(net.minecraft.resources.ResourceLocation.parse("a:recipe"), JsonParser.parseString("{\"display\": {}, \"rewards\": {\"recipes\": [\"a:thing\"]}}"));
+        helper.assertTrue(com.whileytrue.hivecraft.world.NoAdvancements.strip(read) == 1 && read.size() == 3, "one with something to show goes, the unseen stay");
+        helper.assertTrue(!read.get(net.minecraft.resources.ResourceLocation.parse("a:recipe")).getAsJsonObject().has("display"), "one that unlocks a recipe stays, with nothing to show");
+        helper.assertTrue(!read.get(net.minecraft.resources.ResourceLocation.parse("a:unseen")).getAsJsonObject().has("parent")
+                && read.get(net.minecraft.resources.ResourceLocation.parse("a:under")).getAsJsonObject().has("parent"), "an unseen one whose parent went stands alone; one whose parent stayed keeps it");
         helper.succeed();
     }
 }

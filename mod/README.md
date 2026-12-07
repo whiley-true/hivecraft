@@ -377,7 +377,7 @@ slot and needing no power. A **digital camera** (iron ingots round a stone butto
 shard and redstone), a **selfie stick** (an iron nugget, a stick and leather on a diagonal), and the two
 together, a **selfie camera**: a camera and a stick anywhere in a grid make one, and one alone in a grid
 comes apart again, the camera taken and the stick left in the grid. A stick has a length, 1 to 3, which is
-how far it reaches past the arm that holds it (6, 10 and 16 blocks since 2.70.0; 3, 5 and 8 before): a stick or a selfie camera with two wooden sticks is one longer, and
+how far it reaches past the arm that holds it (4, 6 and 8 blocks since 2.73.0; 6, 10 and 16 from 2.70.0, 3, 5 and 8 before that): a stick or a selfie camera with two wooden sticks is one longer, and
 a selfie camera keeps the length of the stick it was made with (the item's custom data,
 `hivecraft_stick_length`). Recipe books list the first two recipes only, so each item's tooltip says the
 rest. Every starting kit but the minimal one has a selfie camera (`world/FirstStart`). `CameraTests` checks
@@ -446,8 +446,7 @@ Since 2.70.0 (`world/GameRecord`) the game tells the app what it keeps for the w
 Since 2.71.0 (`world/RecordTracker`) it tells more: the **moments** of a player (`"moments"` in a heartbeat):
 a death in detail (the kind of damage, the killer, the items and levels carried), the return to within 8
 blocks of where they died inside half an hour, a near miss (hurt down to a heart or less, and alive), and
-every first (each advancement with a name to show, the ones earned before told once when the player next
-joins with the real date they were earned, and a first jetpack flight). And beside the game's own
+a first (a first jetpack flight; until 2.72.0 every advancement a player earned was one too). And beside the game's own
 statistics, what it counts itself, kept on the player through death: the longest spell underground, awake
 and in one session, the time stood still, the furthest from home, Nether trips, jetpack distance and near
 misses; with blocks placed and food eaten by kind, tools broken and potions used from the game's own counts.
