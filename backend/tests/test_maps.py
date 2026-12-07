@@ -151,3 +151,29 @@ def test_a_refresh_has_the_game_ask_every_player_of_the_team_at_once(client, mon
     maps._pulled[(WORLD["world_id"], 1)] = real() - timedelta(seconds=61)
     assert alex.post("/api/game/teams/1/map/pull").json()["asked"] is True
     maps.forget_pulls()
+
+
+def test_a_map_is_of_two_kinds_the_day_map_and_the_topography_map(client):
+    from test_teams import beat  # Reds: Alex and Blaze; Blues: Casey
+
+    headers = paired(client)
+    alex = player(client, "Alex")
+    day, topo = PNG + b"day", PNG + b"topo"
+    # the same place, once for each kind: a tile with no kind named is of the day map
+    assert client.put("/api/game/pairing/maps/Alex/overworld/0/0", content=day, headers=headers).status_code == 200
+    assert client.put("/api/game/pairing/maps/Alex/overworld/0/0?kind=topo", content=topo, headers=headers).status_code == 200
+    assert client.put("/api/game/pairing/maps/Alex/overworld/0/0?kind=night", content=topo, headers=headers).status_code == 422
+    assert [(tile["kind"], tile["x"], tile["z"]) for tile in alex.get("/api/game/maps/Alex").json()["tiles"]] == [("day", 0, 0), ("topo", 0, 0)]
+    assert alex.get("/api/game/maps/Alex/overworld/0/0").content == day and alex.get("/api/game/maps/Alex/overworld/0/0?kind=day").content == day
+    assert alex.get("/api/game/maps/Alex/overworld/0/0?kind=topo").content == topo
+    assert alex.get("/api/game/maps/Alex/overworld/0/0?kind=night").status_code == 422
+    # a player brings a team both kinds: what the app held before they were on it, and what comes in after
+    beat(client, headers)
+    assert client.put("/api/game/pairing/maps/Alex/overworld/1/0?kind=topo", content=topo, headers=headers).status_code == 200
+    shared = alex.get("/api/game/teams/1/map").json()
+    assert [(tile["kind"], tile["x"], tile["z"]) for tile in shared["tiles"]] == [("day", 0, 0), ("topo", 0, 0), ("topo", 1, 0)]
+    assert alex.get("/api/game/teams/1/map/Alex/overworld/0/0").content == day
+    assert alex.get("/api/game/teams/1/map/Alex/overworld/0/0?kind=topo").content == topo
+    assert alex.get("/api/game/teams/1/map/Alex/overworld/1/0").status_code == 404  # only its topography is held
+    # deleting a player's map takes both kinds
+    assert client.delete("/api/game/maps/Alex").status_code == 200 and client.get("/api/game/teams/1/map").json()["tiles"] == []

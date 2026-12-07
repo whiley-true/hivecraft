@@ -12,12 +12,28 @@ export type Game = { has_key: boolean; world: World | null };
 // draft, where one is saved that is not what was submitted
 export type SavedSetup = { submitted_at: string | null; world_name: string; draft: { world_name: string; saved_at: string } | null };
 
-export const status = reactive<{ health: Health | null; failed: boolean; game: Game | null; setup: SavedSetup | null }>({
+// a player's own hive, for the foot of the sidebar: its tier (0, and 1 once the team has founded its hive, of
+// the six there will be) and how many of the modules there are it has fitted (GET /api/game/teams/{team}/limits)
+export const TIERS = 6;
+export type Hive = { tier: number; modules: number; of: number };
+type Limits = { limits: { kind: string; count: number; limit: number | null }[] | null };
+
+export const status = reactive<{ health: Health | null; failed: boolean; game: Game | null; setup: SavedSetup | null; hive: Hive | null }>({
   health: null,
   failed: false, // the API did not answer the last time it was asked
   game: null,
   setup: null,
+  hive: null, // null = not a player on a team, or the game has said nothing of the team yet
 });
+
+async function lookAtHive(): Promise<Hive | null> {
+  const mine = await ask<{ team: number | null }>("/api/game/teams/mine");
+  if (!mine?.team || mine.team < 1) return null;
+  const rows = (await ask<Limits>(`/api/game/teams/${mine.team}/limits`))?.limits;
+  const modules = rows?.find((row) => row.kind === "modules");
+  if (!rows || !modules) return null;
+  return { tier: rows.find((row) => row.kind === "hivemind")?.count ? 1 : 0, modules: modules.count, of: modules.limit ?? 0 };
+}
 
 async function ask<T>(path: string): Promise<T | null> {
   try {
@@ -29,11 +45,13 @@ async function ask<T>(path: string): Promise<T | null> {
 }
 
 export async function look() {
-  const [health, game, setup] = await Promise.all([
+  const [health, game, setup, hive] = await Promise.all([
     ask<Health>("/api/health"),
     auth.me ? ask<Game>("/api/game") : null,
     auth.me?.role === "host" ? ask<{ submitted_at: string | null; submitted_world_name: string | null; saved: boolean; saved_at: string; submitted_is_draft: boolean; choices: { world_name: string } }>("/api/game/setup") : null,
+    auth.me?.role === "player" ? lookAtHive() : null,
   ]);
+  status.hive = hive;
   status.health = health;
   status.failed = health === null;
   status.game = game;

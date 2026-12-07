@@ -13,21 +13,30 @@ import net.minecraft.resources.ResourceLocation;
  * goes in pieces of PIECE bytes at most, in order.
  *
  * @param dimension JourneyMap's folder for the dimension: "overworld"
+ * @param kind      which of the player's maps the tile is of, as JourneyMap names its folder: "day", or "topo"
+ *                  for the topography map (since 2.67.0)
  * @param x         the tile's place: it covers blocks x*512 to x*512+511
  * @param part      which piece this is, from 0
  * @param parts     how many pieces the tile is in
  */
-public record MapTilePayload(String dimension, int x, int z, int part, int parts, byte[] bytes) implements CustomPacketPayload {
+public record MapTilePayload(String dimension, String kind, int x, int z, int part, int parts, byte[] bytes) implements CustomPacketPayload {
     public static final int PIECE = 24000;
     public static final Type<MapTilePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HiveCraft.ID, "map_tile"));
-    public static final StreamCodec<ByteBuf, MapTilePayload> CODEC = StreamCodec.composite(
-            ByteBufCodecs.stringUtf8(40), MapTilePayload::dimension,
-            ByteBufCodecs.VAR_INT, MapTilePayload::x,
-            ByteBufCodecs.VAR_INT, MapTilePayload::z,
-            ByteBufCodecs.VAR_INT, MapTilePayload::part,
-            ByteBufCodecs.VAR_INT, MapTilePayload::parts,
-            ByteBufCodecs.byteArray(PIECE), MapTilePayload::bytes,
-            MapTilePayload::new);
+    private static final StreamCodec<ByteBuf, String> DIMENSION = ByteBufCodecs.stringUtf8(40), KIND = ByteBufCodecs.stringUtf8(8);
+    private static final StreamCodec<ByteBuf, byte[]> BYTES = ByteBufCodecs.byteArray(PIECE);
+    // written out by hand: StreamCodec.composite takes six fields at most
+    public static final StreamCodec<ByteBuf, MapTilePayload> CODEC = StreamCodec.of(
+            (buffer, tile) -> {
+                DIMENSION.encode(buffer, tile.dimension());
+                KIND.encode(buffer, tile.kind());
+                ByteBufCodecs.VAR_INT.encode(buffer, tile.x());
+                ByteBufCodecs.VAR_INT.encode(buffer, tile.z());
+                ByteBufCodecs.VAR_INT.encode(buffer, tile.part());
+                ByteBufCodecs.VAR_INT.encode(buffer, tile.parts());
+                BYTES.encode(buffer, tile.bytes());
+            },
+            buffer -> new MapTilePayload(DIMENSION.decode(buffer), KIND.decode(buffer), ByteBufCodecs.VAR_INT.decode(buffer), ByteBufCodecs.VAR_INT.decode(buffer),
+                    ByteBufCodecs.VAR_INT.decode(buffer), ByteBufCodecs.VAR_INT.decode(buffer), BYTES.decode(buffer)));
 
     @Override
     public Type<MapTilePayload> type() {

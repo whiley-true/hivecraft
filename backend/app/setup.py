@@ -36,9 +36,9 @@ from sqlalchemy import DateTime, Text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from .auth import Login, host
+from .auth import Login, host, signed_in
 from .db import Base
-from .game import GameLink, aware, keyed, now, session
+from .game import GameLink, aware, keyed, link_of, now, session
 
 router = APIRouter(prefix="/api/game", tags=["game setup"])
 
@@ -251,6 +251,7 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         number("hivecraft.colony.trespass_potions_per_team", "Potions of Trespass a team may hold (0 = unlimited)", 0, 64, 1, 4, off="unlimited", when=when("potion_of_trespass", True)),
         number("hivecraft.officers.hive_officers", "Officers per team", 0, 50, 1, 10),
         flag("hivecraft.officers.officers_enchant_equipment", "Officers' equipment can be enchanted", True),
+        flag("hivecraft.host_record_access", "Host can open the game record before the game ends", False),
     ]),
     ("config", "Config", [
         number("system.view_distance", "View distance (chunks)", 4, 24, 1, 10),
@@ -327,7 +328,7 @@ LAYOUT: list[tuple[str, str, list[str]]] = [
         "colonies_for_difficulty", "mob_difficulty_cap", "difficulty_per_day",
         "no_colony_explosions", "mob_explosions", "players_harm_colonists", "enemy_colony_entry", "colony_drain", "colony_drain_kills",
         "potion_of_trespass", "trespass_potions_per_team",
-        "hive_officers", "officers_enchant_equipment",
+        "hive_officers", "officers_enchant_equipment", "host_record_access",
         "raids", "raid_difficulty", "raid_nights_average", "raid_nights_minimum", "max_raiders",
         "raiders_break_blocks", "raiders_break_doors", "raid_protected_mods", "raid_protected_blocks",
         "raid_types", *(f"{raid}_{rule}" for raid in RAID_DEFAULTS for rule in RAID_RULES)]),
@@ -346,7 +347,7 @@ HEADINGS = {"view_distance": "World and chunks", "computer_ms_per_tick": "Comput
             "world_name": "The world", "spawning": "Spawning", "insomnia_days": "Sleep", "commands": "Commands",
             "conditions": "Ways to win", "allied_victory": "Allied victory", "forfeit_days": "Forfeit", "player_lives": "Lives",
             "turtle_fuel_limit": "Computers and Turtles", "colonies_for_difficulty": "Colony difficulty",
-            "no_colony_explosions": "Colony protection", "hive_officers": "Hive Officers", "raids": "Raids", "raid_types": "Raid types",
+            "no_colony_explosions": "Colony protection", "hive_officers": "Hive Officers", "host_record_access": "Game record", "raids": "Raids", "raid_types": "Raid types",
             "port": "Joining the game", "api_requests_per_minute_per_team": "Computers asking this app",
             "websocket_connections_per_team": "Computers staying connected to this app",
             "backups": "Backups", "map_pull": "The map", "scheduled_downtime": "Daily downtime"}
@@ -436,6 +437,7 @@ DESCRIPTIONS: dict[str, str] = {
     "advanced_turtle_fuel_limit": "The most fuel an advanced turtle can hold.",
     "computer_disk_kb": "How much a computer can store.",
     "advanced_computer_disk_kb": "How much an advanced computer can store.",
+    "host_record_access": "The app keeps a record of the whole game for its wrap-up: where every player was, what each did, every kill and death with its place, and how each team's map grew. It is locked until the game ends. On, the host may open it before then, for debugging: it can break the game, since it shows where everyone is, so the host is warned each time and every player is told in chat that it was opened. Fixed once the world is created.",
     "capturable_turtles": "Whether a team can take another team's turtles for its own.",
     "pocket_computers": "Whether pocket computers are in the game. Each player may have one: nobody else can carry it, and they can craft another only once it is destroyed or used up in a recipe. One kept in a chest is still theirs.",
     "colonies_for_difficulty": "Mob difficulty starts to rise once this many teams have founded a colony.",
@@ -583,6 +585,7 @@ SAYS: dict[str, dict[str, str]] = {
                  "population_score": "The bigger population wins; if level, the higher score."},
     "allied_victory": {"true": "On: allied teams share a win.", "false": "Off: one team wins alone, even among allies."},
     "joint_winners": {"score": "The allied team with the most points wins.", "sudden_death": "The allied teams fight it out."},
+    "host_record_access": {"true": "On: the host can open the record while the game runs, and every player is told each time.", "false": "Off: nobody sees the record until the game has ended."},
     "capturable_turtles": {"true": "On: a turtle can be captured by another team.", "false": "Off: a turtle always stays its team's."},
     "pocket_computers": {"true": "On: one for each player.", "false": "Off: none can be crafted, picked up or carried."},
     "backups": {"off": "Off: the world is never backed up by itself.", "play": "A backup is taken after every so many hours of play.",
@@ -627,6 +630,11 @@ assert LIVE <= CHANGEABLE <= set(FIELDS)
 # changing one does not hold the game.
 APP = {"daily_declarations", "player_daily_post_limit"}
 assert APP <= CHANGEABLE - LIVE
+# The settings the app keeps by itself and the game is never told: left out of the setup the game reads, and
+# so of its stamp. FIXED of them cannot be changed once a world is paired with the app (submit_setup).
+UNTOLD = {"host_record_access"}
+FIXED = {"host_record_access"}
+assert not UNTOLD & CHANGEABLE and FIXED <= UNTOLD
 # written by game_json itself, from other fields, and not straight from their own value
 DERIVED = {"tiebreak", "backup_at", "backups_per_day"}
 # a team's own files, kept by teamfiles.py: the team names each by its id there and its file name
@@ -833,7 +841,7 @@ def game_json(values: dict) -> dict:
     """The setup as the game reads it: what applies and no more, numbers that are off as words."""
     setup: dict = {"system": {}, "teams": {}, "network": {}, "world": {}, "win_conditions": {}, "hivecraft": {}}
     for f in FIELDS.values():
-        if f.id in DERIVED or not applies(f, values):
+        if f.id in DERIVED or f.id in UNTOLD or not applies(f, values):
             continue
         value = values[f.id]
         if f.kind == "number" and f.off and value == 0:
@@ -1036,7 +1044,7 @@ def save_setup(choices: dict, db: Session = Depends(session), who: Login = Depen
 
 @router.post("/setup/submit", response_model=Saved, summary="Submit the draft: it becomes the setup a game is given",
              responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is not the host."},
-                        409: {"description": "No draft has been saved, or a page of it has not been approved."},
+                        409: {"description": "No draft has been saved, a page of it has not been approved, or it changes a setting that is fixed once a world is paired with the app (the game record's host access)."},
                         503: {"description": "The database is not answering."}})
 def submit_setup(db: Session = Depends(session), who: Login = Depends(host)) -> Saved:
     """For the host: makes the saved draft the setup a game is given, replacing the one submitted before.
@@ -1053,12 +1061,16 @@ def submit_setup(db: Session = Depends(session), who: Login = Depends(host)) -> 
     if waiting:
         raise HTTPException(status_code=409, detail=f"Not approved yet: {', '.join(waiting)}.")
     before = known(json.loads(row.submitted)) if row.submitted else None
+    if before is not None:
+        draft = known(json.loads(row.choices))
+        stuck = [FIELDS[name].label for name in sorted(FIXED) if draft[name] != before[name]]
+        if stuck and link_of(db).world_id:
+            raise HTTPException(status_code=409, detail=f"Fixed once the world is created, and cannot be changed now: {', '.join(stuck)}.")
     row.submitted = row.choices
     row.submitted_at = now()
     try:
         after = known(json.loads(row.submitted))
         if before is not None and stamp_of(before) == stamp_of(after):
-            from .game import link_of  # the game is not held for these: it is handed them
             from .livesettings import send  # which is built on this module
 
             send(db, link_of(db), who, before, after)
@@ -1107,6 +1119,94 @@ def delete_submitted(db: Session = Depends(session), who: Login = Depends(host))
         except SQLAlchemyError as problem:
             raise HTTPException(status_code=503, detail="The database is not answering.") from problem
     return saved_of(row)
+
+
+class SummaryRow(BaseModel):
+    id: str = Described(description="The setting's id.")
+    label: str
+    value: str = Described(description='Its value in words: "Yes", "No", a choice\'s own words, a number, a list joined with commas.')
+    help: str = Described(description="What the setting is, in a line or two.")
+    changeable: bool = Described(description="Whether the host can still change it now the world is created.")
+
+
+class SummarySection(BaseModel):
+    id: str
+    label: str
+    rows: list[SummaryRow]
+
+
+class SummaryTeam(BaseModel):
+    name: str
+    colour: str
+    hive: bool = Described(description="Whether the team may have a hive.")
+    alliance: str | None = Described(description="The starting alliance it is in, or null.")
+
+
+class Summary(BaseModel):
+    submitted: bool = Described(description="Whether the host has submitted a setup: false = there is nothing to show yet.")
+    world_name: str | None
+    submitted_at: datetime | None
+    teams: list[SummaryTeam]
+    sections: list[SummarySection] = Described(description="The settings that apply, page by page as the host set them, each in words. The world's seed is never given.")
+
+
+HIDDEN = {"seed"}  # never shown to a player: with it the whole world can be read outside the game
+
+
+def words(f: Field, value: Any) -> str:
+    if f.kind == "flag":
+        return "Yes" if value else "No"
+    if f.kind == "choice":
+        return f.options.get(value, str(value))
+    if f.kind in ("many", "picks"):
+        return ", ".join(f.options.get(one, str(one)) for one in value) or "None"
+    if f.kind == "list":
+        return ", ".join(str(one) for one in value) or "None"
+    if f.kind == "number":
+        if f.off and value == 0:
+            return f.off.capitalize()
+        return f"{value:g}"
+    return str(value) or "Not set"
+
+
+def summary_of(row: GameSetup | None) -> Summary:
+    if row is None or not row.submitted:
+        return Summary(submitted=False, world_name=None, submitted_at=None, teams=[], sections=[])
+    values = known(json.loads(row.submitted))
+
+    def line(f: Field) -> SummaryRow:
+        return SummaryRow(id=f.id, label=f.label, value=words(f, values[f.id]), help=described(f), changeable=f.id in CHANGEABLE)
+
+    sections = [SummarySection(id="size", label="Size", rows=[line(FIELDS[name]) for name in SIZE])]
+    sections += [SummarySection(id=section, label=label, rows=[line(f) for f in fields if f.id not in HIDDEN and applies(f, values)]) for section, label, fields in SECTIONS]
+    names = values["alliance_names"]
+    teams = [SummaryTeam(name=team["name"], colour=team["colour"], hive=bool(team["hive"]),
+                         alliance=names[team["alliance"] - 1] if values["alliances"] and 0 < team["alliance"] <= len(names) else None) for team in values["teams"]]
+    return Summary(submitted=True, world_name=values["world_name"], submitted_at=aware(row.submitted_at), teams=teams, sections=sections)
+
+
+@router.get("/setup/summary", response_model=Summary, summary="The game's setup in words, for anyone logged in",
+            responses={401: {"description": "Nobody is logged in."}, 503: {"description": "The database is not answering."}})
+def setup_summary(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Summary:
+    """For anyone logged in, player or host: the setup the host submitted, as the game is played by it: the
+    teams, and every setting that applies, page by page, each with its value in words and what it is. This
+    is the Score page's View Game Config. The world's seed is left out. Nothing is changed by asking."""
+    return summary_of(row_of(db))
+
+
+@router.get("/setup/summary/invite/{token}", response_model=Summary, summary="The game's setup in words, for whoever holds an invite link",
+            responses={404: {"description": "The invite link does not work: it was used, replaced, or has run out."}, 503: {"description": "The database is not answering."}})
+def invite_summary(token: str, db: Session = Depends(session)) -> Summary:
+    """For the invite page, before its player has a login: the same as GET /api/game/setup/summary, let in
+    by the word in the invite link, so a player sees the game they are invited to before they join it.
+    Nothing is changed by asking, and the link is not used up."""
+    from .auth import invited
+
+    try:
+        invited(db, token)
+    except SQLAlchemyError as problem:
+        raise HTTPException(status_code=503, detail="The database is not answering.") from problem
+    return summary_of(row_of(db))
 
 
 class ForGame(BaseModel):

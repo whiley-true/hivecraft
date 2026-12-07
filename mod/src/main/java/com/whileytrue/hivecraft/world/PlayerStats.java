@@ -21,13 +21,20 @@ import net.minecraft.stats.Stats;
  *                  every mob before mod 2.51.0)
  *   player_kills, deaths   the game's own counts for the player in this world (its statistics)
  *   life_ticks     ticks they have played since they last died
+ *   place          where they stand: for the app's record of the game (GameRecord; since mod 2.70.0)
+ *   more           the game's own statistics for them (GameRecord.more), once a minute and not with every
+ *                  heartbeat: they are long, and change slowly
  */
 public final class PlayerStats {
+    private static final int MORE_EVERY = 12; // heartbeats between sendings of a player's own statistics: a minute
+    private static int said;
+
     private PlayerStats() {
     }
 
     static JsonArray of(MinecraftServer server) {
         JsonArray list = new JsonArray();
+        boolean more = said++ % MORE_EVERY == 0;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             JsonObject one = new JsonObject();
             one.addProperty("id", player.getUUID().toString());
@@ -38,6 +45,8 @@ public final class PlayerStats {
             one.addProperty("player_kills", counted(player, Stats.PLAYER_KILLS));
             one.addProperty("deaths", counted(player, Stats.DEATHS));
             one.addProperty("life_ticks", counted(player, Stats.TIME_SINCE_DEATH));
+            one.add("place", GameRecord.place(player));
+            if (more) one.add("more", GameRecord.more(player));
             list.add(one);
         }
         return list;

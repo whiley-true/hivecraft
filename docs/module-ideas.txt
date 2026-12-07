@@ -1,0 +1,302 @@
+HIVEMIND MODULES: ALL PRESENT IDEAS
+====================================
+Written 2026-12-06. Costs and numbers are first guesses throughout.
+
+
+GROUND RULES WE SETTLED ON
+--------------------------
+
+  - Modules unlock UI pages and hive functions.
+  - Packages automate steps on CC devices (a run of one is a "job").
+  - Synergies change the hive's numbers or rules. Never something a
+    package could do.
+  - Synergies are always optional branches, paid for with items put in
+    the HiveMind's slots, and permanent once paid.
+  - Either/or pairs are allowed.
+  - Turtles only operate inside the hive's boundary.
+  - Scoring: 100 a module. Maybe about 25 a synergy.
+
+
+MODULES AND WHAT EACH NEEDS (LATEST TREE)
+-----------------------------------------
+
+  Tier 1, basic (need a founded hive):
+    - Chat
+    - RC
+    - Storage
+    - Energy
+    - Survey
+    - Player
+
+  Tier 2, basic:
+    - Audio       needs Chat
+    - Colony      needs Storage
+    - Crafting    needs Storage
+    - Mapping     needs Survey
+    - Inventory   needs Player
+
+  Tier 3, advanced:
+    - Relay       needs Audio
+    - Automation  needs RC + Crafting
+    - Security    needs Energy + Mapping
+    - GPS         needs Mapping
+
+  Tier 4, advanced:
+    - Transit     needs Colony + Automation
+    - Magic       needs Automation
+    - AR          needs Inventory + GPS
+
+  Tier 5, advanced:
+    - Diplomacy   needs Relay + Transit
+    - Recall      needs GPS + Magic
+
+  Tier 6, advanced:
+    - API         needs any 12 modules
+
+
+OTHER REQUIREMENT IDEAS WE TRIED
+--------------------------------
+
+  - Security needs Player + Energy
+  - Diplomacy needs Chat + Player
+  - Relay needs Chat + Audio
+  - Recall needs GPS only, or Player + GPS
+  - AR needs Player + GPS, or Backpack + GPS
+  - Backpack as its own module (needs Inventory, so Player too)
+  - Colony and Audio as starting modules
+  - API on any 8 modules
+  - Casing rule: advanced if it needs two modules or sits on an
+    advanced one
+
+
+PAGE GROUPS
+-----------
+
+  - Comms:  Chat, Audio, Relay, Diplomacy
+  - Work:   RC, Colony, Automation, Transit
+  - Hive:   Storage, Energy, Crafting, Magic
+  - World:  Survey, Mapping, Security, GPS
+  - Team:   Player, Inventory, AR, Recall
+  - API sits apart
+
+
+NEW: PRESENCE MODULE AND THE MANNEQUIN
+--------------------------------------
+From the other conversation ("Nonexistent player spawning mechanism").
+Scoped there, nothing built. Not in the tree yet.
+
+  The block: a powered mannequin
+    - Stands in for a player so mobs spawn and stay in chunks nobody
+      is in.
+    - Two blocks tall, drawn as a humanoid figure. Not a real entity,
+      so nothing targets or pushes it.
+    - Powered: idles (head turns, arms move, lit eyes).
+      Unpowered or invalid: slumped and dark.
+    - Could wear the team's look or colours.
+
+  What it does while active
+    - Runs its own natural spawn attempts about once a second, 24
+      blocks or more from itself, out to its set range.
+    - Stops mobs in its range despawning for lack of a player.
+    - Only in chunks that are claimed by its team, force-loaded and
+      loaded. Its own chunk must qualify too.
+    - Does NOT make spawner blocks run. That stays with Apothic
+      Spawners and its nether star cost.
+
+  Limits and costs
+    - 4 per team by default, as a new kind of team limit the host can
+      change live.
+    - 16 mobs alive per mannequin by default (4 mannequins = 64 mobs,
+      about one AFK player's worth).
+    - FE per tick, scaled by the set range squared.
+    - Runs whenever the world is online, team online or not.
+
+  The module
+    - The mannequin only works if the team's HiveMind has the module.
+    - Proposed there: a new "Presence" module, not one of the existing
+      ones. That question was left open.
+    - It would be one of the first modules the game really checks.
+    - It makes 22 modules, so the 6-5-4-3-2-1 shape no longer fits.
+
+  Where it could sit in the tree (my suggestion, not decided)
+    - Advanced. Needs Energy + Player (it is FE powered and stands in
+      for a player), or Energy + Colony.
+    - Page group: Work or Team.
+
+  Recipes
+    - None was designed in that conversation. It only says "a recipe".
+    - Presence module, on the house pattern (signature item above the
+      casing, the same item either side) - my suggestion:
+        armor stand above an Advanced Module Casing,
+        a player detector either side.
+    - Mannequin block, on the pattern of our other machines - my
+      suggestion:
+        iron, armor stand, iron
+        redstone block, peripheral casing, redstone block
+        iron, wired modem, iron
+
+  Also planned with it
+    - A computer peripheral: range, on/off, mob count.
+    - Game tests, the new limit in the setup and the app.
+
+  To check when building
+    - Whether crops and random ticks already run in force-loaded
+      chunks. If not, the mannequin could cover that too.
+    - ServerCore's activation range is off. If turned on, it would
+      throttle mobs near a mannequin.
+
+  Synergy ideas for it (new, mine)
+    - Presence + Energy: wider range for the same FE.
+    - Presence + Security: one more mannequin allowed.
+
+
+RECIPE UNLOCKS: BY TIER
+-----------------------
+Module counts that open each tier were 3, 6, 9, 12.
+
+  - Tier 1: module casing, turtle
+  - Tier 2: advanced module casing, advanced turtle
+  - Tier 3: recharging turtle and dock, force field projector,
+            Colony Bridge, Backpack Link
+  - Tier 4: silk mining turtle, Energized table, stand and anvil,
+            AR Controller, wireless grid
+  - Tier 5: teleporter
+
+
+RECIPE UNLOCKS: BY MODULE OR PAIR (THE EARLIER VERSION)
+-------------------------------------------------------
+
+  - RC:                  advanced turtle
+  - Security:            force field projector
+  - Magic:               Energized table and stand
+  - Backpack:            Backpack Link
+  - AR:                  AR Controller
+  - RC + Energy:         recharging turtle
+  - RC + Magic:          silk mining turtle
+  - Colony + Crafting:   Colony Bridge
+  - Magic + Inventory:   Energized anvil
+  - Storage + Energy:    wireless grid
+  - Recall + Energy:     teleporter
+
+  Known catch: autocrafters fire no crafting event, so recipe locks on
+  items leak. Module locks are safe (checked at fitting).
+
+
+SYNERGIES STILL STANDING
+------------------------
+
+  - Lean turtles (RC + Energy)
+      Turtles use half the energy.
+      Cost: 8 energy tablets, 4 diamond batteries, 16 reinforced alloy
+
+  - Work songs (Audio + Colony)
+      Citizens are happier while the speakers play.
+      Cost: 8 jukeboxes, 16 note blocks, 4 music discs
+
+  - Colony shelter (Colony + Security)
+      No colony raid can start while the force field is up.
+      Cost: 16 emerald blocks, 8 focus matrices
+
+  - Safe ground (Inventory + Security)
+      Keep your inventory when you die inside the boundary.
+      Cost: 4 totems of undying, 8 focus matrices
+
+  - Open gates (Security + Diplomacy)
+      Allies pass through your force fields.
+      Cost: 16 emeralds, 4 focus matrices
+
+  - Shaped field (Security + Mapping)
+      The force field follows a mask you plot.
+      Cost: 8 focus matrices, 16 reinforced alloy, 4 cartography tables
+
+  - Deep pockets (Backpack or Inventory + Storage)
+      Backpacks open the hive's storage from anywhere.
+      Cost: 8 ender chests, 4 backpack links
+
+  - Long-range comms (Chat + GPS)
+      The free team chat reaches players anywhere.
+      Cost: 8 advanced wireless modems, 4 chat boxes, 8 amethyst blocks
+
+  - Shared sight (Diplomacy + GPS)
+      Allied players show on your map.
+      Cost: 16 emeralds, 8 compasses, 4 spyglasses
+
+  - Cheap return (Recall + Magic)
+      Recall costs half the experience.
+      Cost: 32 bottles o' enchanting, 16 lapis blocks
+
+  - Open line (API + Relay)
+      Higher API rate limit, and webhooks out of the game.
+      Cost: 4 advanced pocket computers, 16 elite control circuits
+
+
+EITHER/OR PAIRS (CHOOSE ONE)
+----------------------------
+
+  - Survey + Energy
+      Long-range scanners: scanners reach twice as far
+      OR Deep scanners: scanners see every layer down to bedrock
+      Cost: 4 energy tablets, 16 reinforced alloy, 4 geo scanners
+
+  - Magic + Player
+      Miner's aura: Haste inside the boundary
+      OR Guardian aura: Resistance inside the boundary
+      Cost: 1 beacon, 16 blaze rods, 16 gold or iron blocks
+
+  - Recall destination
+      Station recall (Recall + Transit): recall to your stations
+        Cost: 4 teleportation cores, 8 track stations
+      OR Ally recall (Recall + Diplomacy): recall to an ally's hive
+        Cost: 4 teleportation cores, 16 emeralds
+
+
+UPGRADES (ONE MODULE PLUS A COST)
+---------------------------------
+
+  - Wider boundary (Player)
+      One more chunk each way. Twice.
+      Cost: 32 reinforced glass, 16 steel blocks (doubles)
+
+  - Hardened hive (Security)
+      The HiveMind takes half again as much damage.
+      Cost: 16 obsidian, 8 reinforced alloy, 4 netherite scrap
+
+  - More jobs (Automation)
+      One more job per device. Three times.
+      Cost: 8 precision mechanisms, 4 elite control circuits (doubles)
+
+  - More waypoints (GPS)
+      The waypoint limit doubles.
+      Cost: 16 compasses, 8 lodestones
+
+
+DROPPED, AND WHY
+----------------
+
+  - Wireless charging (RC + Energy): too powerful
+  - Long leash (RC + GPS): turtles stay inside the boundary
+  - Eavesdrop (Chat + Security): too weak
+  - Things a package can do: raid alarm, chat announcements,
+    auto-restock, ore overlays, request filling, trains on the map
+
+
+OPEN QUESTIONS
+--------------
+
+  - What the boundary is, and how big.
+  - The HiveMind's health.
+  - Whether Backpack is its own module.
+  - Whether Diplomacy at tier 5 is too late for alliances.
+  - Crafting has no synergy. Storage has one.
+  - Where Presence sits, what it needs, and its recipes.
+  - Whether synergies show as expandable points on the tree's nodes
+    and lines.
+  - Whether costs are paid from the app or at the block.
+
+
+ALREADY BUILT
+-------------
+
+  - RC's recipe takes a normal turtle (mod 2.62.0).
+  - The "See latest worktree idea" button on the Modules page.
+  - docs/module-tree.html (the tree as a page of its own).

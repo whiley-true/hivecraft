@@ -146,7 +146,7 @@ blocks square), sends the tiles changed since it last sent any, each in pieces o
 a tick, and notes when in `hivecraft-sent` beside them. The server puts a tile together and hands it to
 the app (`PUT /api/game/pairing/maps/{player}/{dimension}/{x}/{z}`). A tile of more than 2 MB, pieces out
 of order, or more than eight tiles half sent at once are dropped. JourneyMap is asked for its folder by
-name and is not compiled against. Not done: the other dimensions, the night, cave and topography maps, and
+name and is not compiled against. Not done: the other dimensions, the night and cave maps, and
 a player who is offline when the maps are asked for (they are asked the next time).
 
 Since 2.36.0 a player's map is also fetched when it is first drawn, without waiting for those hours. Each
@@ -168,6 +168,32 @@ Since 2.47.0 that is all the setup says of it: `map_pull` is `on` or `off`, with
 setting is Yes or Never). A setup from before, with `play` or `real` and `map_pull_hours`, is read as it
 was, and its world still asks every player at once on those hours as well; a mod older than 2.47.0 given
 today's `on` fetches nothing, as it finds no hours.
+
+Since 2.66.0 a team's claims are on the app's Map page (`compat/AppClaims`, only with FTB Chunks and FTB
+Teams). The game tells the app which chunks each team has claimed and which it keeps loaded, with how many
+of each it may have (the heartbeat's `claims`: when they change, and once a minute). What a team's leader, or
+the host, asks for on the page comes back as orders (`claim`, `unclaim`, `load`, `unload`: a team, a dimension
+and chunks) and is put to FTB Chunks chunk by chunk as the console. The team's numbers (`FtbClaims`) are kept
+to there, and a chunk another team holds is left alone. The answer says how many were done and why the rest
+were not. `FtbPartyTests.theAppClaimsForATeam` runs it against the real FTB Chunks; a claim made this way has
+not been looked at in a running game with players online.
+
+Since 2.66.1 the app's waypoints stay in JourneyMap. JourneyMap empties its waypoint store and reads its own
+files again when it starts mapping a world; on a slow join that came after the server had said the waypoints,
+which it says once, so none were shown. `client/WaypointShower` now keeps what the server said and looks at
+the store every two seconds: if this mod's waypoints are not all there, they are put back (the log says so).
+
+Since 2.67.0 the topography map is sent as well as the day map, and is kept on. JourneyMap draws both side
+by side (`overworld/topo/x,z.png` beside `overworld/day`); `client/MapSender` sends the changed tiles of each,
+a tile saying its kind (`MapTilePayload.kind`: `day` or `topo`), and the server hands it on with it
+(`PUT /api/game/pairing/maps/{player}/{dimension}/{x}/{z}?kind=`). When each kind was last sent is noted
+apart (`hivecraft-sent`, `hivecraft-sent-topo`), so a game that had sent its day map before sends the whole
+of its topography map the first time it is asked. JourneyMap's own switch for drawing it (Map Topography, in
+its Cartography settings) is looked at every two seconds and switched on again where a player turned it off
+(the log says so), so every player's map, and so every team's, has its topography. Not covered: a server
+admin can still forbid topography mapping in JourneyMap's server options, which players cannot reach. The
+packet changed, so the game and the server need the same jar. The tile handling passes its game test; the
+sending and the switch have not been seen in a running game.
 
 Since 2.52.0 a place the host adds to the setup of a world that already exists (a name under a team's
 places kept, or a team's named leader) is given when the world restarts with that setup: a player who is
@@ -351,7 +377,7 @@ slot and needing no power. A **digital camera** (iron ingots round a stone butto
 shard and redstone), a **selfie stick** (an iron nugget, a stick and leather on a diagonal), and the two
 together, a **selfie camera**: a camera and a stick anywhere in a grid make one, and one alone in a grid
 comes apart again, the camera taken and the stick left in the grid. A stick has a length, 1 to 3, which is
-how far it reaches (3, 5 and 8 blocks): a stick or a selfie camera with two wooden sticks is one longer, and
+how far it reaches past the arm that holds it (6, 10 and 16 blocks since 2.70.0; 3, 5 and 8 before): a stick or a selfie camera with two wooden sticks is one longer, and
 a selfie camera keeps the length of the stick it was made with (the item's custom data,
 `hivecraft_stick_length`). Recipe books list the first two recipes only, so each item's tooltip says the
 rest. Every starting kit but the minimal one has a selfie camera (`world/FirstStart`). `CameraTests` checks
@@ -360,9 +386,9 @@ the recipes and the kits. The pictures are drawn by `tools/camera_textures.py`.
 Since 2.56.0 using a camera opens its **viewfinder** (`client/Viewfinder`), on the player's own game. It is
 no screen: the player still looks and walks about, with nothing of the game's own drawn over its picture.
 Scroll zooms (1 to 8 times); R is the next filter (none, warm, mono, sepia, vivid, night: the viewfinder
-only tints the view to say which, the photo gets the real one); F, with a selfie camera, flips to the
-player seen from the end of the stick (the game's own view from the front), where the up and down keys set
-how far out the stick is held, up to its reach; a left click takes the photo; a right click or Esc closes it.
+only tints the view to say which, the photo gets the real one); F flips to the player themself (the game's own view from the front): since 2.70.0 with any camera, a
+digital camera from arm's length (`Cameras.ARM`, 2 blocks, and nowhere else), a selfie camera from anywhere
+between the arm and the arm and its stick's whole reach, which the up and down keys set a block at a time; a left click takes the photo; a right click or Esc closes it.
 A photo is the game's picture with nothing over it, made no wider than 854 pixels, with the filter worked
 in. It is shown to its player at once (`client/PhotoScreen`), who may write a caption and **Save to reel**,
 **Save and post** (since 2.58.0: it is kept in the reel and put on the app's feed for every team, where the
@@ -401,6 +427,38 @@ and if the smallest is still too much, with every second frame left out, then tw
 on. A clip too busy to send whole is sent rougher or jerkier, never thrown away; if this computer cannot
 write a JPEG at all, the player is told in chat. `CameraTests`
 checks the file; the recording and the drawing are a game's window's, which no test here opens.
+
+## The game's record
+
+Since 2.70.0 (`world/GameRecord`) the game tells the app what it keeps for the wrap-up at the end of a game
+(the app's `record.py`, the routes under `/api/game/record`), none of it shown to anyone before then:
+
+- **where each online player stands**, with every heartbeat (`"place"` in each player's `"stats"`: the
+  dimension and the block), of which the app keeps one every fifteen seconds;
+- **the game's own statistics** for each online player, once a minute (`"more"`): time played, damage dealt
+  and taken, jumps, distance by the way it was travelled, and the 150 most of blocks mined, items crafted,
+  mobs killed and mobs killed by;
+- **every kill** a player makes themself, of a mob no spawner made or of another player, with where
+  (`"kills"`: each waits until a heartbeat carrying it is answered, 2000 at most, 200 a heartbeat);
+- **where** a death, a boss kill and a first journey happened (`"place"` in the event), and where a photo
+  or a clip was taken (`dimension`, `x`, `y`, `z` beside the photo). The timeline and the reel show none of it.
+
+Since 2.71.0 (`world/RecordTracker`) it tells more: the **moments** of a player (`"moments"` in a heartbeat):
+a death in detail (the kind of damage, the killer, the items and levels carried), the return to within 8
+blocks of where they died inside half an hour, a near miss (hurt down to a heart or less, and alive), and
+every first (each advancement with a name to show, the ones earned before told once when the player next
+joins with the real date they were earned, and a first jetpack flight). And beside the game's own
+statistics, what it counts itself, kept on the player through death: the longest spell underground, awake
+and in one session, the time stood still, the furthest from home, Nether trips, jetpack distance and near
+misses; with blocks placed and food eaten by kind, tools broken and potions used from the game's own counts.
+A place says its biome, and a photo says which players it shows (`camera/Photos.seen`). What is still to
+add, once a hive is founded, is in `docs/record-later.md`.
+
+A world whose setup has `host_record_access` on (the app's alone: the game is never told, and it is fixed
+once the world is created) lets its host open the record before the game ends, to debug. The app counts the
+openings and says the count with every heartbeat's answer (`"record_views"`); each player is told in chat
+when it has gone up since they were last told, those who were offline when they next join (the count a
+player has heard is kept on them, through death). `MoreRulesTests` checks the count and a kill as it waits.
 
 ## Pocket computers
 
@@ -499,17 +557,17 @@ All of them are in a creative tab of their own, HiveMind. The blocks are mined w
 as the team chest, drop themselves and are not moved by pistons. The HiveMind, the components and the
 modules do not stack.
 
-Recipes (all shaped, each makes one). Glass is our own reinforced glass (below). The bucket of experience is
-Mob Grinding Utils' (`mob_grinding_utils:fluid_xp_bucket`), the pack's one liquid experience: Sophisticated
-Core's bucket is not taken, and the pack hides it.
+Recipes (all shaped, each makes one). Glass is our own reinforced glass (below). Since 2.69.0 the HiveMind
+takes a soul lantern and a sculk catalyst where it took a bucket of experience and a spawner: a trip to the
+Nether is the most its recipe asks for, and the catalyst wants silk touch in a deep dark (or a Warden's drop).
 
 | Makes | Top row | Middle row | Bottom row |
 | --- | --- | --- | --- |
-| HiveMind | glass, ender modem, glass | Power Component, bucket of experience, Computer Component | Storage Component, spawner, Peripheral Component |
-| Power Component | glass, elite control circuit, glass | lava bucket, energy detector, lava bucket | three heat generators |
-| Computer Component | glass, elite control circuit, glass | wired modem (block), advanced monitor, wired modem (block) | computer, advanced computer, computer |
-| Storage Component | glass, elite control circuit, glass | crafting grid, controller, RS bridge | 64k storage disk, disk drive (Refined Storage's), 64k storage disk |
-| Peripheral Component | glass, elite control circuit, glass | block reader, player detector, chat box | geo scanner, colony integrator, environment detector |
+| HiveMind | glass, ender modem, glass | Power Component, soul lantern, Computer Component | Storage Component, sculk catalyst, Peripheral Component |
+| Power Component | glass, advanced control circuit, glass | lava bucket, energy detector, lava bucket | three heat generators |
+| Computer Component | glass, advanced control circuit, glass | wired modem (block), advanced monitor, wired modem (block) | computer, advanced computer, computer |
+| Storage Component | glass, advanced control circuit, glass | crafting grid, controller, RS bridge | 64k storage disk, disk drive (Refined Storage's), 64k storage disk |
+| Peripheral Component | glass, advanced control circuit, glass | block reader, player detector, chat box | geo scanner, colony integrator, environment detector |
 | Module Casing | steel, glass, steel | glass, advanced control circuit, glass | steel, wired modem, steel |
 | Advanced Module Casing | gold, elite control circuit, gold | reinforced alloy, Module Casing, reinforced alloy | gold, ender pearl, gold |
 
@@ -540,8 +598,7 @@ A module is its signature item above its casing, with the same item on either si
 | Relay | advanced | bell | sculk sensor |
 
 A recipe is only loaded when the mods its ingredients come from are installed
-(`neoforge:conditions`), so the mod still starts alone. The spawner in the HiveMind's recipe is any
-spawner: a recipe cannot tell a villager spawner from another, so that check waits for the code.
+(`neoforge:conditions`), so the mod still starts alone.
 
 Every picture, model, block state, loot table, recipe and tag is written by `tools/hivemind_assets.py`
 from the tables at its top: change a recipe or add a module there and run it again. The names and

@@ -69,7 +69,7 @@ public final class Photos {
         }
         java.util.UUID id = player.getUUID();
         net.minecraft.server.MinecraftServer server = player.server;
-        WorldStart.upload(path(player.getGameProfile().getName(), whole), whole.picture(), whole.type(), answer -> server.execute(() -> {
+        WorldStart.upload(path(player.getGameProfile().getName(), whole) + where(player) + seen(player, whole.selfie()), whole.picture(), whole.type(), answer -> server.execute(() -> {
             ServerPlayer still = server.getPlayerList().getPlayer(id);
             if (still != null) still.displayClientMessage(said(answer, whole.post()), false);
         }));
@@ -92,6 +92,34 @@ public final class Photos {
     public static String path(String player, Whole whole) {
         return "/api/game/pairing/reel/" + player + "?caption=" + URLEncoder.encode(whole.caption(), StandardCharsets.UTF_8).replace("+", "%20")
                 + "&filter=" + whole.filter() + "&selfie=" + whole.selfie() + (whole.post() ? "&post=true" : "");
+    }
+
+    /** Where a photo's player stands, as the app is told it with the photo: kept for its record of the game, and shown nowhere else. */
+    public static String where(net.minecraft.world.entity.Entity player) {
+        return "&dimension=" + URLEncoder.encode(player.level().dimension().location().toString(), StandardCharsets.UTF_8)
+                + "&x=" + player.getBlockX() + "&y=" + player.getBlockY() + "&z=" + player.getBlockZ();
+    }
+
+    /** The players a photo shows, as the app is told them with it ("&seen=Alex,Blaze"; nothing where it shows none): those
+     *  within 48 blocks whom its player can see and looks towards, within 40 degrees; for a selfie its player, and those
+     *  behind them or right beside them, since the camera looks back from in front. Kept for the app's record of the game. */
+    public static String seen(ServerPlayer player, boolean selfie) {
+        java.util.List<String> names = new java.util.ArrayList<>();
+        if (selfie) names.add(player.getGameProfile().getName());
+        net.minecraft.world.phys.Vec3 look = player.getLookAngle();
+        for (ServerPlayer other : player.serverLevel().players()) {
+            if (other == player || other.isSpectator() || other.isInvisible() || other.distanceToSqr(player) > 48 * 48 || !player.hasLineOfSight(other)) continue;
+            if (inFrame(look, other.getEyePosition().subtract(player.getEyePosition()), selfie)) names.add(other.getGameProfile().getName());
+        }
+        return names.isEmpty() ? "" : "&seen=" + String.join(",", names);
+    }
+
+    /** Whether something this way from a camera's player is in its picture, given where the player looks. */
+    public static boolean inFrame(net.minecraft.world.phys.Vec3 look, net.minecraft.world.phys.Vec3 to, boolean selfie) {
+        double far = to.length();
+        if (far < 0.01) return true;
+        double along = look.normalize().dot(to.scale(1 / far)); // 1 = straight ahead, -1 = straight behind
+        return selfie ? along < -0.64 || far <= 4 : along > 0.766;
     }
 
     /** Puts a piece with the ones before it. The whole photo once its last piece is in; null until then, and for a piece that does not fit. */

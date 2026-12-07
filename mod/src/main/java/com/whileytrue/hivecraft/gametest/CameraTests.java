@@ -39,14 +39,14 @@ public final class CameraTests {
         helper.assertTrue(camera.is(Cameras.DIGITAL_CAMERA.get()), "iron, a button, a pane, an amethyst shard and redstone make a digital camera");
         ItemStack stick = made(helper, CraftingInput.of(3, 3, List.of(none, none, new ItemStack(Items.IRON_NUGGET),
                 none, new ItemStack(Items.STICK), none, new ItemStack(Items.LEATHER), none, none)));
-        helper.assertTrue(stick.is(Cameras.SELFIE_STICK.get()) && Cameras.length(stick) == 1 && Cameras.reach(stick) == 3, "a nugget, a stick and leather make a selfie stick, 3 blocks long");
+        helper.assertTrue(stick.is(Cameras.SELFIE_STICK.get()) && Cameras.length(stick) == 1 && Cameras.reach(stick) == 6, "a nugget, a stick and leather make a selfie stick, 6 blocks long");
 
         // a stick with two wooden sticks is one longer, up to three
         ItemStack rod = new ItemStack(Items.STICK);
         ItemStack longer = made(helper, CraftingInput.of(3, 1, List.of(stick, rod, rod)));
-        helper.assertTrue(longer.is(Cameras.SELFIE_STICK.get()) && Cameras.length(longer) == 2 && Cameras.reach(longer) == 5, "two sticks make it longer: 5 blocks");
+        helper.assertTrue(longer.is(Cameras.SELFIE_STICK.get()) && Cameras.length(longer) == 2 && Cameras.reach(longer) == 10, "two sticks make it longer: 10 blocks");
         ItemStack longest = made(helper, CraftingInput.of(3, 1, List.of(rod, longer, rod)));
-        helper.assertTrue(Cameras.reach(longest) == 8, "and again: 8 blocks");
+        helper.assertTrue(Cameras.reach(longest) == 16, "and again: 16 blocks");
         helper.assertTrue(made(helper, CraftingInput.of(3, 1, List.of(longest, rod, rod))).isEmpty(), "and no longer than that");
         helper.assertTrue(made(helper, CraftingInput.of(2, 1, List.of(stick, rod))).isEmpty(), "one stick is not enough");
 
@@ -54,7 +54,7 @@ public final class CameraTests {
         CraftingInput together = CraftingInput.of(2, 1, List.of(longer, camera));
         ItemStack selfie = made(helper, together);
         helper.assertTrue(selfie.is(Cameras.SELFIE_CAMERA.get()) && Cameras.length(selfie) == 2, "a camera on a stick is a selfie camera, as long as the stick");
-        helper.assertTrue(Cameras.reach(made(helper, CraftingInput.of(3, 1, List.of(selfie, rod, rod)))) == 8, "a selfie camera's stick is made longer the same way");
+        helper.assertTrue(Cameras.reach(made(helper, CraftingInput.of(3, 1, List.of(selfie, rod, rod)))) == 16, "a selfie camera's stick is made longer the same way");
         CraftingInput alone = CraftingInput.of(1, 1, List.of(selfie));
         helper.assertTrue(made(helper, alone).is(Cameras.DIGITAL_CAMERA.get()), "alone in a grid, the camera comes off");
         ItemStack left = recipe(helper, alone).orElseThrow().value().getRemainingItems(alone).get(0);
@@ -62,6 +62,7 @@ public final class CameraTests {
         helper.assertTrue(made(helper, CraftingInput.of(2, 1, List.of(camera, camera))).isEmpty() && made(helper, CraftingInput.of(1, 1, List.of(camera))).isEmpty(),
                 "a camera with no stick makes nothing");
         helper.assertTrue(selfie.getMaxStackSize() == 1 && Cameras.hasStick(selfie) && !Cameras.hasStick(camera), "each is one to a slot");
+        helper.assertTrue(Cameras.furthest(camera) == Cameras.ARM && Cameras.furthest(selfie) == Cameras.ARM + 10, "a camera alone takes a selfie from arm's length, and one on a stick from the arm and the stick");
         helper.succeed();
     }
 

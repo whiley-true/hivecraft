@@ -34,7 +34,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *
  * FTB Chunks has limits of its own, from its settings file, and shows a team how many it has left: every
  * few seconds each team's are set to the game's, so both say the same. A claim made by the console or a
- * command block, with no player behind it, is let through. A world with no teams is left to FTB Chunks.
+ * command block, with no player behind it, is let through: so is what a team's leader asks for on the app's
+ * Map page (AppClaims), which keeps to the same numbers itself. A world with no teams is left to FTB Chunks.
  */
 public final class FtbClaims {
     public static final String FTB_CHUNKS = "ftbchunks";

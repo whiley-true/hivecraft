@@ -93,17 +93,32 @@ a { color: var(--accent-2); }
 .sidebar .brand .eye:hover { background: var(--panel-2); border-color: var(--border); }
 .shell.collapsed .sidebar .brand .eye { margin-left: 0; }
 .sidebar .nav { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
-/* the player's world, under the name: its light, then its name; folded, the light alone */
+/* the player's world, at the foot: its light, then its name, and under them the hive's tier and modules;
+   folded, the light, the Modules symbol and the two counts, one under another */
 .sidebar .world .led { width: 11px; height: 11px; }
-.sidebar .world { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+.sidebar .world { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 9px 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; flex: 0 0 auto; }
+.sidebar .world .hive { flex: 0 0 100%; display: flex; align-items: center; gap: 12px; padding-left: 19px; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sidebar .world .hive i { font-style: normal; font-weight: 700; color: var(--accent); }
+.sidebar .world .hive b { color: var(--text); }
+.shell.collapsed .sidebar .world .hive { flex: 0 0 auto; flex-direction: column; align-items: center; gap: 2px; padding-left: 0; font-size: 10px; }
+/* the notification bar, under the world: an icon and a count for each kind of thing that waits; a bell
+   alone while nothing does */
+.sidebar .alerts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 39px; padding: 6px 12px; border-top: 1px solid var(--border); background: var(--panel-2); color: var(--muted); font-size: 12px; flex: 0 0 auto; }
+.sidebar .alerts svg { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sidebar .alerts button { display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px; font: inherit; font-size: 12px; font-weight: 700; color: var(--accent); background: var(--panel); border: 1px solid var(--accent-line); border-radius: 13px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.sidebar .alerts button:hover { border-color: var(--accent); }
+.sidebar .alerts button .count { color: var(--text); }
+.sidebar .alerts .none { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.shell.collapsed .sidebar .alerts { flex-direction: column; justify-content: center; padding: 6px 0; }
+.shell.collapsed .sidebar .alerts button { padding: 0 5px; gap: 3px; }
 .sidebar .world .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the symbol that opens Modules: at the right of the world's name; folded, beneath its light */
-.sidebar .world .modules { display: flex; align-items: center; justify-content: center; width: 30px; height: 24px; margin: -3px -2px -3px 0; flex: 0 0 auto; border: 1px solid transparent; border-radius: 6px; color: var(--accent); font-weight: 700; font-size: 15px; text-decoration: none; }
+.sidebar .world .modules { display: flex; align-items: center; justify-content: center; width: 30px; height: 24px; margin: -3px 0 -3px -4px; flex: 0 0 auto; border: 1px solid transparent; border-radius: 6px; color: var(--accent); font-weight: 700; font-size: 15px; text-decoration: none; }
 .sidebar .world .modules:hover, .sidebar .world .modules.active { background: var(--panel-2); border-color: var(--border); }
-.shell.collapsed .sidebar .world { flex-direction: column; justify-content: center; padding: 9px 0; }
+.shell.collapsed .sidebar .world { flex-direction: column; flex-wrap: nowrap; justify-content: center; padding: 9px 0; }
 .shell.collapsed .sidebar .world .modules { margin: 0; }
-.shell.collapsed .sidebar .world .label { display: none; }
-/* the pages sit at the foot of the sidebar: the first is pushed down, and they scroll when the wiki has
+.shell.collapsed .sidebar .world .label, .shell.collapsed .sidebar .alerts .label { display: none; }
+/* the pages sit above the world, at the foot of the sidebar: the first is pushed down, and they scroll when the wiki has
    more pages than fit */
 .sidebar .nav.pages { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .sidebar .nav.pages > .first { margin-top: auto; }
@@ -139,8 +154,12 @@ a { color: var(--accent-2); }
 @media (max-width: 700px) {
   .shell .sidebar { width: 56px; }
   .sidebar .brand h1 i, .sidebar .nav .label, .sidebar .nav .sub, .sidebar .world .label { display: none; }
-  .sidebar .world { flex-direction: column; justify-content: center; padding: 9px 0; }
+  .sidebar .world { flex-direction: column; flex-wrap: nowrap; justify-content: center; padding: 9px 0; }
   .sidebar .world .modules { margin: 0; }
+  .sidebar .world .hive { flex: 0 0 auto; flex-direction: column; align-items: center; gap: 2px; padding-left: 0; font-size: 10px; }
+  .sidebar .alerts { flex-direction: column; justify-content: center; padding: 6px 0; }
+  .sidebar .alerts button { padding: 0 5px; gap: 3px; }
+  .sidebar .alerts .label { display: none; }
   .sidebar .nav a, .sidebar .nav button { justify-content: center; padding: 7px 0; }
   .sidebar .collapse { display: none; }
   .sidebar .brand { justify-content: center; flex-direction: column; }
@@ -205,6 +224,10 @@ a { color: var(--accent-2); }
 /* a page's cards are as wide as the page: nothing is held to a narrower column */
 .page-head h1 { margin: 0 0 4px; font-size: 20px; }
 .page-head p { margin: 0; color: var(--muted); }
+/* a page whose head has a button of its own: at the top right, level with the title */
+.page-head.with-action { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.page-head.with-action > div { min-width: 0; }
+.page-head.with-action > button, .page-head.with-action > .btns { flex: 0 0 auto; white-space: nowrap; }
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
 .card h2 { margin: 0 0 12px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .card-head { margin-bottom: 10px; }

@@ -95,6 +95,7 @@ public final class WorldStart {
     private static final AttributeModifier STILL = new AttributeModifier(HELD, -1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
     private static final List<Holder<Attribute>> STILLED = List.of(Attributes.MOVEMENT_SPEED, Attributes.JUMP_STRENGTH,
             Attributes.BLOCK_BREAK_SPEED, Attributes.BLOCK_INTERACTION_RANGE, Attributes.ENTITY_INTERACTION_RANGE);
+    private static final boolean CLAIMS = net.neoforged.fml.ModList.get().isLoaded("ftbchunks") && net.neoforged.fml.ModList.get().isLoaded("ftbteams"); // teams' claims are told to the app
     private static final int BEGIN_AFTER = 100; // ticks a server runs before the pregeneration is begun: Chunky is ready by then
     private static final int SAY_EVERY = 20; // ticks between the lines above the hotbar: one fades after about three seconds
     private static final double DRIFT = 0.5; // blocks a held player may be carried (water, a push) before being put back
@@ -209,11 +210,13 @@ public final class WorldStart {
         if (app != null && ticks % CHECK_EVERY == 0) {
             AppOrders.carryOut(server, app); // what the app handed over with its last answer
             MapPull.askNamed(server, app.takeMapPulls()); // the maps the app's Map page asked for, all at once
+            if (app.up()) GameRecord.warn(server, app.recordViews()); // the host opened the app's record of the game: its players are told
             if (!Teams.all().isEmpty()) {
                 app.tell(Teams.roster(server));
                 app.tellHoldings(TeamReport.holdings(server));
                 app.tellStats(PlayerStats.of(server));
                 GameEvents.lunar(server);
+                if (CLAIMS) app.tellClaims(com.whileytrue.hivecraft.compat.AppClaims.report(server)); // which chunks each team holds
             }
             app.tell(Countdowns.clock(server));
             app.check();

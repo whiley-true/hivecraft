@@ -51,7 +51,9 @@ import org.slf4j.Logger;
  *
  * Asked, a player's game sends the tiles of its JourneyMap that changed since it last sent any
  * (client/MapSender), each in pieces (MapTilePayload). The pieces are put together here, and a whole tile
- * is handed to the app with the pairing key (PUT /api/game/pairing/maps/{player}/{dimension}/{x}/{z}).
+ * is handed to the app with the pairing key (PUT /api/game/pairing/maps/{player}/{dimension}/{x}/{z}?kind=).
+ * A tile is of the day map or of the topography map ("kind", since 2.67.0): a game sends both, and the app
+ * keeps and shows them apart.
  * A game is held to what a map can be: a tile of 2 MB at most, pieces in order, and no more than PENDING
  * tiles half sent at once; anything else is dropped. A game without the mod's client half, or without
  * JourneyMap, sends nothing.
@@ -71,7 +73,7 @@ public final class MapPull {
     public record Rules(boolean clock, int hours) {
     }
 
-    private record Tile(String dimension, int x, int z) {
+    private record Tile(String dimension, String kind, int x, int z) {
     }
 
     private static final class Half {
@@ -234,15 +236,15 @@ public final class MapPull {
     public static void piece(ServerPlayer player, MapTilePayload piece) {
         byte[] whole = add(player.getUUID(), piece);
         if (whole == null) return;
-        WorldStart.upload("/api/game/pairing/maps/" + player.getGameProfile().getName() + "/" + piece.dimension() + "/" + piece.x() + "/" + piece.z(), whole, "image/png");
+        WorldStart.upload("/api/game/pairing/maps/" + player.getGameProfile().getName() + "/" + piece.dimension() + "/" + piece.x() + "/" + piece.z() + "?kind=" + piece.kind(), whole, "image/png");
     }
 
     /** Puts a piece with the ones before it. The whole tile once its last piece is in; null until then, and for a piece that does not fit. */
     public static byte[] add(UUID player, MapTilePayload piece) {
-        if (!piece.dimension().matches("[a-z0-9_]{1,40}") || piece.parts() < 1 || piece.parts() > LARGEST_TILE / MapTilePayload.PIECE + 1
+        if (!piece.dimension().matches("[a-z0-9_]{1,40}") || !piece.kind().matches("day|topo") || piece.parts() < 1 || piece.parts() > LARGEST_TILE / MapTilePayload.PIECE + 1
                 || piece.part() < 0 || piece.part() >= piece.parts() || piece.bytes().length > MapTilePayload.PIECE) return null;
         Map<Tile, Half> theirs = coming.computeIfAbsent(player, id -> new HashMap<>());
-        Tile tile = new Tile(piece.dimension(), piece.x(), piece.z());
+        Tile tile = new Tile(piece.dimension(), piece.kind(), piece.x(), piece.z());
         if (piece.part() == 0) {
             theirs.remove(tile);
             if (theirs.size() >= PENDING) return null;

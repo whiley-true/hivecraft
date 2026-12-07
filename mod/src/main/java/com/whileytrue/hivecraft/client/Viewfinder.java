@@ -48,9 +48,11 @@ import org.lwjgl.glfw.GLFW;
  *   scroll            zooms, 1 to 8 times
  *   R                 the next filter (Photos.FILTERS). The viewfinder only tints the view to say which; the
  *                     photo itself gets the real one
- *   F                 a selfie camera only: flips between what the player sees and the player themself, seen
- *                     from the end of the stick (the game's own view from the front)
- *   up, down          in a selfie: how far out the stick is held, up to its reach
+ *   F                 flips between what the player sees and the player themself (the game's own view from
+ *                     the front): a digital camera from the end of the arm that holds it (Cameras.ARM), a
+ *                     selfie camera from the end of its stick
+ *   up, down          in a selfie with a stick: how far out the stick is held, from the arm to the arm and
+ *                     the stick's whole reach
  *   V                 photos or clips
  *   left click        takes the photo; for a clip, starts it, and stops it again
  *   right click, Esc  closes the viewfinder
@@ -75,7 +77,7 @@ public final class Viewfinder {
     private static final ResourceLocation LAYER = ResourceLocation.fromNamespaceAndPath(HiveCraft.ID, "viewfinder");
     private static final int WIDEST = 854;
     private static final float MOST_ZOOM = 8;
-    private static final double NEAREST = 1.5; // blocks: the closest a stick holds the camera
+    private static final double NEAREST = Cameras.ARM; // blocks: the closest a camera is held, at arm's length
     private static final int PIECES_A_TICK = 2;
     /** What each filter lays over the view to say it is on, as a colour with how strongly (ARGB); 0 = nothing. */
     private static final int[] TINTS = {0, 0x1CFF8A1E, 0x38808080, 0x3A6B4418, 0x12FF2E88, 0x3018FF50};
@@ -85,7 +87,7 @@ public final class Viewfinder {
     private static boolean selfie;
     private static float zoom = 1;
     private static int filter;
-    private static double held = NEAREST; // how far out the stick is held, in blocks
+    private static double held = NEAREST + Cameras.REACH[0]; // how far out the camera is held, in blocks
     private static CameraType before;
     private static boolean shoot; // a photo is to be taken of the next picture the game draws
     private static NativeImage taken; // a photo just taken, to be shown on the next tick
@@ -112,7 +114,7 @@ public final class Viewfinder {
             if (open) event.setFOV(event.getFOV() / zoom);
         });
         NeoForge.EVENT_BUS.addListener((CalculateDetachedCameraDistanceEvent event) -> {
-            if (open && selfie) event.setDistance((float) held);
+            if (open && selfie) event.setDistance((float) within(held));
         });
         NeoForge.EVENT_BUS.addListener(Viewfinder::scrolled);
         NeoForge.EVENT_BUS.addListener(Viewfinder::clicked);
@@ -139,7 +141,17 @@ public final class Viewfinder {
     }
 
     private static boolean canSelfie() {
+        return Cameras.takesPhotos(camera());
+    }
+
+    /** Whether the camera in hand is on a stick: without one a selfie is taken from arm's length and nowhere else. */
+    private static boolean onStick() {
         return camera().is(Cameras.SELFIE_CAMERA.get());
+    }
+
+    /** How far out the camera is held as things stand: within what its stick reaches, or at arm's length with none. */
+    private static double within(double far) {
+        return Mth.clamp(far, NEAREST, Math.max(NEAREST, Cameras.furthest(camera())));
     }
 
     /** A player uses a camera: the viewfinder opens. Using it again while it is open does nothing. */
@@ -153,7 +165,7 @@ public final class Viewfinder {
         shoot = false;
         before = minecraft.options.getCameraType();
         minecraft.options.setCameraType(CameraType.FIRST_PERSON);
-        held = Mth.clamp(held, NEAREST, Math.max(NEAREST, Cameras.reach(camera())));
+        held = within(held);
     }
 
     public static void close() {
@@ -171,7 +183,7 @@ public final class Viewfinder {
         if (!canSelfie()) return;
         selfie = !selfie;
         Minecraft.getInstance().options.setCameraType(selfie ? CameraType.THIRD_PERSON_FRONT : CameraType.FIRST_PERSON);
-        held = Mth.clamp(held, NEAREST, Math.max(NEAREST, Cameras.reach(camera())));
+        held = within(held);
     }
 
     /** Before the game reads its keys each tick: a click that got through all the same does nothing while the viewfinder is open. */
@@ -202,8 +214,8 @@ public final class Viewfinder {
             flip();
         } else if (key == InputConstants.KEY_V && clip == null) {
             clips = !clips;
-        } else if (selfie && (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN)) {
-            held = Mth.clamp(held + (key == InputConstants.KEY_UP ? 0.5 : -0.5), NEAREST, Math.max(NEAREST, Cameras.reach(camera())));
+        } else if (selfie && onStick() && (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN)) {
+            held = within(held + (key == InputConstants.KEY_UP ? 1 : -1));
         }
     }
 
@@ -413,8 +425,10 @@ public final class Viewfinder {
         chip(graphics, font, Component.translatable("hivecraft.camera.filter", Component.translatable("hivecraft.camera.filter." + Photos.FILTERS.get(filter))).getString(), 18, 50, false);
         if (canSelfie()) {
             chip(graphics, font, Component.translatable(selfie ? "hivecraft.camera.flip.back" : "hivecraft.camera.flip.selfie").getString(), width - 18, 18, true);
-            if (selfie) {
-                chip(graphics, font, Component.translatable("hivecraft.camera.stick", String.format(java.util.Locale.ROOT, "%.1f", held), Cameras.reach(camera())).getString(), width - 18, 34, true);
+            if (selfie && onStick()) {
+                chip(graphics, font, Component.translatable("hivecraft.camera.stick", String.format(java.util.Locale.ROOT, "%.0f", within(held)), String.format(java.util.Locale.ROOT, "%.0f", Cameras.furthest(camera()))).getString(), width - 18, 34, true);
+            } else if (selfie) {
+                chip(graphics, font, Component.translatable("hivecraft.camera.arm").getString(), width - 18, 34, true);
             }
         }
         chip(graphics, font, Component.translatable("hivecraft.camera.keys").getString(), 18, height - 31, false);

@@ -7,6 +7,11 @@ server asks every player online for the tiles that changed since they last sent 
 reads them from its own JourneyMap folder and sends them to the server, which hands each to the app with the
 pairing key (PUT /api/game/pairing/maps/...). A tile sent again replaces the one before.
 
+A map is of two kinds, which JourneyMap draws side by side: the day map, the world as it looks from above,
+and the topography map, the same places drawn by height, with contour lines. Each is tiles of its own in the
+same places; a player's game sends both (the mod keeps JourneyMap drawing its topography map, whatever the
+player sets), and a tile is kept by its kind ("day" or "topo"). The Map page shows one kind at a time.
+
 The host sees every player's map; a player sees their own.
 
 A team shares a map, and the map is the team's own: a copy of each tile every one of its players has
@@ -32,7 +37,7 @@ import json
 import re
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import DateTime, Integer, LargeBinary, String, delete, func, insert, literal, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -46,6 +51,7 @@ router = APIRouter(prefix="/api/game", tags=["maps"])
 
 PLAYER = r"^[A-Za-z0-9_]{1,16}$"
 DIMENSION = r"^[a-z0-9_]{1,40}$"
+KIND = r"^(day|topo)$"  # the day map, or the topography map
 LARGEST_TILE = 2 * 1024 * 1024  # bytes: a tile of 512 by 512 is a few hundred thousand at most
 FARTHEST = 100_000  # tiles from the middle: 51 million blocks, past the world's edge
 PNG = b"\x89PNG\r\n\x1a\n"
@@ -65,6 +71,7 @@ class MapTile(Base):
     world_id: Mapped[str] = mapped_column(String(64), primary_key=True)  # a player has a map to a world: the host may keep several (worlds.py)
     player: Mapped[str] = mapped_column(String(16), primary_key=True)  # the name in lower case
     dimension: Mapped[str] = mapped_column(String(40), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8), primary_key=True)  # "day" or "topo"
     x: Mapped[int] = mapped_column(Integer, primary_key=True)
     z: Mapped[int] = mapped_column(Integer, primary_key=True)
     username: Mapped[str] = mapped_column(String(16))  # the name as the game gave it
@@ -81,6 +88,7 @@ class TeamTile(Base):
     team: Mapped[int] = mapped_column(Integer, primary_key=True)
     player: Mapped[str] = mapped_column(String(16), primary_key=True)  # the name in lower case
     dimension: Mapped[str] = mapped_column(String(40), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8), primary_key=True)  # "day" or "topo"
     x: Mapped[int] = mapped_column(Integer, primary_key=True)
     z: Mapped[int] = mapped_column(Integer, primary_key=True)
     username: Mapped[str] = mapped_column(String(16))
@@ -90,12 +98,13 @@ class TeamTile(Base):
 
 class PlayerMap(BaseModel):
     player: str = Field(description="The player's Minecraft name, as the game last gave it.")
-    tiles: int = Field(description="How many tiles of their map the app holds, over every dimension.")
+    tiles: int = Field(description="How many tiles of their map the app holds, over every dimension and both kinds: a place drawn on the day map and the topography map is two.")
     updated_at: datetime = Field(description="When a tile of it last came in.")
 
 
 class Tile(BaseModel):
     dimension: str = Field(description='The dimension, as JourneyMap names its folder: "overworld".')
+    kind: str = Field(description='Which map the tile is of: "day", the world as it looks from above, or "topo", the topography map of the same place.')
     x: int = Field(description="The tile's place west to east: it covers blocks x*512 to x*512+511.")
     z: int = Field(description="The tile's place north to south: it covers blocks z*512 to z*512+511.")
     updated_at: datetime = Field(description="When this tile last came in. It changes when the tile is sent again, so a browser can tell a new picture from the one it has.")
@@ -104,7 +113,7 @@ class Tile(BaseModel):
 class TheMap(BaseModel):
     player: str = Field(description="The player's Minecraft name.")
     tile_blocks: int = Field(description="How many blocks a tile is across: 512.")
-    tiles: list[Tile] = Field(description="Every tile held, by dimension and then by place.")
+    tiles: list[Tile] = Field(description="Every tile held, by dimension, then kind, then place.")
 
 
 class Layer(BaseModel):
@@ -114,6 +123,7 @@ class Layer(BaseModel):
 
 class SharedTile(BaseModel):
     dimension: str = Field(description='The dimension, as JourneyMap names its folder: "overworld".')
+    kind: str = Field(description='Which map the tile is of: "day", the world as it looks from above, or "topo", the topography map of the same place.')
     x: int = Field(description="The tile's place west to east: it covers blocks x*512 to x*512+511.")
     z: int = Field(description="The tile's place north to south: it covers blocks z*512 to z*512+511.")
     layers: list[Layer] = Field(description="The players who brought the team a tile here, the one that came in last at the end: drawn in this order, the newest is on top.")
@@ -121,7 +131,7 @@ class SharedTile(BaseModel):
 
 class Mapper(BaseModel):
     player: str = Field(description="A player who is on the team, or was and brought it some of its map, by Minecraft name.")
-    tiles: int = Field(description="How many tiles they have brought the team; 0 = none has been fetched from their game yet.")
+    tiles: int = Field(description="How many tiles they have brought the team, of both kinds; 0 = none has been fetched from their game yet.")
     left: bool = Field(description="Whether they are no longer on the team: what they brought stays, and no longer changes.")
 
 
@@ -130,7 +140,7 @@ class TeamMap(BaseModel):
     name: str = Field(description="What the team is called.")
     tile_blocks: int = Field(description="How many blocks a tile is across: 512.")
     players: list[Mapper] = Field(description="The team's players, as the game last sent them, and then those who have left it and brought it tiles while on it, each with how many.")
-    tiles: list[SharedTile] = Field(description="Every place any of them has a tile, by dimension and then by place, with whose.")
+    tiles: list[SharedTile] = Field(description="Every place any of them has a tile, by dimension, then kind, then place, with whose.")
 
 
 class Pulled(BaseModel):
@@ -143,6 +153,7 @@ class Kept(BaseModel):
     status: str = Field(description='Always "ok".')
 
 
+WHICH = Query("day", pattern=KIND, description='Which of the two maps the tile is of: "day", the world as it looks from above, or "topo", the topography map of the same place.')
 DOWN = {503: {"description": "The database is not answering."}}
 IN = {401: {"description": "Nobody is logged in."}}
 OTHERS = {403: {"description": "A player asked for a map that is not their own."}}
@@ -171,8 +182,8 @@ def share(db: Session, world_id: str, team: int, player: str) -> None:
     """Brings a team the whole of a player's map as it is now, in place of what they had brought it before (not committed)."""
     db.execute(delete(TeamTile).where(TeamTile.world_id == world_id, TeamTile.team == team, TeamTile.player == player))
     db.execute(insert(TeamTile).from_select(
-        ["world_id", "team", "player", "dimension", "x", "z", "username", "png", "updated_at"],
-        select(literal(world_id), literal(team), MapTile.player, MapTile.dimension, MapTile.x, MapTile.z, MapTile.username, MapTile.png, MapTile.updated_at)
+        ["world_id", "team", "player", "dimension", "kind", "x", "z", "username", "png", "updated_at"],
+        select(literal(world_id), literal(team), MapTile.player, MapTile.dimension, MapTile.kind, MapTile.x, MapTile.z, MapTile.username, MapTile.png, MapTile.updated_at)
         .where(MapTile.world_id == world_id, MapTile.player == player)))
 
 
@@ -213,14 +224,17 @@ def checked(player: str, dimension: str, x: int, z: int) -> None:
 @router.put("/pairing/maps/{player}/{dimension}/{x}/{z}", response_model=Kept, summary="The game hands over one tile of a player's map",
             responses={401: {"description": "The key sent is not this app's pairing key."}, 409: {"description": "The app is paired with no world yet: a heartbeat pairs it."},
                        413: {"description": "The picture is over 2 MB."},
-                       422: {"description": "The name, dimension or place is not one, or the body is not a PNG picture."}, **DOWN})
-async def put_tile(player: str, dimension: str, x: int, z: int, request: Request, link: GameLink = Depends(keyed), db: Session = Depends(session)) -> Kept:
+                       422: {"description": "The name, dimension, kind or place is not one, or the body is not a PNG picture."}, **DOWN})
+async def put_tile(player: str, dimension: str, x: int, z: int, request: Request, kind: str = WHICH, link: GameLink = Depends(keyed), db: Session = Depends(session)) -> Kept:
     """For the game, with the pairing key as "Authorization: Bearer <key>": one tile of one player's
     JourneyMap, as the PNG picture that player's own game drew, in the body. "player" is their Minecraft
     name, "dimension" JourneyMap's folder for it ("overworld"), and x and z the tile's place: it covers
-    512 blocks each way from x*512, z*512. It replaces the tile the app had there for that player in the
+    512 blocks each way from x*512, z*512. "kind" says which of the player's maps it is a tile of: "day"
+    (taken when not given) or "topo", the topography map. It replaces the tile of that kind the app had there for that player in the
     paired world: a player's map is kept by world, so one who plays in two of the host's worlds has a map of
-    each. 2 MB at most. It is copied to the map of the team the player is on (GET /api/game/teams/{team}/map)."""
+    each. 2 MB at most. It is copied to the map of the team the player is on (GET /api/game/teams/{team}/map),
+    and a tile of the day map is kept as well as it stood on each day of the world, for the game's record
+    (GET /api/game/record/maps)."""
     checked(player, dimension, x, z)
     png = await request.body()
     if len(png) > LARGEST_TILE:
@@ -230,19 +244,23 @@ async def put_tile(player: str, dimension: str, x: int, z: int, request: Request
     if not link.world_id:
         raise HTTPException(status_code=409, detail="The app is paired with no world yet: send a heartbeat first.")
     try:
-        tile = db.get(MapTile, (link.world_id, player.lower(), dimension, x, z))
+        tile = db.get(MapTile, (link.world_id, player.lower(), dimension, kind, x, z))
         if tile is None:
-            tile = MapTile(world_id=link.world_id, player=player.lower(), dimension=dimension, x=x, z=z)
+            tile = MapTile(world_id=link.world_id, player=player.lower(), dimension=dimension, kind=kind, x=x, z=z)
             db.add(tile)
         tile.username, tile.png, tile.updated_at = player, png, now()
         # and it goes to the map of the team the player is on, as the game last said
         team = places(json.loads(link.roster) if link.roster else []).get(player.lower())
         if team is not None:
-            shared = db.get(TeamTile, (link.world_id, team, player.lower(), dimension, x, z))
+            shared = db.get(TeamTile, (link.world_id, team, player.lower(), dimension, kind, x, z))
             if shared is None:
-                shared = TeamTile(world_id=link.world_id, team=team, player=player.lower(), dimension=dimension, x=x, z=z)
+                shared = TeamTile(world_id=link.world_id, team=team, player=player.lower(), dimension=dimension, kind=kind, x=x, z=z)
                 db.add(shared)
             shared.username, shared.png, shared.updated_at = player, png, tile.updated_at
+            if kind == "day":
+                from .record import keep_tile  # record.py is built beside this module
+
+                keep_tile(db, link, team, player, dimension, x, z, png)  # how the team's map grew, for the game's record
         db.commit()
     except SQLAlchemyError as problem:
         raise broken(problem) from problem
@@ -266,29 +284,30 @@ def maps(db: Session = Depends(session), who: Login = Depends(signed_in)) -> lis
 
 @router.get("/maps/{player}", response_model=TheMap, summary="The tiles of one player's map", responses={**IN, **OTHERS, **DOWN})
 def one_map(player: str, db: Session = Depends(session), who: Login = Depends(signed_in)) -> TheMap:
-    """For the host, or the player whose map it is: where every tile of the map is, and when each last
-    came in. The pictures themselves are fetched one by one (GET /api/game/maps/{player}/{dimension}/{x}/{z}).
+    """For the host, or the player whose map it is: where every tile of the map is, of which kind (the
+    day map or the topography map), and when each last came in. The pictures themselves are fetched one by one (GET /api/game/maps/{player}/{dimension}/{x}/{z}, with the tile's "kind").
     A player the app holds no map of has no tiles."""
     may_see(who, player)
     try:
-        rows = db.execute(select(MapTile.username, MapTile.dimension, MapTile.x, MapTile.z, MapTile.updated_at)
-                          .where(MapTile.world_id == (link_of(db).world_id or ""), MapTile.player == player.lower()).order_by(MapTile.dimension, MapTile.z, MapTile.x)).all()
+        rows = db.execute(select(MapTile.username, MapTile.dimension, MapTile.kind, MapTile.x, MapTile.z, MapTile.updated_at)
+                          .where(MapTile.world_id == (link_of(db).world_id or ""), MapTile.player == player.lower()).order_by(MapTile.dimension, MapTile.kind, MapTile.z, MapTile.x)).all()
     except SQLAlchemyError as problem:
         raise broken(problem) from problem
     return TheMap(player=rows[0][0] if rows else player, tile_blocks=TILE_BLOCKS,
-                  tiles=[Tile(dimension=dimension, x=x, z=z, updated_at=aware(at)) for _, dimension, x, z, at in rows])
+                  tiles=[Tile(dimension=dimension, kind=kind, x=x, z=z, updated_at=aware(at)) for _, dimension, kind, x, z, at in rows])
 
 
 @router.get("/maps/{player}/{dimension}/{x}/{z}", summary="One tile of a player's map, as a picture", response_class=Response,
             responses={200: {"content": {"image/png": {}}, "description": "The tile, a PNG picture 512 pixels square: a pixel a block."},
                        404: {"description": "The app holds no such tile."}, **IN, **OTHERS, **DOWN})
-def tile_picture(player: str, dimension: str, x: int, z: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> Response:
+def tile_picture(player: str, dimension: str, x: int, z: int, kind: str = WHICH, db: Session = Depends(session), who: Login = Depends(signed_in)) -> Response:
     """For the host, or the player whose map it is: one tile as the PNG picture the player's game drew, a
-    pixel to a block, north at the top, clear wherever the player has not been. Kept by the browser for a minute; the tile's "updated_at" says when
+    pixel to a block, north at the top, clear wherever the player has not been. "kind" picks the day map
+    (taken when not given) or the topography map ("topo"). Kept by the browser for a minute; the tile's "updated_at" says when
     there is a newer one."""
     may_see(who, player)
     try:
-        tile = db.get(MapTile, (link_of(db).world_id or "", player.lower(), dimension, x, z))
+        tile = db.get(MapTile, (link_of(db).world_id or "", player.lower(), dimension, kind, x, z))
     except SQLAlchemyError as problem:
         raise broken(problem) from problem
     if tile is None:
@@ -316,8 +335,9 @@ TEAMS_OWN = {**IN, 403: {"description": "Whoever is logged in is neither the hos
 def team_map(team: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> TeamMap:
     """For the players of the team of this number, and the host: the team's map, which is the map of each
     of its players laid one over another. Every place any of them has brought a tile is listed with whose,
-    the newest last; the pictures are fetched one by one
-    (GET /api/game/teams/{team}/map/{player}/{dimension}/{x}/{z}) and drawn in that order, each clear
+    the newest last, once for each kind it is held in: the day map ("day") and the topography map ("topo")
+    are two maps of the same places, shown one at a time. The pictures are fetched one by one
+    (GET /api/game/teams/{team}/map/{player}/{dimension}/{x}/{z}, with the tile's "kind") and drawn in that order, each clear
     wherever its player has not been. A player who joins the team brings it their own map; one who leaves
     it leaves what they had brought, which no longer changes, and is listed with "left". A team's map is
     never shown to another team."""
@@ -331,17 +351,17 @@ def team_map(team: int, db: Session = Depends(session), who: Login = Depends(sig
             for player in late:
                 share(db, link.world_id, team, player)
             db.commit()
-        rows = db.execute(select(TeamTile.player, TeamTile.username, TeamTile.dimension, TeamTile.x, TeamTile.z, TeamTile.updated_at)
-                          .where(*mine).order_by(TeamTile.dimension, TeamTile.z, TeamTile.x, TeamTile.updated_at)).all()
+        rows = db.execute(select(TeamTile.player, TeamTile.username, TeamTile.dimension, TeamTile.kind, TeamTile.x, TeamTile.z, TeamTile.updated_at)
+                          .where(*mine).order_by(TeamTile.dimension, TeamTile.kind, TeamTile.z, TeamTile.x, TeamTile.updated_at)).all()
     except SQLAlchemyError as problem:
         raise broken(problem) from problem
     tiles: dict[tuple, SharedTile] = {}
     held = dict.fromkeys(names, 0)
     known = dict(names)
-    for player, username, dimension, x, z, at in rows:
+    for player, username, dimension, kind, x, z, at in rows:
         held[player] = held.get(player, 0) + 1
         known.setdefault(player, username)
-        tiles.setdefault((dimension, x, z), SharedTile(dimension=dimension, x=x, z=z, layers=[])).layers.append(Layer(player=known[player], updated_at=aware(at)))
+        tiles.setdefault((dimension, kind, x, z), SharedTile(dimension=dimension, kind=kind, x=x, z=z, layers=[])).layers.append(Layer(player=known[player], updated_at=aware(at)))
     return TeamMap(team=team, name=found["name"], tile_blocks=TILE_BLOCKS, tiles=list(tiles.values()),
                    players=[Mapper(player=known[key], tiles=held[key], left=key not in names) for key in held])
 
@@ -376,14 +396,15 @@ def pull_team_map(team: int, db: Session = Depends(session), who: Login = Depend
 @router.get("/teams/{team}/map/{player}/{dimension}/{x}/{z}", summary="One tile of a team's map, as a picture", response_class=Response,
             responses={200: {"content": {"image/png": {}}, "description": "The tile, a PNG picture 512 pixels square: a pixel a block."},
                        **TEAMS_OWN, 404: {"description": "The game has no team of that number, or the team's map has no such tile."}})
-def team_tile_picture(team: int, player: str, dimension: str, x: int, z: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> Response:
+def team_tile_picture(team: int, player: str, dimension: str, x: int, z: int, kind: str = WHICH, db: Session = Depends(session), who: Login = Depends(signed_in)) -> Response:
     """For the players of the team of this number, and the host: one tile a player brought to the team's
     map, as the PNG picture that player's game drew, a pixel to a block, north at the top, clear wherever
-    the player has not been. Kept by the browser for a minute; the layer's "updated_at" says when there is
+    the player has not been. "kind" picks the day map (taken when not given) or the topography map
+    ("topo"). Kept by the browser for a minute; the layer's "updated_at" says when there is
     a newer one."""
     try:
         link, _, _ = team_seen(db, who, team)
-        tile = db.get(TeamTile, (link.world_id, team, player.lower(), dimension, x, z))
+        tile = db.get(TeamTile, (link.world_id, team, player.lower(), dimension, kind, x, z))
     except SQLAlchemyError as problem:
         raise broken(problem) from problem
     if tile is None:

@@ -4,42 +4,19 @@
 // against it, or later. For a team's leader, an alliance another team has offered: accept it, refuse it,
 // or later. "Later" puts a notice away in this tab for ten minutes; it comes back while it still waits.
 // An alliance is an order to the game (teams.py): the notice goes once the game has carried it out.
-import { computed, onMounted, onUnmounted, ref } from "vue";
+// The notices themselves are shared (notices.ts) with the notification bar at the foot of the sidebar, which
+// counts them kind by kind and brings back the ones put away.
+import { onMounted, onUnmounted, ref } from "vue";
+import { type Notice, loadNotices, notices, postpone, shown } from "../notices";
 
-type Notice = { id: string; kind: "vote" | "alliance"; title: string; text: string; declaration: number | null; team: number | null; other: number | null };
-
-const LATER = 10 * 60 * 1000;
-const KEPT = "hc.notices.later";
-
-const notices = ref<Notice[]>([]);
-const later = ref<Record<string, number>>({}); // when each put-away notice comes back
 const asked = ref<Record<string, string>>({}); // what was just asked about a notice, until it goes
 const busy = ref(false);
 const problem = ref("");
-const nowAt = ref(Date.now());
-
-const shown = computed(() => notices.value.filter((notice) => (later.value[notice.id] ?? 0) <= nowAt.value));
-
-function postpone(notice: Notice) {
-  later.value = { ...later.value, [notice.id]: Date.now() + LATER };
-  try {
-    sessionStorage.setItem(KEPT, JSON.stringify(later.value));
-  } catch {
-    /* kept for this page alone */
-  }
-}
 
 async function load() {
-  nowAt.value = Date.now();
-  try {
-    const response = await fetch("/api/game/notices");
-    if (!response.ok) return;
-    notices.value = (await response.json()).notices;
-    const waiting = new Set(notices.value.map((notice) => notice.id));
-    asked.value = Object.fromEntries(Object.entries(asked.value).filter(([id]) => waiting.has(id)));
-  } catch {
-    /* asked again soon */
-  }
+  await loadNotices();
+  const waiting = new Set(notices.value.map((notice) => notice.id));
+  asked.value = Object.fromEntries(Object.entries(asked.value).filter(([id]) => waiting.has(id)));
 }
 
 async function act(notice: Notice, path: string, method: string, body: object | undefined, said: string) {
@@ -65,11 +42,6 @@ const refuse = (notice: Notice) => act(notice, `/api/game/teams/${notice.team}/a
 
 let timer = 0;
 onMounted(() => {
-  try {
-    later.value = JSON.parse(sessionStorage.getItem(KEPT) ?? "{}");
-  } catch {
-    later.value = {};
-  }
   load();
   timer = window.setInterval(load, 10000);
 });

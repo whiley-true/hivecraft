@@ -60,7 +60,7 @@ class TeamOrder(Base):
 
 class Order(BaseModel):
     id: int = Field(description="The order's number.")
-    kind: str = Field(description='What was asked: "move", "spectate", "leader", "ally_offer", "ally_withdraw", "ally_leave", "ally_set", "defeat" or "restore"; or "setting", a setting of the world changed by the host (PUT /api/game/settings).')
+    kind: str = Field(description='What was asked: "move", "spectate", "leader", "ally_offer", "ally_withdraw", "ally_leave", "ally_set", "defeat" or "restore"; "claim", "unclaim", "load" or "unload", chunks claimed or kept loaded from the Map page (POST /api/game/teams/{team}/claims); or "setting", a setting of the world changed by the host (PUT /api/game/settings).')
     status: str = Field(description='"waiting": the game has not said yet (it is handed the order with its next heartbeat, within five seconds). "done": the game carried it out. "refused": it did not; message says why.')
     message: str | None = Field(description="What the game said of it; null while it waits.")
     asked_by: str = Field(description="Who asked, by the name they are logged in with.")
@@ -154,7 +154,7 @@ CASINGS = {
                                (1, "mekanism:elite_control_circuit", "Elite Control Circuit"), (1, "#c:ender_pearls", "Ender Pearl")],
 }
 GLASS = (2, "hivecraft:reinforced_glass", "Reinforced Glass")
-CIRCUIT = (1, "mekanism:elite_control_circuit", "Elite Control Circuit")
+CIRCUIT = (1, "mekanism:advanced_control_circuit", "Advanced Control Circuit")
 # the HiveMind's four components, as the mod has them (HiveMind.COMPONENTS, lang/en_us.json): id, name, what, what its recipe takes
 HIVE_PARTS = [
     ("power", "HiveMind Power Component", "Powers a HiveMind",
@@ -171,7 +171,7 @@ HIVE_PARTS = [
 ]
 HIVEMIND = [(1, "hivecraft:hivemind_power_component", "HiveMind Power Component"), (1, "hivecraft:hivemind_computer_component", "HiveMind Computer Component"),
             (1, "hivecraft:hivemind_storage_component", "HiveMind Storage Component"), (1, "hivecraft:hivemind_peripheral_component", "HiveMind Peripheral Component"),
-            GLASS, (1, "computercraft:wireless_modem_advanced", "Ender Modem"), (1, "mob_grinding_utils:fluid_xp_bucket", "Fluid XP Bucket"), (1, "minecraft:spawner", "Monster Spawner")]
+            GLASS, (1, "computercraft:wireless_modem_advanced", "Ender Modem"), (1, "minecraft:soul_lantern", "Soul Lantern"), (1, "minecraft:sculk_catalyst", "Sculk Catalyst")]
 PARTS = {
     "rc": [(1, "computercraft:turtle_normal", "Turtle"), (2, "computercraft:wireless_modem_normal", "Wireless Modem")],
     "chat": [(1, "advancedperipherals:chat_box", "Chat Box"), (2, "computercraft:speaker", "Speaker")],

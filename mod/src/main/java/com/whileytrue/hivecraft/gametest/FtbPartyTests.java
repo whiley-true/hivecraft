@@ -25,7 +25,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * Game tests for the game's teams as FTB Teams parties (compat/FtbParties), against the real FTB Teams,
  * which the development runs have: {@code gradlew runGameTestServer} in mod/. The players are four that
  * FTB Teams is told have logged in; none is online, so what an online player is sent is not covered, and
- * neither is FTB Chunks, which the development runs do not have.
+ * neither is FTB Chunks refusing a claim on its own screen.
  * Only loaded by the game test server: NeoForge leaves this class alone in a normal game.
  */
 @GameTestHolder("hivecraft")
@@ -127,6 +127,76 @@ public class FtbPartyTests {
             Teams.started(server);
         }
         helper.assertTrue(party(manager, ann) == null && party(manager, cat) == null, "players taken off the roster are in no party");
+        helper.succeed();
+    }
+
+    /** A team's claims are told to the app, and what its leader asks for there is done by FTB Chunks. */
+    @GameTest(template = "empty", batch = "ftb_parties")
+    public static void theAppClaimsForATeam(GameTestHelper helper) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("ftbchunks")) {
+            helper.succeed();
+            return;
+        }
+        MinecraftServer server = helper.getLevel().getServer();
+        HiveWorldData data = HiveWorldData.get(server);
+        TeamRoster roster = TeamRoster.get(server);
+        TeamManagerImpl manager = (TeamManagerImpl) FTBTeamsAPI.api().getManager();
+        String before = data.setup();
+        UUID ann = UUID.randomUUID();
+        UUID cat = UUID.randomUUID();
+        manager.playerLoggedIn(null, ann, "Ann");
+        manager.playerLoggedIn(null, cat, "Cat");
+        java.util.function.BiFunction<String, String, com.whileytrue.hivecraft.world.AppOrders.Outcome> ask = (kind, rest) ->
+                com.whileytrue.hivecraft.world.AppOrders.apply(server, com.google.gson.JsonParser.parseString("{\"kind\": \"" + kind + "\", \"dimension\": \"overworld\", " + rest + "}").getAsJsonObject());
+        try {
+            data.setSetup("""
+                    {"teams": {"claimed_chunks_per_team": 3, "teams": [
+                        {"team": 1, "name": "Reds", "colour": "red", "hive": true},
+                        {"team": 2, "name": "Blues", "colour": "blue", "hive": true}]}}""");
+            Teams.started(server);
+            helper.assertTrue(!ask.apply("claim", "\"team\": 1, \"chunks\": [[900, 900]]").ok(), "a team with no player yet claims nothing");
+            roster.put(ann, "Ann", 1);
+            roster.put(cat, "Cat", 2);
+            Teams.follow(server);
+            helper.assertTrue(com.whileytrue.hivecraft.compat.AppClaims.name(net.minecraft.world.level.Level.NETHER).equals("the_nether")
+                    && com.whileytrue.hivecraft.compat.AppClaims.dimension(server, "overworld") == net.minecraft.world.level.Level.OVERWORLD
+                    && com.whileytrue.hivecraft.compat.AppClaims.dimension(server, "nowhere") == null, "a dimension is named as the app's map names it");
+
+            var claimed = ask.apply("claim", "\"team\": 1, \"chunks\": [[900, 900], [901, 900]]");
+            helper.assertTrue(claimed.ok() && claimed.message().equals("Claimed 2 chunks for Reds."), "the team's chunks are claimed: " + claimed.message());
+            var taken = ask.apply("claim", "\"team\": 2, \"chunks\": [[900, 900], [900, 901]]");
+            helper.assertTrue(taken.ok() && taken.message().equals("Claimed 1 of 2 chunks for Blues. 1: another team's."), "a chunk another team holds is not claimed: " + taken.message());
+            var full = ask.apply("claim", "\"team\": 1, \"chunks\": [[902, 900], [903, 900]]");
+            helper.assertTrue(full.ok() && full.message().equals("Claimed 1 of 2 chunks for Reds. 1: the team may have no more."), "a team claims as many as the setup says: " + full.message());
+            helper.assertTrue(!ask.apply("unclaim", "\"team\": 2, \"chunks\": [[900, 900]]").ok() && !ask.apply("load", "\"team\": 2, \"chunks\": [[900, 900]]").ok(),
+                    "another team's chunk is not given up or kept loaded");
+            helper.assertTrue(!ask.apply("load", "\"team\": 1, \"chunks\": [[950, 950]]").ok(), "only a claimed chunk is kept loaded");
+            var loaded = ask.apply("load", "\"team\": 1, \"chunks\": [[900, 900]]");
+            helper.assertTrue(loaded.ok() && loaded.message().equals("Reds now keeps 1 chunk loaded."), "a claimed chunk is kept loaded: " + loaded.message());
+
+            com.google.gson.JsonArray told = com.whileytrue.hivecraft.compat.AppClaims.report(server);
+            com.google.gson.JsonObject reds = told.get(0).getAsJsonObject();
+            java.util.Set<String> places = new java.util.HashSet<>();
+            reds.getAsJsonObject("dimensions").getAsJsonArray("overworld").forEach(place -> places.add(place.toString()));
+            helper.assertTrue(told.size() == 2 && reds.get("team").getAsInt() == 1 && reds.get("claim_limit").getAsInt() == 3
+                    && places.equals(java.util.Set.of("[900,900,1]", "[901,900,0]", "[902,900,0]")), "the app is told what each team holds: " + told);
+            helper.assertTrue(told.get(1).getAsJsonObject().getAsJsonObject("dimensions").getAsJsonArray("overworld").toString().equals("[[900,901,0]]"), "and the other team's: " + told);
+
+            helper.assertTrue(ask.apply("unload", "\"team\": 1, \"chunks\": [[900, 900]]").ok() && !ask.apply("unload", "\"team\": 1, \"chunks\": [[900, 900]]").ok(), "a chunk stops being kept loaded once");
+            var given = ask.apply("unclaim", "\"team\": 1, \"chunks\": [[900, 900], [901, 900], [902, 900]]");
+            helper.assertTrue(given.ok() && given.message().equals("Reds gave up 3 chunks."), "chunks are given up: " + given.message());
+            ask.apply("unclaim", "\"team\": 2, \"chunks\": [[900, 901]]");
+            helper.assertTrue(com.whileytrue.hivecraft.compat.AppClaims.report(server).get(0).getAsJsonObject().getAsJsonObject("dimensions").size() == 0, "and are the team's no longer");
+            // the heartbeat carries the claims when they have changed, and once a minute
+            helper.assertTrue(com.whileytrue.hivecraft.world.AppLink.claimsDue(told, null, 1) && !com.whileytrue.hivecraft.world.AppLink.claimsDue(told, told.deepCopy(), 1)
+                    && com.whileytrue.hivecraft.world.AppLink.claimsDue(told, told, 12) && !com.whileytrue.hivecraft.world.AppLink.claimsDue(null, null, 99), "claims are sent when new, and once a minute");
+        } finally {
+            roster.remove(ann);
+            roster.remove(cat);
+            Teams.follow(server);
+            data.setSetup(before);
+            Teams.started(server);
+        }
         helper.succeed();
     }
 }

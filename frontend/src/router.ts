@@ -10,6 +10,7 @@ import Maps from "./pages/Maps.vue";
 import Settings from "./pages/Settings.vue";
 import Social from "./pages/Social.vue";
 import Modules from "./pages/Modules.vue";
+import Record from "./pages/Record.vue";
 import Setup from "./pages/Setup.vue";
 import Team from "./pages/Team.vue";
 import Wiki from "./pages/Wiki.vue";
@@ -34,6 +35,7 @@ const router = createRouter({
     { path: "/moderation", component: Social, meta: { only: "host" } }, // the same page as the host sees it: every post, with Delete, and who is stopped from posting
     { path: "/events", component: Events, meta: { only: "player" } },
     { path: "/location", component: Location, meta: { only: "player" } },
+    { path: "/record", component: Record }, // the game's record: the host's while the game is on (where the world lets them), everyone's once it is over
     { path: "/wiki", component: Wiki },
     { path: "/wiki/:slug", component: Wiki },
   ],

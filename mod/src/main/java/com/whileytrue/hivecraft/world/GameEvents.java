@@ -23,8 +23,10 @@ import org.slf4j.Logger;
 
 /**
  * What happens in the game that everyone may know, as the app is told it ("events" in a heartbeat, AppLink)
- * for the timeline on its Events page (since mod 2.50.0). None says where anything is. Each has an id of
- * its own, a kind, the line to show, and where it is about one the player's name:
+ * for the timeline on its Events page (since mod 2.50.0). The timeline says where nothing is; a death, a
+ * boss killed and a journey are told with where they happened all the same ("place", since mod 2.70.0),
+ * which the app keeps for its record of the game and shows nobody until the game has ended (GameRecord).
+ * Each has an id of its own, a kind, the line to show, and where it is about one the player's name:
  *
  *   death   a player died: the game's own line for it ("Alex was slain by Zombie")
  *   boss    a player killed a boss (anything the pack tags c:bosses)
@@ -56,7 +58,13 @@ public final class GameEvents {
 
     /** Writes an event down for the app. @param player whom it is about, or null; @param once what the app keeps only the first of, or null */
     public static void note(String kind, String text, String player, String once) {
+        note(kind, text, player, once, null);
+    }
+
+    /** As note, with where it happened (GameRecord.place), or null. */
+    public static void note(String kind, String text, String player, String once, JsonObject place) {
         JsonObject event = new JsonObject();
+        if (place != null) event.add("place", place);
         event.addProperty("id", UUID.randomUUID().toString());
         event.addProperty("kind", kind);
         event.addProperty("text", text.length() > 300 ? text.substring(0, 300) : text);
@@ -83,17 +91,21 @@ public final class GameEvents {
 
     public static void stopped() {
         WAITING.clear();
+        GameRecord.stopped();
         moonSaid = "";
     }
 
     private static void died(LivingDeathEvent event) {
         LivingEntity dead = event.getEntity();
         if (dead.level().isClientSide()) return;
+        GameRecord.died(dead, event.getSource().getEntity()); // a kill a player made, for the app's record
         if (dead instanceof ServerPlayer player) {
-            note("death", event.getSource().getLocalizedDeathMessage(player).getString(), player.getGameProfile().getName(), null);
+            String line = event.getSource().getLocalizedDeathMessage(player).getString();
+            note("death", line, player.getGameProfile().getName(), null, GameRecord.place(player));
+            RecordTracker.died(player, event.getSource(), line); // and in detail, for the app's record
         } else if (dead.getType().is(Tags.EntityTypes.BOSSES) && event.getSource().getEntity() instanceof ServerPlayer killer) {
             String name = killer.getGameProfile().getName();
-            note("boss", name + of(killer) + " slew " + dead.getType().getDescription().getString(), name, null);
+            note("boss", name + of(killer) + " slew " + dead.getType().getDescription().getString(), name, null, GameRecord.place(dead));
         }
     }
 
@@ -103,7 +115,7 @@ public final class GameEvents {
         Teams.Team team = Teams.byId(Teams.of(player));
         if (place == null || team == null || team.number() == Teams.DEFEATED) return;
         String name = player.getGameProfile().getName();
-        note("travel", team.name() + " reached " + place + ": " + name + " was the first of them through", name, "travel:" + event.getTo().location().getPath() + ":" + team.number());
+        note("travel", team.name() + " reached " + place + ": " + name + " was the first of them through", name, "travel:" + event.getTo().location().getPath() + ":" + team.number(), GameRecord.place(player));
     }
 
     private static String of(ServerPlayer player) {
