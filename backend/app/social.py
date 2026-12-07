@@ -130,6 +130,12 @@ class ReelPhoto(Base):
     day: Mapped[int | None] = mapped_column(Integer)  # the day of the world it was taken on, as the game last said
     time: Mapped[int | None] = mapped_column(Integer)  # and the ticks into that day
     taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # where its player stood when it was taken, where the game said: for the game's record (record.py), shown nowhere else
+    dimension: Mapped[str | None] = mapped_column(String(80))
+    x: Mapped[int | None] = mapped_column(Integer)
+    y: Mapped[int | None] = mapped_column(Integer)
+    z: Mapped[int | None] = mapped_column(Integer)
+    in_frame: Mapped[str | None] = mapped_column(String(400))  # the players it shows, as the game said: names with commas between; for the game's record
 
 
 class SocialPost(Base):
@@ -385,6 +391,11 @@ async def put_photo(player: str, request: Request,
                     filter: str = Query(default="none", description='The filter it was taken with: "none", "warm", "mono", "sepia", "vivid" or "night".'),
                     selfie: bool = Query(default=False, description="Whether it was taken from the end of a selfie stick."),
                     post: bool = Query(default=False, description="Whether to put it on the feed as well, for every team to see (the game's Save and post)."),
+                    dimension: str | None = Query(default=None, max_length=80, description='Where its player stood when it was taken: the dimension ("minecraft:overworld"). With x, y and z, kept for the game\'s record (the routes under /api/game/record) and shown nowhere else. Since mod 2.70.0.'),
+                    x: int | None = Query(default=None, ge=-40_000_000, le=40_000_000, description="And the block they stood in: its x."),
+                    y: int | None = Query(default=None, ge=-4096, le=4096, description="Its y."),
+                    z: int | None = Query(default=None, ge=-40_000_000, le=40_000_000, description="Its z."),
+                    seen: str | None = Query(default=None, max_length=400, description="The players the photo shows, as the game worked out from where its player looked: Minecraft names with commas between. Kept for the game's record. Since mod 2.71.0."),
                     link: GameLink = Depends(keyed), db: Session = Depends(session)) -> Taken:
     """For the game, with the pairing key as "Authorization: Bearer <key>": a photo a player took with a
     camera, as the JPEG or PNG picture their own game made, in the body. "player" is their Minecraft name.
@@ -392,7 +403,8 @@ async def put_photo(player: str, request: Request,
     last said them. 1.5 MB at most, and a reel holds 200 photos: a full one refuses more. With "post" it is
     put on the feed too, where the player may post now; where they may not (their posts for today are made,
     or the host has stopped them) it is kept in the reel all the same, and "why" says why it was not posted.
-    The answer gives the number it was kept under. A clip is handed over the same way, as the one file
+    The answer gives the number it was kept under. Where the game says where its player
+    stood ("dimension", "x", "y", "z"), that is kept with it for the game's record, and shown nowhere else. A clip is handed over the same way, as the one file
     the game makes of its frames ("HCV1", then the frames, each a JPEG: 100 frames and 3 MB at most)."""
     if not re.match(PLAYER, player):
         raise HTTPException(status_code=422, detail="A Minecraft name is needed.")
@@ -412,7 +424,9 @@ async def put_photo(player: str, request: Request,
             raise HTTPException(status_code=409, detail=f"A reel holds {MOST} photos: delete some first.")
         clock = clock_of(link)
         row = ReelPhoto(world_id=link.world_id, player=player.lower(), username=player, picture=picture, media_type=kind, caption=" ".join(caption.split()),
-                        filter=filter, selfie=selfie, day=clock.get("day"), time=clock.get("time"), taken_at=now())
+                        filter=filter, selfie=selfie, day=clock.get("day"), time=clock.get("time"), taken_at=now(),
+                        in_frame=",".join(name for name in (seen or "").split(",") if re.match(PLAYER, name)) or None,
+                        **({"dimension": dimension, "x": x, "y": y, "z": z} if dimension and None not in (x, y, z) else {}))
         db.add(row)
         db.flush()
         why = cannot_post(db, link, player) if post else ""

@@ -26,6 +26,8 @@ import org.slf4j.Logger;
  *   ally_set    team, alliance      as /hivecraft ally set; no alliance = none
  *   defeat      team                as /hivecraft team defeat
  *   restore     team                as /hivecraft team restore
+ *   claim, unclaim, load, unload    team, dimension, chunks: a team's chunks claimed, given up, kept loaded
+ *                                   or no longer, from the app's Map page (compat/AppClaims)
  *   setting     setting, value      one of the System settings the host may change while the world runs
  *                                   (LiveSettings): its id and the number it is now, 0 for off. The only
  *                                   way one is changed; it needs no teams. Every player is told in chat
@@ -89,8 +91,17 @@ public final class AppOrders {
             case "ally_leave" -> leave(server, order.get("team").getAsInt());
             case "ally_set" -> ally(server, order.get("team").getAsInt(), text(order, "alliance"));
             case "defeat", "restore" -> defeat(server, order.get("team").getAsInt(), kind.equals("defeat"));
+            case "claim", "unclaim", "load", "unload" -> claims(server, kind, order);
             default -> new Outcome(false, "This game knows no order \"" + kind + "\".");
         };
+    }
+
+    /** A team's chunks claimed, given up, kept loaded or no longer: FTB Chunks' doing, so only with it and FTB Teams installed. */
+    private static Outcome claims(MinecraftServer server, String kind, JsonObject order) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("ftbchunks") || !net.neoforged.fml.ModList.get().isLoaded("ftbteams")) {
+            return new Outcome(false, "This game has no FTB Chunks, so nothing is claimed.");
+        }
+        return com.whileytrue.hivecraft.compat.AppClaims.change(server, kind, order.get("team").getAsInt(), text(order, "dimension"), order.getAsJsonArray("chunks"));
     }
 
     /** The line every player is sent in chat when the host changes a setting in the app. */

@@ -23,7 +23,7 @@ DATA = RESOURCES / "data/hivecraft"
 # ---------------------------------------------------------------------------------------------
 
 GLASS = "hivecraft:reinforced_glass"
-XP_BUCKET = "mob_grinding_utils:fluid_xp_bucket"  # the pack's one liquid experience
+ADVANCED = "mekanism:advanced_control_circuit"  # in each of the four components (elite until mod 2.68.0)
 ELITE = "mekanism:elite_control_circuit"
 COMPONENTS = ["power", "computer", "storage", "peripheral"]
 
@@ -98,26 +98,26 @@ MODULES = {
 RECIPES = {
     "hivemind": [
         [GLASS, "computercraft:wireless_modem_advanced", GLASS],
-        ["hivecraft:hivemind_power_component", XP_BUCKET, "hivecraft:hivemind_computer_component"],
-        ["hivecraft:hivemind_storage_component", "minecraft:spawner", "hivecraft:hivemind_peripheral_component"],
+        ["hivecraft:hivemind_power_component", "minecraft:soul_lantern", "hivecraft:hivemind_computer_component"],
+        ["hivecraft:hivemind_storage_component", "minecraft:sculk_catalyst", "hivecraft:hivemind_peripheral_component"],
     ],
     "hivemind_power_component": [
-        [GLASS, ELITE, GLASS],
+        [GLASS, ADVANCED, GLASS],
         ["minecraft:lava_bucket", "advancedperipherals:energy_detector", "minecraft:lava_bucket"],
         ["mekanismgenerators:heat_generator"] * 3,
     ],
     "hivemind_computer_component": [
-        [GLASS, ELITE, GLASS],
+        [GLASS, ADVANCED, GLASS],
         ["computercraft:wired_modem_full", "computercraft:monitor_advanced", "computercraft:wired_modem_full"],
-        ["computercraft:pocket_computer_advanced", "computercraft:computer_advanced", "computercraft:pocket_computer_advanced"],
+        ["computercraft:computer_normal", "computercraft:computer_advanced", "computercraft:computer_normal"],
     ],
     "hivemind_storage_component": [
-        [GLASS, ELITE, GLASS],
+        [GLASS, ADVANCED, GLASS],
         ["#refinedstorage:crafting_grids", "#refinedstorage:controllers", "advancedperipherals:rs_bridge"],
         ["refinedstorage:64k_storage_disk", "refinedstorage:disk_drive", "refinedstorage:64k_storage_disk"],
     ],
     "hivemind_peripheral_component": [
-        [GLASS, ELITE, GLASS],
+        [GLASS, ADVANCED, GLASS],
         ["advancedperipherals:block_reader", "advancedperipherals:player_detector", "advancedperipherals:chat_box"],
         ["advancedperipherals:geo_scanner", "advancedperipherals:colony_integrator", "advancedperipherals:environment_detector"],
     ],

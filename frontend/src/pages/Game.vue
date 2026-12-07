@@ -17,6 +17,7 @@
 // it went. The last one asked for here is shown in a line over the teams until the next.
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { auth } from "../auth";
+import GameConfig from "../components/GameConfig.vue";
 import ScoreGraph from "../components/ScoreGraph.vue";
 import { useLooks } from "../looks";
 import { status } from "../status";
@@ -39,6 +40,7 @@ const NEW = "\u0000new"; // the alliance select's "New alliance…"
 const teams = ref<Team[] | null>(null);
 const { load: loadLooks, flag } = useLooks(); // each team's flag, beside its colour in the Teams section
 const loaded = ref(false);
+const config = ref<InstanceType<typeof GameConfig> | null>(null); // the window View Game Config opens
 const scores = ref<TeamScore[] | null>(null); // each team's score and what it is made of
 const counted = ref(true); // whether the game has said what its players have done
 const highest = computed(() => Math.max(1, ...(scores.value ?? []).map((team) => team.total)));
@@ -236,16 +238,20 @@ onUnmounted(() => {
 
 <template>
   <main class="page">
-    <header class="page-head">
-      <h1>Score</h1>
-      <p v-if="myTeam">
-        You are on <strong>{{ myTeam.name }}</strong
-        ><template v-if="mine?.leader">, and lead it</template>.
-      </p>
-      <p v-else-if="mine?.manages">The world's time and its teams. A change is asked of the game, which carries it out within a few seconds.</p>
-      <p v-else-if="loaded && teams">You are on no team{{ mine?.may_join ? ": pick one below." : "." }}</p>
-      <p v-else>The world's time and its teams.</p>
+    <header class="page-head with-action">
+      <div>
+        <h1>Score</h1>
+        <p v-if="myTeam">
+          You are on <strong>{{ myTeam.name }}</strong
+          ><template v-if="mine?.leader">, and lead it</template>.
+        </p>
+        <p v-else-if="mine?.manages">The world's time and its teams. A change is asked of the game, which carries it out within a few seconds.</p>
+        <p v-else-if="loaded && teams">You are on no team{{ mine?.may_join ? ": pick one below." : "." }}</p>
+        <p v-else>The world's time and its teams.</p>
+      </div>
+      <button type="button" class="secondary" title="How the host has set this game up: every setting, in words" @click="config?.open()">View Game Config</button>
     </header>
+    <GameConfig ref="config" />
 
     <p v-if="problem || down" class="card err" role="alert">{{ problem || "The app is not answering." }}</p>
     <p v-if="loaded && teams && halted" class="card warn" role="status">The game is not running: the teams are as it last sent them, and nothing can be changed until it runs again.</p>

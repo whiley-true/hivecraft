@@ -8,12 +8,14 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { auth, logOut } from "../auth";
 import type { Game, World } from "../status";
+import GameConfig from "../components/GameConfig.vue";
 import { chooseWorld } from "../world";
 
 const router = useRouter();
 const worlds = ref<World[] | null>(null); // null = not asked yet
 const failed = ref(false);
 const busy = ref(false);
+const config = ref<InstanceType<typeof GameConfig> | null>(null); // how the game is set up, before they go in
 
 async function load() {
   if (busy.value) return;
@@ -66,11 +68,13 @@ onUnmounted(() => window.clearInterval(timer));
           </button>
         </li>
       </ul>
+      <button v-if="worlds?.length" type="button" class="secondary config" title="How the host has set this game up: every setting, in words" @click="config?.open()">View Game Config</button>
       <div class="foot">
         <span class="muted who" :title="`Logged in as ${auth.me?.username}`">{{ auth.me?.username }}</span>
         <button type="button" class="secondary" @click="leave">Log out</button>
       </div>
     </section>
+    <GameConfig ref="config" />
   </main>
 </template>
 
@@ -139,6 +143,9 @@ onUnmounted(() => window.clearInterval(timer));
   flex: 0 0 auto;
   font-size: 12px;
   color: var(--muted);
+}
+.config {
+  padding: 8px;
 }
 .foot {
   display: flex;

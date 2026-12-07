@@ -60,6 +60,11 @@ class GameEvent(Base):
     day: Mapped[int | None] = mapped_column(Integer)  # the day of the world it happened on
     time: Mapped[int | None] = mapped_column(Integer)  # and the ticks into that day
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # where it happened, where the game said: for the game's record (record.py), never for the timeline
+    dimension: Mapped[str | None] = mapped_column(String(80))
+    x: Mapped[int | None] = mapped_column(Integer)
+    y: Mapped[int | None] = mapped_column(Integer)
+    z: Mapped[int | None] = mapped_column(Integer)
 
 
 class Declaration(Base):
@@ -92,6 +97,7 @@ class Told(BaseModel):
     text: str = Field(min_length=1, max_length=300, description="The line to show.")
     player: str | None = Field(default=None, max_length=40, description="The Minecraft name of the player it is about.")
     once: str | None = Field(default=None, max_length=60, description='Where only the first of its kind is kept: what kind that is ("travel:the_nether:1").')
+    place: dict | None = Field(default=None, description='Where it happened: "dimension", "x", "y", "z". Kept for the game\'s record; the timeline does not show it.')
 
 
 class Event(BaseModel):
@@ -180,11 +186,12 @@ class Notices(BaseModel):
 
 # --- writing the timeline ---
 
-def note(db: Session, world_id: str, kind: str, text: str, *, key: str | None = None, team: int | None = None, player: str | None = None, day: int | None = None, time: int | None = None) -> bool:
+def note(db: Session, world_id: str, kind: str, text: str, *, key: str | None = None, team: int | None = None, player: str | None = None, day: int | None = None, time: int | None = None, place=None) -> bool:
     """Writes an event down, unless one with this key is there already."""
     if key is not None and db.scalar(select(GameEvent.id).where(GameEvent.world_id == world_id, GameEvent.key == key).limit(1)) is not None:
         return False
-    db.add(GameEvent(world_id=world_id, key=key, kind=kind, text=text[:400], team=team, player=player, day=day, time=time, at=now()))
+    where = {"dimension": place.dimension, "x": place.x, "y": place.y, "z": place.z} if place is not None else {}
+    db.add(GameEvent(world_id=world_id, key=key, kind=kind, text=text[:400], team=team, player=player, day=day, time=time, at=now(), **where))
     db.flush()
     return True
 
@@ -198,8 +205,11 @@ def team_named(teams: list[dict], name: str | None) -> int | None:
 
 def take(db: Session, world_id: str, told: list[Told], teams: list[dict], day: int | None, time: int | None = None) -> None:
     """Keeps the events a heartbeat carries, each once."""
+    from .record import place_of  # record.py is built beside this module
+
     for one in told:
-        note(db, world_id, one.kind, one.text, key=f"once:{one.once}" if one.once else f"game:{one.id}", team=team_named(teams, one.player), player=one.player, day=day, time=time)
+        note(db, world_id, one.kind, one.text, key=f"once:{one.once}" if one.once else f"game:{one.id}", team=team_named(teams, one.player), player=one.player, day=day, time=time,
+             place=place_of(one.place) if one.place else None)
 
 
 def ordinal(count: int) -> str:

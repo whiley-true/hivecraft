@@ -3,10 +3,6 @@
     {
       "type": "neoforge:mod_loaded",
       "modid": "computercraft"
-    },
-    {
-      "type": "neoforge:mod_loaded",
-      "modid": "mob_grinding_utils"
     }
   ],
   "type": "minecraft:crafting_shaped",
@@ -27,7 +23,7 @@
       "item": "hivecraft:hivemind_power_component"
     },
     "D": {
-      "item": "mob_grinding_utils:fluid_xp_bucket"
+      "item": "minecraft:soul_lantern"
     },
     "E": {
       "item": "hivecraft:hivemind_computer_component"
@@ -36,7 +32,7 @@
       "item": "hivecraft:hivemind_storage_component"
     },
     "G": {
-      "item": "minecraft:spawner"
+      "item": "minecraft:sculk_catalyst"
     },
     "H": {
       "item": "hivecraft:hivemind_peripheral_component"

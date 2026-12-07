@@ -23,11 +23,14 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * The cameras, for the app's Social page: a digital camera, a selfie stick, and the two together, a selfie
  * camera, which most players start with (world/FirstStart). They need no power.
  *
- *   digital camera   takes photos of what its player looks at
+ *   digital camera   takes photos of what its player looks at, or of its own player from the end of their
+ *                    arm ({@link #ARM} blocks away, and no nearer or further)
  *   selfie stick     nothing alone: it holds a camera away from its player. It has a length, 1 to 3, which
- *                    is how far it reaches ({@link #REACH}: 3, 5 and 8 blocks), kept in its custom data
- *   selfie camera    a camera on a stick: photos as a camera takes them, or of its own player from the
- *                    stick's end. It keeps the length of the stick it was made with
+ *                    is how far it reaches past the arm ({@link #REACH}: 4, 6 and 8 blocks; 6, 10 and 16
+ *                    from mod 2.70.0 to 2.72.0), kept in its custom data
+ *   selfie camera    a camera on a stick: photos as a camera takes them, or of its own player from anywhere
+ *                    between the end of their arm and the end of the stick beyond it. It keeps the length of
+ *                    the stick it was made with
  *
  * Crafting (data/hivecraft/recipe; the last three are {@link CameraRecipe}, which recipe books do not list,
  * so each item's tooltip says them):
@@ -40,8 +43,10 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * drawing on a photo, and posting one for every team to see.
  */
 public final class Cameras {
-    /** How far a stick of each length reaches, in blocks: length 1 first. */
-    public static final int[] REACH = {3, 5, 8};
+    /** How far a stick of each length reaches past the arm that holds it, in blocks: length 1 first. */
+    public static final int[] REACH = {4, 6, 8};
+    /** How far from its player an arm holds a camera, in blocks: where a selfie without a stick is taken from, and where a stick begins. */
+    public static final double ARM = 2;
     /** The key in a stick's or a selfie camera's custom data that holds its length, where it is more than 1. */
     public static final String LENGTH = "hivecraft_stick_length";
 
@@ -101,6 +106,11 @@ public final class Cameras {
     /** How far a stick, or a selfie camera's, reaches, in blocks. */
     public static int reach(ItemStack stack) {
         return REACH[length(stack) - 1];
+    }
+
+    /** The furthest from its player this camera takes a selfie from: the arm, and the stick where it has one. */
+    public static double furthest(ItemStack stack) {
+        return ARM + (hasStick(stack) ? reach(stack) : 0);
     }
 
     public static ItemStack withLength(ItemStack stack, int length) {

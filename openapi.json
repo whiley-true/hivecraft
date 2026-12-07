@@ -1644,7 +1644,7 @@
           "game"
         ],
         "summary": "The game says its world is running",
-        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams); so with what each team has (\"holdings\") and the world's time and counters (\"clock\",\nGET /api/game/clock). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change), and \"frozen\" whether the\nhost has the game frozen from the app (PUT /api/game/frozen). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\"), and those whose View Location window is\nopen (\"watching\": the game then says where they are, POST /api/game/locations); and it lists the\nwaypoints set on the app's Map page (\"waypoints\"), which the game shows each player in their own map.\nIt names once the players whose maps the Map page's Refresh asked for (\"map_pull\": the game asks each\nwho is online for their changed tiles; POST /api/game/teams/{team}/map/pull).\nA game of mod 2.50.0 also says what each online player has done (\"stats\", for the scores) and what has\nhappened (\"events\", for the timeline).",
+        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams); so with what each team has (\"holdings\") and the world's time and counters (\"clock\",\nGET /api/game/clock). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change), and \"frozen\" whether the\nhost has the game frozen from the app (PUT /api/game/frozen). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\"), and those whose View Location window is\nopen (\"watching\": the game then says where they are, POST /api/game/locations); and it lists the\nwaypoints set on the app's Map page (\"waypoints\"), which the game shows each player in their own map.\nIt names once the players whose maps the Map page's Refresh asked for (\"map_pull\": the game asks each\nwho is online for their changed tiles; POST /api/game/teams/{team}/map/pull).\nA game of mod 2.66.0 says which chunks each team has claimed and keeps loaded (\"claims\", when they change\nand once a minute), and takes a leader's claiming from the Map page as orders (POST /api/game/teams/{team}/claims).\nA game of mod 2.50.0 also says what each online player has done (\"stats\", for the scores) and what has\nhappened (\"events\", for the timeline). A game of mod 2.70.0 says too where each online player stands and\nevery kill they make (\"kills\"), which the app keeps for the game's record (the routes under\n/api/game/record), and is told how often the host has opened that record early (\"record_views\").",
         "operationId": "heartbeat_api_game_heartbeat_post",
         "parameters": [
           {
@@ -1894,7 +1894,7 @@
             "description": "Whoever is logged in is not the host."
           },
           "409": {
-            "description": "No draft has been saved, or a page of it has not been approved."
+            "description": "No draft has been saved, a page of it has not been approved, or it changes a setting that is fixed once a world is paired with the app (the game record's host access)."
           },
           "503": {
             "description": "The database is not answering."
@@ -2013,6 +2013,111 @@
           },
           "403": {
             "description": "Whoever is logged in is not the host."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/setup/summary": {
+      "get": {
+        "tags": [
+          "game setup"
+        ],
+        "summary": "The game's setup in words, for anyone logged in",
+        "description": "For anyone logged in, player or host: the setup the host submitted, as the game is played by it: the\nteams, and every setting that applies, page by page, each with its value in words and what it is. This\nis the Score page's View Game Config. The world's seed is left out. Nothing is changed by asking.",
+        "operationId": "setup_summary_api_game_setup_summary_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/setup/summary/invite/{token}": {
+      "get": {
+        "tags": [
+          "game setup"
+        ],
+        "summary": "The game's setup in words, for whoever holds an invite link",
+        "description": "For the invite page, before its player has a login: the same as GET /api/game/setup/summary, let in\nby the word in the invite link, so a player sees the game they are invited to before they join it.\nNothing is changed by asking, and the link is not used up.",
+        "operationId": "invite_summary_api_game_setup_summary_invite__token__get",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The invite link does not work: it was used, replaced, or has run out."
           },
           "503": {
             "description": "The database is not answering."
@@ -4024,7 +4129,7 @@
           "maps"
         ],
         "summary": "The game hands over one tile of a player's map",
-        "description": "For the game, with the pairing key as \"Authorization: Bearer <key>\": one tile of one player's\nJourneyMap, as the PNG picture that player's own game drew, in the body. \"player\" is their Minecraft\nname, \"dimension\" JourneyMap's folder for it (\"overworld\"), and x and z the tile's place: it covers\n512 blocks each way from x*512, z*512. It replaces the tile the app had there for that player in the\npaired world: a player's map is kept by world, so one who plays in two of the host's worlds has a map of\neach. 2 MB at most. It is copied to the map of the team the player is on (GET /api/game/teams/{team}/map).",
+        "description": "For the game, with the pairing key as \"Authorization: Bearer <key>\": one tile of one player's\nJourneyMap, as the PNG picture that player's own game drew, in the body. \"player\" is their Minecraft\nname, \"dimension\" JourneyMap's folder for it (\"overworld\"), and x and z the tile's place: it covers\n512 blocks each way from x*512, z*512. \"kind\" says which of the player's maps it is a tile of: \"day\"\n(taken when not given) or \"topo\", the topography map. It replaces the tile of that kind the app had there for that player in the\npaired world: a player's map is kept by world, so one who plays in two of the host's worlds has a map of\neach. 2 MB at most. It is copied to the map of the team the player is on (GET /api/game/teams/{team}/map),\nand a tile of the day map is kept as well as it stood on each day of the world, for the game's record\n(GET /api/game/record/maps).",
         "operationId": "put_tile_api_game_pairing_maps__player___dimension___x___z__put",
         "parameters": [
           {
@@ -4064,6 +4169,19 @@
             }
           },
           {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(day|topo)$",
+              "description": "Which of the two maps the tile is of: \"day\", the world as it looks from above, or \"topo\", the topography map of the same place.",
+              "default": "day",
+              "title": "Kind"
+            },
+            "description": "Which of the two maps the tile is of: \"day\", the world as it looks from above, or \"topo\", the topography map of the same place."
+          },
+          {
             "name": "authorization",
             "in": "header",
             "required": false,
@@ -4101,7 +4219,7 @@
             "description": "The picture is over 2 MB."
           },
           "422": {
-            "description": "The name, dimension or place is not one, or the body is not a PNG picture."
+            "description": "The name, dimension, kind or place is not one, or the body is not a PNG picture."
           },
           "503": {
             "description": "The database is not answering."
@@ -4175,7 +4293,7 @@
           "maps"
         ],
         "summary": "The tiles of one player's map",
-        "description": "For the host, or the player whose map it is: where every tile of the map is, and when each last\ncame in. The pictures themselves are fetched one by one (GET /api/game/maps/{player}/{dimension}/{x}/{z}).\nA player the app holds no map of has no tiles.",
+        "description": "For the host, or the player whose map it is: where every tile of the map is, of which kind (the\nday map or the topography map), and when each last came in. The pictures themselves are fetched one by one (GET /api/game/maps/{player}/{dimension}/{x}/{z}, with the tile's \"kind\").\nA player the app holds no map of has no tiles.",
         "operationId": "one_map_api_game_maps__player__get",
         "parameters": [
           {
@@ -4309,7 +4427,7 @@
           "maps"
         ],
         "summary": "One tile of a player's map, as a picture",
-        "description": "For the host, or the player whose map it is: one tile as the PNG picture the player's game drew, a\npixel to a block, north at the top, clear wherever the player has not been. Kept by the browser for a minute; the tile's \"updated_at\" says when\nthere is a newer one.",
+        "description": "For the host, or the player whose map it is: one tile as the PNG picture the player's game drew, a\npixel to a block, north at the top, clear wherever the player has not been. \"kind\" picks the day map\n(taken when not given) or the topography map (\"topo\"). Kept by the browser for a minute; the tile's \"updated_at\" says when\nthere is a newer one.",
         "operationId": "tile_picture_api_game_maps__player___dimension___x___z__get",
         "parameters": [
           {
@@ -4347,6 +4465,19 @@
               "type": "integer",
               "title": "Z"
             }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(day|topo)$",
+              "description": "Which of the two maps the tile is of: \"day\", the world as it looks from above, or \"topo\", the topography map of the same place.",
+              "default": "day",
+              "title": "Kind"
+            },
+            "description": "Which of the two maps the tile is of: \"day\", the world as it looks from above, or \"topo\", the topography map of the same place."
           },
           {
             "name": "hc_session",
@@ -4403,7 +4534,7 @@
           "maps"
         ],
         "summary": "A team's map: what its players have brought it",
-        "description": "For the players of the team of this number, and the host: the team's map, which is the map of each\nof its players laid one over another. Every place any of them has brought a tile is listed with whose,\nthe newest last; the pictures are fetched one by one\n(GET /api/game/teams/{team}/map/{player}/{dimension}/{x}/{z}) and drawn in that order, each clear\nwherever its player has not been. A player who joins the team brings it their own map; one who leaves\nit leaves what they had brought, which no longer changes, and is listed with \"left\". A team's map is\nnever shown to another team.",
+        "description": "For the players of the team of this number, and the host: the team's map, which is the map of each\nof its players laid one over another. Every place any of them has brought a tile is listed with whose,\nthe newest last, once for each kind it is held in: the day map (\"day\") and the topography map (\"topo\")\nare two maps of the same places, shown one at a time. The pictures are fetched one by one\n(GET /api/game/teams/{team}/map/{player}/{dimension}/{x}/{z}, with the tile's \"kind\") and drawn in that order, each clear\nwherever its player has not been. A player who joins the team brings it their own map; one who leaves\nit leaves what they had brought, which no longer changes, and is listed with \"left\". A team's map is\nnever shown to another team.",
         "operationId": "team_map_api_game_teams__team__map_get",
         "parameters": [
           {
@@ -4548,7 +4679,7 @@
           "maps"
         ],
         "summary": "One tile of a team's map, as a picture",
-        "description": "For the players of the team of this number, and the host: one tile a player brought to the team's\nmap, as the PNG picture that player's game drew, a pixel to a block, north at the top, clear wherever\nthe player has not been. Kept by the browser for a minute; the layer's \"updated_at\" says when there is\na newer one.",
+        "description": "For the players of the team of this number, and the host: one tile a player brought to the team's\nmap, as the PNG picture that player's game drew, a pixel to a block, north at the top, clear wherever\nthe player has not been. \"kind\" picks the day map (taken when not given) or the topography map\n(\"topo\"). Kept by the browser for a minute; the layer's \"updated_at\" says when there is\na newer one.",
         "operationId": "team_tile_picture_api_game_teams__team__map__player___dimension___x___z__get",
         "parameters": [
           {
@@ -4597,6 +4728,19 @@
             }
           },
           {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(day|topo)$",
+              "description": "Which of the two maps the tile is of: \"day\", the world as it looks from above, or \"topo\", the topography map of the same place.",
+              "default": "day",
+              "title": "Kind"
+            },
+            "description": "Which of the two maps the tile is of: \"day\", the world as it looks from above, or \"topo\", the topography map of the same place."
+          },
+          {
             "name": "hc_session",
             "in": "cookie",
             "required": false,
@@ -4628,6 +4772,159 @@
           },
           "404": {
             "description": "The game has no team of that number, or the team's map has no such tile."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/teams/{team}/claims": {
+      "get": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "The chunks a team has claimed, and which it keeps loaded",
+        "description": "For the players of the team of this number, and the host: every chunk the team has claimed in the\ngame, with whether it is kept loaded, as the game last said (within a few seconds of a change while it\nruns), and how many of each the team may have. The Map page draws them over the team's map. \"known\" is\nfalse, and there are no chunks, while the game has sent none. \"may_manage\" says whether the one asking\nmay change them (POST /api/game/teams/{team}/claims): the team's leader, or the host. A team's claims\nare never shown to another team.",
+        "operationId": "claims_api_game_teams__team__claims_get",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claims"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is neither the host nor on this team."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Claim chunks for a team, give them up, or have them kept loaded",
+        "description": "For the leader of the team of this number, and the host: changes what the team has claimed, for up to\n200 chunks of one dimension at once. \"claim\" takes chunks that lie on the team's map (a tile of it\ncovers each); \"unclaim\" gives up chunks the team has; \"load\" has claimed chunks kept loaded, and\n\"unload\" stops that. Only a claimed chunk can be kept loaded. The team may claim and keep loaded as many\nas the game says (GET /api/game/teams/{team}/claims: \"claim_limit\", \"load_limit\"). Answers with the\norder, waiting: the game carries it out with FTB Chunks within two heartbeats and says how it went\n(GET /api/game/teams/orders/{order_id}), chunk by chunk, so some may be done and others not (one that is\nanother team's cannot be claimed). The team's claims as the game then has them come with its next\nheartbeat.",
+        "operationId": "change_claims_api_game_teams__team__claims_post",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__claims__Change"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in may not ask for this: detail says who may."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "409": {
+            "description": "It cannot be asked now: the game is not running or has said nothing of the team's claims, a chunk is not on the team's map, is not the team's (to give up or keep loaded), or the team may have no more. detail says which."
           },
           "503": {
             "description": "The database is not answering."
@@ -5257,7 +5554,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Vote"
+                "$ref": "#/components/schemas/Vote-Input"
               }
             }
           }
@@ -5363,7 +5660,7 @@
           "social"
         ],
         "summary": "The game hands over a photo or a clip a player has taken",
-        "description": "For the game, with the pairing key as \"Authorization: Bearer <key>\": a photo a player took with a\ncamera, as the JPEG or PNG picture their own game made, in the body. \"player\" is their Minecraft name.\nIt is kept in that player's reel in the paired world, with the day and time of the world as the game\nlast said them. 1.5 MB at most, and a reel holds 200 photos: a full one refuses more. With \"post\" it is\nput on the feed too, where the player may post now; where they may not (their posts for today are made,\nor the host has stopped them) it is kept in the reel all the same, and \"why\" says why it was not posted.\nThe answer gives the number it was kept under. A clip is handed over the same way, as the one file\nthe game makes of its frames (\"HCV1\", then the frames, each a JPEG: 100 frames and 3 MB at most).",
+        "description": "For the game, with the pairing key as \"Authorization: Bearer <key>\": a photo a player took with a\ncamera, as the JPEG or PNG picture their own game made, in the body. \"player\" is their Minecraft name.\nIt is kept in that player's reel in the paired world, with the day and time of the world as the game\nlast said them. 1.5 MB at most, and a reel holds 200 photos: a full one refuses more. With \"post\" it is\nput on the feed too, where the player may post now; where they may not (their posts for today are made,\nor the host has stopped them) it is kept in the reel all the same, and \"why\" says why it was not posted.\nThe answer gives the number it was kept under. Where the game says where its player\nstood (\"dimension\", \"x\", \"y\", \"z\"), that is kept with it for the game's record, and shown nowhere else. A clip is handed over the same way, as the one file\nthe game makes of its frames (\"HCV1\", then the frames, each a JPEG: 100 frames and 3 MB at most).",
         "operationId": "put_photo_api_game_pairing_reel__player__put",
         "parameters": [
           {
@@ -5423,6 +5720,104 @@
               "title": "Post"
             },
             "description": "Whether to put it on the feed as well, for every team to see (the game's Save and post)."
+          },
+          {
+            "name": "dimension",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where its player stood when it was taken: the dimension (\"minecraft:overworld\"). With x, y and z, kept for the game's record (the routes under /api/game/record) and shown nowhere else. Since mod 2.70.0.",
+              "title": "Dimension"
+            },
+            "description": "Where its player stood when it was taken: the dimension (\"minecraft:overworld\"). With x, y and z, kept for the game's record (the routes under /api/game/record) and shown nowhere else. Since mod 2.70.0."
+          },
+          {
+            "name": "x",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 40000000,
+                  "minimum": -40000000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "And the block they stood in: its x.",
+              "title": "X"
+            },
+            "description": "And the block they stood in: its x."
+          },
+          {
+            "name": "y",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 4096,
+                  "minimum": -4096
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its y.",
+              "title": "Y"
+            },
+            "description": "Its y."
+          },
+          {
+            "name": "z",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 40000000,
+                  "minimum": -40000000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its z.",
+              "title": "Z"
+            },
+            "description": "Its z."
+          },
+          {
+            "name": "seen",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The players the photo shows, as the game worked out from where its player looked: Minecraft names with commas between. Kept for the game's record. Since mod 2.71.0.",
+              "title": "Seen"
+            },
+            "description": "The players the photo shows, as the game worked out from where its player looked: Minecraft names with commas between. Kept for the game's record. Since mod 2.71.0."
           },
           {
             "name": "authorization",
@@ -6606,6 +7001,833 @@
         }
       }
     },
+    "/api/game/record": {
+      "get": {
+        "tags": [
+          "record"
+        ],
+        "summary": "How the game's record stands, and whether it can be read",
+        "description": "For anyone logged in: whether the game has ended, whether whoever asks may read its record, how much\nof it there is, and how often the host has opened it early. Nothing of the record itself is given.",
+        "operationId": "status_api_game_record_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/record/open": {
+      "post": {
+        "tags": [
+          "record"
+        ],
+        "summary": "The host opens the record before the game has ended",
+        "description": "For the host, in a world whose setup has \"host_record_access\" on, while the game is still on: opens\nthe record for the next fifteen minutes, after the app's warning that it can break the game. Each\nopening is counted, and the game tells every player in chat that the host opened the record, those who\nare offline when they next join (the heartbeat's \"record_views\"). Once the game has ended there is\nnothing to open: this then changes nothing. Needs the host's login.",
+        "operationId": "open_record_api_game_record_open_post",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host, or the world's setup does not let the host open the record before the game ends."
+          },
+          "409": {
+            "description": "The app is paired with no world."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/record/ended": {
+      "put": {
+        "tags": [
+          "record"
+        ],
+        "summary": "End the game, which opens its record to everyone",
+        "description": "For the host: says the paired world's game is over. From then on anyone logged in may read its\nrecord, with no warning and no word to the players: this is the wrap-up. The world itself is not\ntouched and goes on running; the record goes on being written. False takes it back, and the record is\nlocked again. Needs the host's login.",
+        "operationId": "end_api_game_record_ended_put",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ended"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in is not the host."
+          },
+          "409": {
+            "description": "The app is paired with no world."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/record/positions": {
+      "get": {
+        "tags": [
+          "record"
+        ],
+        "summary": "Where every player was, through the game",
+        "description": "For whoever may read the record: every player's position as it was kept every fifteen seconds they\nwere online, oldest first, by player. Since mod 2.70.0: nothing of the game before then.",
+        "operationId": "positions_api_game_record_positions_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Positions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "The game has not ended, and whoever asks is not a host whose world lets them open the record."
+          },
+          "409": {
+            "description": "The host has not opened the record in the last fifteen minutes (POST /api/game/record/open)."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/record/stats": {
+      "get": {
+        "tags": [
+          "record"
+        ],
+        "summary": "What every player had done, through the game",
+        "description": "For whoever may read the record: each player's counts as they stood every five minutes of the game\nrunning: experience held and earned, kills, deaths, and the game's own statistics for them.",
+        "operationId": "stats_api_game_record_stats_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshots"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "The game has not ended, and whoever asks is not a host whose world lets them open the record."
+          },
+          "409": {
+            "description": "The host has not opened the record in the last fifteen minutes (POST /api/game/record/open)."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/record/marks": {
+      "get": {
+        "tags": [
+          "record"
+        ],
+        "summary": "Everything that happened somewhere: deaths, kills, photos",
+        "description": "For whoever may read the record: every event of the timeline that has a place (deaths, bosses killed,\nfirst journeys), every kill a player made, and every photo and clip, each with where and when.",
+        "operationId": "marks_api_game_record_marks_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Marks"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "The game has not ended, and whoever asks is not a host whose world lets them open the record."
+          },
+          "409": {
+            "description": "The host has not opened the record in the last fifteen minutes (POST /api/game/record/open)."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/record/photos/{photo_id}": {
+      "get": {
+        "tags": [
+          "record"
+        ],
+        "summary": "A photo of the record, as a picture",
+        "description": "For whoever may read the record: one of the photos GET /api/game/record/marks lists, whoever's reel\nit is in, as a picture; a clip as its first frame.",
+        "operationId": "photo_api_game_record_photos__photo_id__get",
+        "parameters": [
+          {
+            "name": "photo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Photo Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The photo; for a clip, its first frame.",
+            "content": {
+              "image/jpeg": {},
+              "image/png": {}
+            }
+          },
+          "404": {
+            "description": "The record has no such photo."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "The game has not ended, and whoever asks is not a host whose world lets them open the record."
+          },
+          "409": {
+            "description": "The host has not opened the record in the last fifteen minutes (POST /api/game/record/open)."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/record/maps": {
+      "get": {
+        "tags": [
+          "record"
+        ],
+        "summary": "How each team's map grew, day by day",
+        "description": "For whoever may read the record: every copy kept of the tiles the players brought their teams' day\nmaps, one for each day of the world a tile changed on, with whose it is. The pictures are fetched one by\none. Laid over one another by day they show each team's map growing, and who explored when.",
+        "operationId": "maps_api_game_record_maps_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapsHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "The game has not ended, and whoever asks is not a host whose world lets them open the record."
+          },
+          "409": {
+            "description": "The host has not opened the record in the last fifteen minutes (POST /api/game/record/open)."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/record/maps/{tile_id}": {
+      "get": {
+        "tags": [
+          "record"
+        ],
+        "summary": "One copy of a tile of a team's map, as a picture",
+        "description": "For whoever may read the record: one copy of a tile as the PNG picture its player's game drew, clear\nwherever the player had not been. The copy of the day the world is on changes until that day ends.",
+        "operationId": "map_tile_api_game_record_maps__tile_id__get",
+        "parameters": [
+          {
+            "name": "tile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Tile Id"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tile, a PNG picture 512 pixels square: a pixel a block.",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "description": "The record has no such tile."
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "The game has not ended, and whoever asks is not a host whose world lets them open the record."
+          },
+          "409": {
+            "description": "The host has not opened the record in the last fifteen minutes (POST /api/game/record/open)."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/record/moments": {
+      "get": {
+        "tags": [
+          "record"
+        ],
+        "summary": "Deaths in detail, near misses and firsts",
+        "description": "For whoever may read the record: every death with what caused it, who or what killed, what the player\ncarried and how long they took to get back to the spot; every time a player was down to a heart or less\nand lived; and every first, which is each player's first jetpack flight (the game has no advancements).\nSince mod 2.71.0.",
+        "operationId": "moments_api_game_record_moments_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Moments"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "The game has not ended, and whoever asks is not a host whose world lets them open the record."
+          },
+          "409": {
+            "description": "The host has not opened the record in the last fifteen minutes (POST /api/game/record/open)."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/record/habits": {
+      "get": {
+        "tags": [
+          "record"
+        ],
+        "summary": "Where each player spent their time, and with whom",
+        "description": "For whoever may read the record, worked out from the positions kept every fifteen seconds: how long\neach player spent in each dimension and biome and at each height, and how long each two players were\nwithin 50 blocks of each other.",
+        "operationId": "habits_api_game_record_habits_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Habits"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "The game has not ended, and whoever asks is not a host whose world lets them open the record."
+          },
+          "409": {
+            "description": "The host has not opened the record in the last fifteen minutes (POST /api/game/record/open)."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/record/politics": {
+      "get": {
+        "tags": [
+          "record"
+        ],
+        "summary": "Alliances through the game, and how every declaration was voted on",
+        "description": "For whoever may read the record: the alliances as they were made and left, the teams put out of the\ngame, and every team's declarations, the ones that failed too, with who voted which way. While the game\nis on a team sees only its own votes; here every team's are shown.",
+        "operationId": "politics_api_game_record_politics_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Politics"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "The game has not ended, and whoever asks is not a host whose world lets them open the record."
+          },
+          "409": {
+            "description": "The host has not opened the record in the last fifteen minutes (POST /api/game/record/open)."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/record/social": {
+      "get": {
+        "tags": [
+          "record"
+        ],
+        "summary": "Who photographed, posted and reacted the most",
+        "description": "For whoever may read the record: for each player the photos, clips and selfies they took, the filter\nthey liked best, their posts, the reactions they gave and were given, and how often they are in someone\nelse's photo; and the posts with the most reactions.",
+        "operationId": "social_api_game_record_social_get",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "The game has not ended, and whoever asks is not a host whose world lets them open the record."
+          },
+          "409": {
+            "description": "The host has not opened the record in the last fifteen minutes (POST /api/game/record/open)."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/game/setup/machine": {
       "get": {
         "tags": [
@@ -7029,7 +8251,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Change"
+                "$ref": "#/components/schemas/app__presets__Change"
               }
             }
           }
@@ -7623,6 +8845,12 @@
             "description": "Every waypoint set on the app's Map page in this world (the routes under /api/game/waypoints): \"id\", \"name\", \"rgb\" (its colour, as one number), \"dimension\" (as the map names it: \"overworld\"), \"x\", \"z\", \"scope\" (\"personal\" or \"team\"), \"owner\" (its maker's Minecraft name in lower case) and \"team\" (the team's number, or null). The game shows each player their own personal ones and their team's, in their own JourneyMap. Since mod 2.43.0.",
             "default": []
           },
+          "record_views": {
+            "type": "integer",
+            "title": "Record Views",
+            "description": "How often the host has opened the game's record before the game ended (POST /api/game/record/open). The game tells each player in chat when this has gone up since they were last told, those who were offline when they next join. Since mod 2.70.0.",
+            "default": 0
+          },
           "setup_current": {
             "type": "boolean",
             "title": "Setup Current",
@@ -7822,38 +9050,6 @@
         ],
         "title": "Casing"
       },
-      "Change": {
-        "properties": {
-          "name": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name",
-            "description": "A new name; left out, the name stays."
-          },
-          "choices": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Choices",
-            "description": "A setup to replace its settings with; left out, they stay."
-          }
-        },
-        "type": "object",
-        "title": "Change"
-      },
       "ChangedHostLogin": {
         "properties": {
           "current": {
@@ -8020,6 +9216,143 @@
           "id"
         ],
         "title": "Chosen"
+      },
+      "Chunk": {
+        "properties": {
+          "x": {
+            "type": "integer",
+            "maximum": 3200000.0,
+            "minimum": -3200000.0,
+            "title": "X",
+            "description": "The chunk's x: it covers blocks x*16 to x*16+15, west to east."
+          },
+          "z": {
+            "type": "integer",
+            "maximum": 3200000.0,
+            "minimum": -3200000.0,
+            "title": "Z",
+            "description": "The chunk's z: it covers blocks z*16 to z*16+15, north to south."
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "z"
+        ],
+        "title": "Chunk"
+      },
+      "ClaimedChunk": {
+        "properties": {
+          "x": {
+            "type": "integer",
+            "maximum": 3200000.0,
+            "minimum": -3200000.0,
+            "title": "X",
+            "description": "The chunk's x: it covers blocks x*16 to x*16+15, west to east."
+          },
+          "z": {
+            "type": "integer",
+            "maximum": 3200000.0,
+            "minimum": -3200000.0,
+            "title": "Z",
+            "description": "The chunk's z: it covers blocks z*16 to z*16+15, north to south."
+          },
+          "dimension": {
+            "type": "string",
+            "title": "Dimension",
+            "description": "The dimension, as the map names it: \"overworld\"."
+          },
+          "loaded": {
+            "type": "boolean",
+            "title": "Loaded",
+            "description": "Whether the team keeps it loaded: it runs while none of its players is near."
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "z",
+          "dimension",
+          "loaded"
+        ],
+        "title": "ClaimedChunk"
+      },
+      "Claims": {
+        "properties": {
+          "team": {
+            "type": "integer",
+            "title": "Team",
+            "description": "The team's number."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What the team is called."
+          },
+          "colour": {
+            "type": "string",
+            "title": "Colour",
+            "description": "Its colour, as the setup names it (\"red\"): its claims are drawn in it."
+          },
+          "known": {
+            "type": "boolean",
+            "title": "Known",
+            "description": "Whether the game has said what the team holds. False = no claims have come from the game: it is older than mod 2.66.0, has no FTB Chunks, or has not run since."
+          },
+          "chunk_blocks": {
+            "type": "integer",
+            "title": "Chunk Blocks",
+            "description": "How many blocks a chunk is across: 16."
+          },
+          "claimed": {
+            "type": "integer",
+            "title": "Claimed",
+            "description": "How many chunks the team has claimed, over every dimension."
+          },
+          "claim_limit": {
+            "type": "integer",
+            "title": "Claim Limit",
+            "description": "How many it may claim; 0 = the game sets no number."
+          },
+          "loaded": {
+            "type": "integer",
+            "title": "Loaded",
+            "description": "How many of them it keeps loaded."
+          },
+          "load_limit": {
+            "type": "integer",
+            "title": "Load Limit",
+            "description": "How many it may keep loaded; 0 = the game sets no number."
+          },
+          "may_manage": {
+            "type": "boolean",
+            "title": "May Manage",
+            "description": "Whether the one asking may claim and give up chunks for the team and have them kept loaded: its leader, or the host."
+          },
+          "chunks": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimedChunk"
+            },
+            "type": "array",
+            "title": "Chunks",
+            "description": "Every chunk the team has claimed, by dimension and then by place."
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "name",
+          "colour",
+          "known",
+          "chunk_blocks",
+          "claimed",
+          "claim_limit",
+          "loaded",
+          "load_limit",
+          "may_manage",
+          "chunks"
+        ],
+        "title": "Claims"
       },
       "Clock": {
         "properties": {
@@ -8288,6 +9621,52 @@
         ],
         "title": "Config"
       },
+      "Counts": {
+        "properties": {
+          "positions": {
+            "type": "integer",
+            "title": "Positions"
+          },
+          "moments": {
+            "type": "integer",
+            "title": "Moments",
+            "description": "Deaths in detail, returns, near misses and firsts.",
+            "default": 0
+          },
+          "snapshots": {
+            "type": "integer",
+            "title": "Snapshots"
+          },
+          "kills": {
+            "type": "integer",
+            "title": "Kills"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events",
+            "description": "Events of the timeline that have a place."
+          },
+          "photos": {
+            "type": "integer",
+            "title": "Photos",
+            "description": "Photos and clips that have a place."
+          },
+          "map_tiles": {
+            "type": "integer",
+            "title": "Map Tiles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "positions",
+          "snapshots",
+          "kills",
+          "events",
+          "photos",
+          "map_tiles"
+        ],
+        "title": "Counts"
+      },
       "DeclarationOut": {
         "properties": {
           "id": {
@@ -8438,6 +9817,20 @@
           "status"
         ],
         "title": "Deleted"
+      },
+      "Ended": {
+        "properties": {
+          "ended": {
+            "type": "boolean",
+            "title": "Ended",
+            "description": "True: the game is over, and its record opens to everyone logged in. False: it is on again, and the record is locked."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ended"
+        ],
+        "title": "Ended"
       },
       "Event": {
         "properties": {
@@ -9229,6 +10622,89 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "Habit": {
+        "properties": {
+          "player": {
+            "type": "string",
+            "title": "Player"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds",
+            "description": "How long the record has them for: fifteen seconds for every position kept."
+          },
+          "dimensions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Dimensions",
+            "description": "Seconds in each dimension."
+          },
+          "biomes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Biomes",
+            "description": "Seconds in each biome, where the game said which (mod 2.71.0)."
+          },
+          "depth": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Depth",
+            "description": "Seconds at each height in the overworld, by the foot of a step of 16 blocks: \"-64\" is y -64 to -49."
+          }
+        },
+        "type": "object",
+        "required": [
+          "player",
+          "team",
+          "seconds",
+          "dimensions",
+          "biomes",
+          "depth"
+        ],
+        "title": "Habit"
+      },
+      "Habits": {
+        "properties": {
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/Habit"
+            },
+            "type": "array",
+            "title": "Players"
+          },
+          "together": {
+            "items": {
+              "$ref": "#/components/schemas/Pair"
+            },
+            "type": "array",
+            "title": "Together",
+            "description": "Every two players who were ever together, the longest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "players",
+          "together"
+        ],
+        "title": "Habits"
+      },
       "Heartbeat": {
         "properties": {
           "world_id": {
@@ -9288,6 +10764,22 @@
             ],
             "description": "The world's time and counters (GET /api/game/clock shows them). Left out by a game older than mod 2.39.0, and what the app has is then kept."
           },
+          "claims": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TeamClaims"
+                },
+                "type": "array",
+                "maxItems": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claims",
+            "description": "The chunks each team has claimed and which of them it keeps loaded (GET /api/game/teams/{team}/claims), from a game of mod 2.66.0 with FTB Chunks. Every team is listed, one with no claims too. Sent when they change and once a minute, not with every heartbeat: left out, what the app has is kept."
+          },
           "setup_stamp": {
             "anyOf": [
               {
@@ -9316,7 +10808,7 @@
               }
             ],
             "title": "Stats",
-            "description": "What each player who is online has done, for the scores (GET /api/game/scores) and the Events page's stats: each with \"id\" and \"name\" (the player's Minecraft id and name), \"xp\" (the experience points they hold now), \"xp_earned\" (the experience they have picked up that counts for the score: not what a spawner's mobs dropped; since mod 2.51.0, and 0 from an older game), \"mob_kills\" (since mod 2.51.0 without a spawner's mobs), \"player_kills\", \"deaths\" (the game's own counts for them in this world) and \"life_ticks\" (ticks played since they last died). The app keeps the last it heard of each player. Since mod 2.50.0; left out by an older game, and experience and combat then score nothing."
+            "description": "What each player who is online has done, for the scores (GET /api/game/scores) and the Events page's stats: each with \"id\" and \"name\" (the player's Minecraft id and name), \"xp\" (the experience points they hold now), \"xp_earned\" (the experience they have picked up that counts for the score: not what a spawner's mobs dropped; since mod 2.51.0, and 0 from an older game), \"mob_kills\" (since mod 2.51.0 without a spawner's mobs), \"player_kills\", \"deaths\" (the game's own counts for them in this world) and \"life_ticks\" (ticks played since they last died). The app keeps the last it heard of each player. Since mod 2.70.0 each also says where the player stands (\"place\": \"dimension\", \"x\", \"y\", \"z\", kept every fifteen seconds for the game's record and shown to nobody until the game has ended) and, once a minute, the game's own statistics for them (\"more\": numbers, and objects of numbers by block or entity id). Since mod 2.50.0; left out by an older game, and experience and combat then score nothing."
           },
           "events": {
             "items": {
@@ -9326,7 +10818,29 @@
             "type": "array",
             "maxItems": 50,
             "title": "Events",
-            "description": "What has happened that everyone may know, for the timeline (GET /api/game/events): each with \"id\" (its own, made by the game), \"kind\" (\"death\", \"boss\", \"travel\", \"lunar\"), \"text\" (the line to show), and where they apply \"player\" (whom it is about) and \"once\" (only the first event with this is kept: \"travel:the_nether:1\"). The game sends each until a heartbeat carrying it is answered, and the app takes an id once. Since mod 2.50.0.",
+            "description": "What has happened that everyone may know, for the timeline (GET /api/game/events): each with \"id\" (its own, made by the game), \"kind\" (\"death\", \"boss\", \"travel\", \"lunar\"), \"text\" (the line to show), and where they apply \"player\" (whom it is about), \"place\" (where it happened: \"dimension\", \"x\", \"y\", \"z\"; since mod 2.70.0, kept for the game's record and not shown on the timeline) and \"once\" (only the first event with this is kept: \"travel:the_nether:1\"). The game sends each until a heartbeat carrying it is answered, and the app takes an id once. Since mod 2.50.0.",
+            "default": []
+          },
+          "kills": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Kills",
+            "description": "Every mob and player a player has killed, for the game's record (record.py): each with \"id\" (its own, made by the game), \"player\" (who killed), \"victim\" (what: \"minecraft:zombie\", \"minecraft:player\"), \"victim_player\" (who, where it was a player) and where: \"dimension\", \"x\", \"y\", \"z\". The game sends each until a heartbeat carrying it is answered, and the app takes an id once. Shown to nobody until the game has ended. Since mod 2.70.0.",
+            "default": []
+          },
+          "moments": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Moments",
+            "description": "What else happened to a player, for the game's record (record.py): each with \"id\" (its own, or what it is the only one of), \"kind\" (\"death\": a death in detail, \"return\": back where they died, \"near_miss\": down to a heart or less and alive, \"first\": a first jetpack flight; the game has no advancements since mod 2.73.0, and one an older mod tells is not kept), \"player\", \"text\" (a line), \"place\" (\"dimension\", \"x\", \"y\", \"z\") and \"data\" (a death: \"cause\", \"killer\", \"items\", \"levels\"; a return: \"death\", \"ticks\"; a near miss: \"health\", \"cause\"; a first: \"what\", \"title\"). Sent until a heartbeat carrying it is answered; the app takes an id once. Shown to nobody until the game has ended. Since mod 2.71.0.",
             "default": []
           },
           "results": {
@@ -9371,6 +10885,60 @@
           "points"
         ],
         "title": "History"
+      },
+      "HistoryTile": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Its picture is GET /api/game/record/maps/{id}."
+          },
+          "team": {
+            "type": "integer",
+            "title": "Team"
+          },
+          "player": {
+            "type": "string",
+            "title": "Player"
+          },
+          "dimension": {
+            "type": "string",
+            "title": "Dimension"
+          },
+          "x": {
+            "type": "integer",
+            "title": "X",
+            "description": "The tile's place west to east: it covers blocks x*512 to x*512+511."
+          },
+          "z": {
+            "type": "integer",
+            "title": "Z",
+            "description": "The tile's place north to south."
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day",
+            "description": "The day of the world this copy is of: the tile as it was when that day ended. Null = what the team's map held before the record began."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "team",
+          "player",
+          "dimension",
+          "x",
+          "z",
+          "day"
+        ],
+        "title": "HistoryTile"
       },
       "Hive": {
         "properties": {
@@ -9734,6 +11302,64 @@
           "updated_at"
         ],
         "title": "Layer"
+      },
+      "Liked": {
+        "properties": {
+          "post": {
+            "type": "integer",
+            "title": "Post"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo",
+            "description": "The photo's number in the record (GET /api/game/record/photos/{id}); null for a post of words, or one taken down."
+          },
+          "player": {
+            "type": "string",
+            "title": "Player"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption"
+          },
+          "reactions": {
+            "type": "integer",
+            "title": "Reactions"
+          },
+          "comments": {
+            "type": "integer",
+            "title": "Comments"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "post",
+          "photo",
+          "player",
+          "caption",
+          "reactions",
+          "comments",
+          "day"
+        ],
+        "title": "Liked"
       },
       "LimitNow": {
         "properties": {
@@ -10256,6 +11882,29 @@
         ],
         "title": "Machine"
       },
+      "MapTeam": {
+        "properties": {
+          "team": {
+            "type": "integer",
+            "title": "Team"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "colour": {
+            "type": "string",
+            "title": "Colour"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "name",
+          "colour"
+        ],
+        "title": "MapTeam"
+      },
       "Mapper": {
         "properties": {
           "player": {
@@ -10266,7 +11915,7 @@
           "tiles": {
             "type": "integer",
             "title": "Tiles",
-            "description": "How many tiles they have brought the team; 0 = none has been fetched from their game yet."
+            "description": "How many tiles they have brought the team, of both kinds; 0 = none has been fetched from their game yet."
           },
           "left": {
             "type": "boolean",
@@ -10281,6 +11930,161 @@
           "left"
         ],
         "title": "Mapper"
+      },
+      "MapsHistory": {
+        "properties": {
+          "tile_blocks": {
+            "type": "integer",
+            "title": "Tile Blocks",
+            "description": "How many blocks a tile is across: 512."
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/MapTeam"
+            },
+            "type": "array",
+            "title": "Teams"
+          },
+          "tiles": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryTile"
+            },
+            "type": "array",
+            "title": "Tiles",
+            "description": "Every copy kept, oldest first: to draw a team's map as it was on a day, take for each player and place the last copy of that day or before."
+          }
+        },
+        "type": "object",
+        "required": [
+          "tile_blocks",
+          "teams",
+          "tiles"
+        ],
+        "title": "MapsHistory"
+      },
+      "Mark": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "\"death\", \"boss\", \"travel\" (an event of the timeline), \"kill\" (a mob killed), \"player_kill\", \"photo\", \"clip\", \"near_miss\" (down to a heart or less, and alive) or \"first\" (a first jetpack flight)."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "What happened, in a line."
+          },
+          "player": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "dimension": {
+            "type": "string",
+            "title": "Dimension"
+          },
+          "x": {
+            "type": "integer",
+            "title": "X"
+          },
+          "y": {
+            "type": "integer",
+            "title": "Y"
+          },
+          "z": {
+            "type": "integer",
+            "title": "Z"
+          },
+          "tick": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tick",
+            "description": "The moment of the world: ticks since the morning of day 1."
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo",
+            "description": "For a photo or a clip: its number in the reel (GET /api/game/record/photos/{id})."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "text",
+          "player",
+          "team",
+          "dimension",
+          "x",
+          "y",
+          "z",
+          "tick",
+          "day",
+          "at"
+        ],
+        "title": "Mark"
+      },
+      "Marks": {
+        "properties": {
+          "marks": {
+            "items": {
+              "$ref": "#/components/schemas/Mark"
+            },
+            "type": "array",
+            "title": "Marks",
+            "description": "Everything the record has a place for, oldest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "marks"
+        ],
+        "title": "Marks"
       },
       "Mine": {
         "properties": {
@@ -10406,6 +12210,145 @@
           "fitted"
         ],
         "title": "Module"
+      },
+      "MomentOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "\"death\" (in detail), \"return\" (back where they died), \"near_miss\" or \"first\"."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "player": {
+            "type": "string",
+            "title": "Player"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "dimension": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimension"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          },
+          "z": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Z"
+          },
+          "tick": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tick",
+            "description": "The moment of the world: ticks since the morning of day 1."
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data",
+            "description": "What else the game said. A death: \"cause\" (the kind of damage), \"killer\" (what or who, or null), \"items\" (how many items they carried) and \"levels\" (their experience levels); and, once they have been back within 30 minutes, \"return_ticks\" (how long that took). A near miss: \"health\", \"cause\". A first: \"what\" (\"jetpack\": a first jetpack flight, the only first there is; one of an advancement, which a mod before 2.73.0 told, is not kept) and \"title\"."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "text",
+          "player",
+          "team",
+          "dimension",
+          "x",
+          "y",
+          "z",
+          "tick",
+          "day",
+          "at",
+          "data"
+        ],
+        "title": "MomentOut"
+      },
+      "Moments": {
+        "properties": {
+          "moments": {
+            "items": {
+              "$ref": "#/components/schemas/MomentOut"
+            },
+            "type": "array",
+            "title": "Moments",
+            "description": "Deaths in detail, near misses and firsts, oldest first. A return is not listed by itself: it is its death's \"return_ticks\"."
+          }
+        },
+        "type": "object",
+        "required": [
+          "moments"
+        ],
+        "title": "Moments"
       },
       "NamePassword": {
         "properties": {
@@ -10670,7 +12613,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What was asked: \"move\", \"spectate\", \"leader\", \"ally_offer\", \"ally_withdraw\", \"ally_leave\", \"ally_set\", \"defeat\" or \"restore\"; or \"setting\", a setting of the world changed by the host (PUT /api/game/settings)."
+            "description": "What was asked: \"move\", \"spectate\", \"leader\", \"ally_offer\", \"ally_withdraw\", \"ally_leave\", \"ally_set\", \"defeat\" or \"restore\"; \"claim\", \"unclaim\", \"load\" or \"unload\", chunks claimed or kept loaded from the Map page (POST /api/game/teams/{team}/claims); or \"setting\", a setting of the world changed by the host (PUT /api/game/settings)."
           },
           "status": {
             "type": "string",
@@ -10768,6 +12711,35 @@
           "orders"
         ],
         "title": "Orders"
+      },
+      "Pair": {
+        "properties": {
+          "a": {
+            "type": "string",
+            "title": "A"
+          },
+          "b": {
+            "type": "string",
+            "title": "B"
+          },
+          "same_team": {
+            "type": "boolean",
+            "title": "Same Team"
+          },
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds",
+            "description": "How long the two were within 50 blocks of each other, in one dimension."
+          }
+        },
+        "type": "object",
+        "required": [
+          "a",
+          "b",
+          "same_team",
+          "seconds"
+        ],
+        "title": "Pair"
       },
       "Pairing": {
         "properties": {
@@ -11183,7 +13155,7 @@
           "tiles": {
             "type": "integer",
             "title": "Tiles",
-            "description": "How many tiles of their map the app holds, over every dimension."
+            "description": "How many tiles of their map the app holds, over every dimension and both kinds: a place drawn on the day map and the topography map is two."
           },
           "updated_at": {
             "type": "string",
@@ -11370,6 +13342,71 @@
           "deaths"
         ],
         "title": "Point"
+      },
+      "Politics": {
+        "properties": {
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/Stance"
+            },
+            "type": "array",
+            "title": "Timeline",
+            "description": "Every change of alliance, every team put out or let back in, and every declaration made, oldest first."
+          },
+          "declarations": {
+            "items": {
+              "$ref": "#/components/schemas/Vote-Output"
+            },
+            "type": "array",
+            "title": "Declarations",
+            "description": "Every declaration any team put to a vote, made or not, with how each player voted."
+          }
+        },
+        "type": "object",
+        "required": [
+          "timeline",
+          "declarations"
+        ],
+        "title": "Politics"
+      },
+      "Positions": {
+        "properties": {
+          "dimensions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dimensions",
+            "description": "The dimensions the points are in, as a point names them by place: \"minecraft:overworld\"."
+          },
+          "began_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Began At",
+            "description": "When the first point was kept."
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/Trail"
+            },
+            "type": "array",
+            "title": "Players"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dimensions",
+          "began_at",
+          "players"
+        ],
+        "title": "Positions"
       },
       "Posting": {
         "properties": {
@@ -11927,6 +13964,11 @@
             "title": "Dimension",
             "description": "The dimension, as JourneyMap names its folder: \"overworld\"."
           },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "Which map the tile is of: \"day\", the world as it looks from above, or \"topo\", the topography map of the same place."
+          },
           "x": {
             "type": "integer",
             "title": "X",
@@ -11949,11 +13991,281 @@
         "type": "object",
         "required": [
           "dimension",
+          "kind",
           "x",
           "z",
           "layers"
         ],
         "title": "SharedTile"
+      },
+      "Snapper": {
+        "properties": {
+          "player": {
+            "type": "string",
+            "title": "Player"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "photos": {
+            "type": "integer",
+            "title": "Photos"
+          },
+          "clips": {
+            "type": "integer",
+            "title": "Clips"
+          },
+          "selfies": {
+            "type": "integer",
+            "title": "Selfies"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filter",
+            "description": "The filter they used most, or null where they took nothing."
+          },
+          "posts": {
+            "type": "integer",
+            "title": "Posts"
+          },
+          "reactions_given": {
+            "type": "integer",
+            "title": "Reactions Given"
+          },
+          "reactions_received": {
+            "type": "integer",
+            "title": "Reactions Received"
+          },
+          "comments": {
+            "type": "integer",
+            "title": "Comments"
+          },
+          "appearances": {
+            "type": "integer",
+            "title": "Appearances",
+            "description": "How many photos and clips of other players they are in, as the game worked out from where the camera looked (mod 2.71.0)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "player",
+          "team",
+          "photos",
+          "clips",
+          "selfies",
+          "filter",
+          "posts",
+          "reactions_given",
+          "reactions_received",
+          "comments",
+          "appearances"
+        ],
+        "title": "Snapper"
+      },
+      "Snapshot": {
+        "properties": {
+          "player": {
+            "type": "string",
+            "title": "Player"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "tick": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tick",
+            "description": "The moment of the world: ticks since the morning of day 1."
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "xp": {
+            "type": "integer",
+            "title": "Xp"
+          },
+          "xp_earned": {
+            "type": "integer",
+            "title": "Xp Earned"
+          },
+          "mob_kills": {
+            "type": "integer",
+            "title": "Mob Kills"
+          },
+          "player_kills": {
+            "type": "integer",
+            "title": "Player Kills"
+          },
+          "deaths": {
+            "type": "integer",
+            "title": "Deaths"
+          },
+          "life_ticks": {
+            "type": "integer",
+            "title": "Life Ticks"
+          },
+          "more": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "More",
+            "description": "The game's own statistics for the player then, where it had said any: \"play_ticks\", \"damage_dealt\", \"damage_taken\", \"jumps\", \"crafted\", \"mined_total\", \"distance\" (centimetres, by the way travelled: \"walk\", \"sprint\", \"swim\", \"fly\", \"elytra\", \"boat\", \"horse\", ...), \"mined\" (blocks broken, by block id), \"killed\" (by entity id) and \"killed_by\"."
+          }
+        },
+        "type": "object",
+        "required": [
+          "player",
+          "team",
+          "tick",
+          "day",
+          "at",
+          "xp",
+          "xp_earned",
+          "mob_kills",
+          "player_kills",
+          "deaths",
+          "life_ticks",
+          "more"
+        ],
+        "title": "Snapshot"
+      },
+      "Snapshots": {
+        "properties": {
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/Snapshot"
+            },
+            "type": "array",
+            "title": "Snapshots",
+            "description": "Every player's counts, as they were written down every five minutes of the game running, oldest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "snapshots"
+        ],
+        "title": "Snapshots"
+      },
+      "SocialStats": {
+        "properties": {
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/Snapper"
+            },
+            "type": "array",
+            "title": "Players"
+          },
+          "liked": {
+            "items": {
+              "$ref": "#/components/schemas/Liked"
+            },
+            "type": "array",
+            "title": "Liked",
+            "description": "The ten posts with the most reactions, the most first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "players",
+          "liked"
+        ],
+        "title": "SocialStats"
+      },
+      "Stance": {
+        "properties": {
+          "tick": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tick"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "\"alliance\" (a team joined or left one), \"defeat\" (a team out of the game, or back in) or \"declaration\" (one that was made)."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tick",
+          "day",
+          "team",
+          "kind",
+          "text"
+        ],
+        "title": "Stance"
       },
       "State": {
         "properties": {
@@ -12014,6 +14326,243 @@
           "players"
         ],
         "title": "Stats"
+      },
+      "Status": {
+        "properties": {
+          "world": {
+            "type": "boolean",
+            "title": "World",
+            "description": "Whether the app is paired with a world: without one there is no record."
+          },
+          "ended": {
+            "type": "boolean",
+            "title": "Ended",
+            "description": "Whether the host has ended the game: the record is then open to everyone logged in."
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "host_access": {
+            "type": "boolean",
+            "title": "Host Access",
+            "description": "Whether the setup lets the host open the record before the game ends (\"host_record_access\", fixed once the world is created)."
+          },
+          "may_read": {
+            "type": "boolean",
+            "title": "May Read",
+            "description": "Whether whoever asks may read the record: the game has ended, or they are the host and host_access is on."
+          },
+          "warn": {
+            "type": "boolean",
+            "title": "Warn",
+            "description": "Whether reading means opening it early (POST /api/game/record/open): the host is to be warned first, and every player is told."
+          },
+          "open": {
+            "type": "boolean",
+            "title": "Open",
+            "description": "Whether it is open to whoever asks right now: ended, or the host opened it within the last fifteen minutes."
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views",
+            "description": "How often the host has opened it before the game ended."
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since",
+            "description": "When the first position was kept: the record knows nothing of where players were before then."
+          },
+          "counts": {
+            "$ref": "#/components/schemas/Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "world",
+          "ended",
+          "ended_at",
+          "host_access",
+          "may_read",
+          "warn",
+          "open",
+          "views",
+          "since",
+          "counts"
+        ],
+        "title": "Status"
+      },
+      "Summary": {
+        "properties": {
+          "submitted": {
+            "type": "boolean",
+            "title": "Submitted",
+            "description": "Whether the host has submitted a setup: false = there is nothing to show yet."
+          },
+          "world_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "World Name"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryTeam"
+            },
+            "type": "array",
+            "title": "Teams"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SummarySection"
+            },
+            "type": "array",
+            "title": "Sections",
+            "description": "The settings that apply, page by page as the host set them, each in words. The world's seed is never given."
+          }
+        },
+        "type": "object",
+        "required": [
+          "submitted",
+          "world_name",
+          "submitted_at",
+          "teams",
+          "sections"
+        ],
+        "title": "Summary"
+      },
+      "SummaryRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The setting's id."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "Its value in words: \"Yes\", \"No\", a choice's own words, a number, a list joined with commas."
+          },
+          "help": {
+            "type": "string",
+            "title": "Help",
+            "description": "What the setting is, in a line or two."
+          },
+          "changeable": {
+            "type": "boolean",
+            "title": "Changeable",
+            "description": "Whether the host can still change it now the world is created."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "value",
+          "help",
+          "changeable"
+        ],
+        "title": "SummaryRow"
+      },
+      "SummarySection": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "rows"
+        ],
+        "title": "SummarySection"
+      },
+      "SummaryTeam": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "colour": {
+            "type": "string",
+            "title": "Colour"
+          },
+          "hive": {
+            "type": "boolean",
+            "title": "Hive",
+            "description": "Whether the team may have a hive."
+          },
+          "alliance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alliance",
+            "description": "The starting alliance it is in, or null."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "colour",
+          "hive",
+          "alliance"
+        ],
+        "title": "SummaryTeam"
       },
       "Taken": {
         "properties": {
@@ -12087,6 +14636,63 @@
         ],
         "title": "Target"
       },
+      "TeamClaims": {
+        "properties": {
+          "team": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Team",
+            "description": "The team's number."
+          },
+          "claim_limit": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Claim Limit",
+            "description": "How many chunks the team may claim; 0 = the game sets no number."
+          },
+          "load_limit": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Load Limit",
+            "description": "How many of them it may keep loaded; 0 = the game sets no number."
+          },
+          "dimensions": {
+            "additionalProperties": {
+              "items": {
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 3,
+                "minItems": 3
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Dimensions",
+            "description": "The chunks the team has claimed, by dimension as the map names it (\"overworld\"): each is [x, z, loaded], the chunk x and z (a chunk is 16 blocks: chunk x covers blocks x*16 to x*16+15) and 1 where the team keeps it loaded, else 0."
+          }
+        },
+        "type": "object",
+        "required": [
+          "team",
+          "claim_limit",
+          "load_limit",
+          "dimensions"
+        ],
+        "title": "TeamClaims"
+      },
       "TeamMap": {
         "properties": {
           "team": {
@@ -12118,7 +14724,7 @@
             },
             "type": "array",
             "title": "Tiles",
-            "description": "Every place any of them has a tile, by dimension and then by place, with whose."
+            "description": "Every place any of them has a tile, by dimension, then kind, then place, with whose."
           }
         },
         "type": "object",
@@ -12210,7 +14816,7 @@
             },
             "type": "array",
             "title": "Tiles",
-            "description": "Every tile held, by dimension and then by place."
+            "description": "Every tile held, by dimension, then kind, then place."
           }
         },
         "type": "object",
@@ -12244,6 +14850,11 @@
             "title": "Dimension",
             "description": "The dimension, as JourneyMap names its folder: \"overworld\"."
           },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "Which map the tile is of: \"day\", the world as it looks from above, or \"topo\", the topography map of the same place."
+          },
           "x": {
             "type": "integer",
             "title": "X",
@@ -12264,11 +14875,50 @@
         "type": "object",
         "required": [
           "dimension",
+          "kind",
           "x",
           "z",
           "updated_at"
         ],
         "title": "Tile"
+      },
+      "Trail": {
+        "properties": {
+          "player": {
+            "type": "string",
+            "title": "Player"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team",
+            "description": "The team they were last on."
+          },
+          "points": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Points",
+            "description": "Where they were, oldest first: each is [tick, dimension, x, y, z, seconds]: tick the moment of the world (ticks since the morning of day 1; -1 where the game had sent no clock), dimension a place in \"dimensions\", and seconds the clock on the wall, since the first point of all."
+          }
+        },
+        "type": "object",
+        "required": [
+          "player",
+          "team",
+          "points"
+        ],
+        "title": "Trail"
       },
       "Uploaded": {
         "properties": {
@@ -12342,7 +14992,7 @@
         ],
         "title": "ValidationError"
       },
-      "Vote": {
+      "Vote-Input": {
         "properties": {
           "yes": {
             "type": "boolean",
@@ -12353,6 +15003,70 @@
         "type": "object",
         "required": [
           "yes"
+        ],
+        "title": "Vote"
+      },
+      "Vote-Output": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "team": {
+            "type": "integer",
+            "title": "Team"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "proposed_by": {
+            "type": "string",
+            "title": "Proposed By"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "\"voting\", \"made\" or \"failed\"."
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "yes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Yes",
+            "description": "Who voted for it."
+          },
+          "no": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "No",
+            "description": "Who voted against it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "team",
+          "text",
+          "proposed_by",
+          "status",
+          "day",
+          "yes",
+          "no"
         ],
         "title": "Vote"
       },
@@ -12886,6 +15600,39 @@
         ],
         "title": "Written"
       },
+      "app__claims__Change": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "pattern": "^(claim|unclaim|load|unload)$",
+            "title": "Action",
+            "description": "\"claim\": claims the chunks for the team. \"unclaim\": gives them up, and stops keeping them loaded. \"load\": keeps them loaded; each must be claimed. \"unload\": stops keeping them loaded; they stay claimed."
+          },
+          "dimension": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,40}$",
+            "title": "Dimension",
+            "description": "The dimension, as the map names it: \"overworld\".",
+            "default": "overworld"
+          },
+          "chunks": {
+            "items": {
+              "$ref": "#/components/schemas/Chunk"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Chunks",
+            "description": "The chunks, 200 at most."
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "chunks"
+        ],
+        "title": "Change"
+      },
       "app__game__Freeze": {
         "properties": {
           "frozen": {
@@ -12899,6 +15646,38 @@
           "frozen"
         ],
         "title": "Freeze"
+      },
+      "app__presets__Change": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "A new name; left out, the name stays."
+          },
+          "choices": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choices",
+            "description": "A setup to replace its settings with; left out, they stay."
+          }
+        },
+        "type": "object",
+        "title": "Change"
       },
       "app__social__Freeze": {
         "properties": {

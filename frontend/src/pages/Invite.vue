@@ -5,6 +5,7 @@
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { acceptInvite, readInvite, supportLink } from "../auth";
+import GameConfig from "../components/GameConfig.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -36,7 +37,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="first">
+  <main class="first" :class="{ wide: !!invite }">
     <h1 class="name"><span>HIVE</span>CRAFT</h1>
     <section v-if="!checked" class="card box"><p class="muted">Checking your invite…</p></section>
     <section v-else-if="!invite" class="card box">
@@ -44,7 +45,8 @@ onMounted(async () => {
       <p class="muted">It was used already, was replaced by a newer one, or has run out. Ask your host for a new one.</p>
       <RouterLink to="/login" class="secondary go">Go to the login page</RouterLink>
     </section>
-    <form v-else class="card box" @submit.prevent="submit">
+    <div v-else class="two">
+    <form class="card box" @submit.prevent="submit">
       <h2>Choose your password</h2>
       <p class="muted">
         Welcome, <strong>{{ invite.username }}</strong
@@ -60,6 +62,8 @@ onMounted(async () => {
       <button type="submit" class="primary" :disabled="busy">Save and log in</button>
       <p v-if="invite.expires_at" class="hint">This link works until {{ new Date(invite.expires_at).toLocaleString() }}.</p>
     </form>
+    <GameConfig :invite="token" inline class="shown" />
+    </div>
     <a v-if="supportLink" class="help" :href="supportLink" target="_blank" rel="noopener noreferrer">Need help? Ask your host</a>
   </main>
 </template>
@@ -73,6 +77,35 @@ onMounted(async () => {
   justify-content: center;
   gap: 18px;
   padding: 20px;
+}
+/* with a working invite the page is the form and, beside it, the game it is for: together they fill the screen */
+.first.wide {
+  justify-content: flex-start;
+  height: 100%;
+  padding: 24px;
+}
+.two {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.two .shown {
+  height: 100%;
+}
+@media (max-width: 900px) {
+  .first.wide {
+    height: auto;
+  }
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .two .box {
+    max-width: none;
+  }
 }
 .name {
   margin: 0;

@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from .auth import router as auth_router
+from .claims import router as claims_router
 from .config import settings
 from .db import engine
 from .events import router as events_router
@@ -19,6 +20,7 @@ from .maps import router as maps_router
 from .performance import router as performance_router
 from .players import router as players_router
 from .presets import router as presets_router
+from .record import router as record_router
 from .scores import router as scores_router
 from .setup import router as setup_router
 from .social import router as social_router
@@ -41,10 +43,12 @@ app.include_router(teams_router)
 app.include_router(livesettings_router)
 app.include_router(location_router)
 app.include_router(maps_router)
+app.include_router(claims_router)
 app.include_router(waypoints_router)
 app.include_router(scores_router)
 app.include_router(events_router)
 app.include_router(social_router)
+app.include_router(record_router)
 app.include_router(performance_router)
 app.include_router(presets_router)
 app.include_router(wiki_router)

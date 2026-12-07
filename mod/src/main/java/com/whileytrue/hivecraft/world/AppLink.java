@@ -24,8 +24,11 @@ import org.slf4j.Logger;
  * world (WorldStart freezes it otherwise).
  *
  * A world with teams also tells it what each has ("holdings": TeamReport.holdings, its hive and team chest),
- * what each online player has done ("stats": PlayerStats) and what has happened ("events": GameEvents).
+ * what each online player has done and where they stand ("stats": PlayerStats), what has happened
+ * ("events": GameEvents) and every kill a player has made ("kills": GameRecord).
  * Every heartbeat tells the app the world's time and counters ("clock": Countdowns.clock).
+ * With FTB Chunks, it tells the app which chunks each team has claimed and keeps loaded ("claims":
+ * compat/AppClaims.report), when they have changed and once a minute.
  * A world with teams tells the app who is on which with every heartbeat ("teams": Teams.roster). The app's
  * answer hands over the changes to the teams asked for in it ("orders"), which AppOrders carries out, and
  * the next heartbeats say how each went ("results") until one of them is answered. An order is taken once,
@@ -57,6 +60,9 @@ import org.slf4j.Logger;
  *
  * And it lists the waypoints players have set on the app's Map page ("waypoints"), which AppWaypoints
  * passes on to each player's own game.
+ *
+ * And it counts the times the host has opened the app's record of the game early ("record_views"), which
+ * GameRecord tells the players of in chat.
  *
  * The Host Game screen asks once, before there is a world, whether an address and a key are right (ask())
  * and for the setup the host saved in the app (setup()): a world is created from that setup and no other.
@@ -97,6 +103,7 @@ public final class AppLink {
 
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Duration PATIENCE = Duration.ofSeconds(3);
+    private static final int CLAIMS_EVERY = 12; // heartbeats between sendings of claims that have not changed: a minute
     private static final int MISSES_ALLOWED = 1;
     private static HttpClient client;
 
@@ -106,6 +113,9 @@ public final class AppLink {
     private volatile JsonArray teams; // the game's teams, as each heartbeat says them; null = it has none
     private volatile JsonArray holdings; // each team's hive and team chest (TeamReport.holdings), as each heartbeat says them
     private volatile JsonArray stats; // what each online player has done (PlayerStats), as each heartbeat says it
+    private volatile JsonArray claims; // each team's claimed chunks (compat/AppClaims.report), as last looked at; null = this game keeps none
+    private volatile JsonArray claimsTaken; // the claims the app has: those of the last heartbeat that carried any and was answered
+    private volatile int sinceClaims; // heartbeats since one carried the claims
     private volatile JsonObject clock; // the world's time and counters (Countdowns.clock), as each heartbeat says them
     private final List<JsonObject> results = new ArrayList<>(); // how orders went, each said until a heartbeat with it is answered
     private final Queue<JsonObject> orders = new ConcurrentLinkedQueue<>(); // handed over by the app and not yet carried out
@@ -117,6 +127,7 @@ public final class AppLink {
     private final java.util.Set<String> mapPulls = java.util.concurrent.ConcurrentHashMap.newKeySet(); // whose maps the app's Map page asked for, until the game has asked them
     private final java.util.concurrent.atomic.AtomicBoolean placing = new java.util.concurrent.atomic.AtomicBoolean(); // whether a tellPlaces is on its way
     private volatile JsonArray waypoints; // the waypoints set in the app, as its last accepted answer listed them; null = it listed none (AppWaypoints)
+    private volatile int recordViews; // how often the host has opened the app's record of the game early (GameRecord.warn)
     private volatile boolean frozen; // whether the host has the game frozen from the app (WorldStart holds it)
     private volatile boolean restart; // whether the app says the world is to restart by itself for a changed setup (SetupRestart)
 
@@ -188,6 +199,16 @@ public final class AppLink {
         this.holdings = holdings;
     }
 
+    /** Each team's claimed chunks (compat/AppClaims.report): carried by the next heartbeat if they have changed, and by one a minute. */
+    void tellClaims(JsonArray claims) {
+        this.claims = claims;
+    }
+
+    /** Whether a heartbeat is to carry the claims: the app has not these, or has heard none for this many heartbeats. */
+    public static boolean claimsDue(JsonArray claims, JsonArray taken, int since) {
+        return claims != null && (!claims.equals(taken) || since >= CLAIMS_EVERY);
+    }
+
     /** What each online player has done (PlayerStats.of), which the next heartbeats carry. */
     void tellStats(JsonArray stats) {
         this.stats = stats;
@@ -236,6 +257,9 @@ public final class AppLink {
         if (holdings != null) told.add("holdings", holdings);
         JsonObject clock = this.clock;
         if (clock != null) told.add("clock", clock);
+        JsonArray claims = this.claims;
+        boolean claimed = claimsDue(claims, this.claimsTaken, ++this.sinceClaims);
+        if (claimed) told.add("claims", claims);
         JsonArray stats = this.stats;
         if (stats != null) told.add("stats", stats);
         List<JsonObject> noted = GameEvents.waiting(); // what has happened that the app has not taken yet
@@ -243,6 +267,18 @@ public final class AppLink {
             JsonArray events = new JsonArray();
             noted.forEach(events::add);
             told.add("events", events);
+        }
+        List<JsonObject> killed = GameRecord.waiting(); // the kills the app has not taken yet
+        if (!killed.isEmpty()) {
+            JsonArray kills = new JsonArray();
+            killed.forEach(kills::add);
+            told.add("kills", kills);
+        }
+        List<JsonObject> happened = GameRecord.moments(); // deaths in detail, near misses and firsts the app has not taken yet
+        if (!happened.isEmpty()) {
+            JsonArray moments = new JsonArray();
+            happened.forEach(moments::add);
+            told.add("moments", moments);
         }
         List<JsonObject> said;
         synchronized (this.results) {
@@ -264,6 +300,13 @@ public final class AppLink {
                     this.results.removeAll(said); // the app has them
                 }
                 GameEvents.taken(noted);
+                GameRecord.taken(killed);
+                GameRecord.momentsTaken(happened);
+                this.recordViews = GameRecord.views(response.body());
+                if (claimed) {
+                    this.claimsTaken = claims;
+                    this.sinceClaims = 0;
+                }
                 for (JsonObject order : orders(response.body())) {
                     if (this.taken.add(order.get("id").getAsLong())) this.orders.add(order);
                 }
@@ -398,6 +441,11 @@ public final class AppLink {
         } catch (IllegalArgumentException e) {
             LOGGER.warn("HiveCraft: {} is no place on the app", path);
         }
+    }
+
+    /** How often the host has opened the app's record of the game early, as its last accepted answer said. */
+    int recordViews() {
+        return this.recordViews;
     }
 
     /** Whether the host has the game frozen from the app, as its last accepted answer said. */

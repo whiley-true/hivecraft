@@ -162,6 +162,15 @@ public final class FtbParties {
         }
     }
 
+    /** The party that is the game's team of this number, or null: the team has had no player yet, or FTB Teams is not ready. */
+    static PartyTeam partyOf(int number) {
+        if (!FTBTeamsAPI.api().isManagerLoaded()) return null;
+        for (Team team : FTBTeamsAPI.api().getManager().getTeams()) {
+            if (team instanceof PartyTeam party && party.getExtraData().contains(TAG) && party.getExtraData().getInt(TAG) == number) return party;
+        }
+        return null;
+    }
+
     /** Takes a player out of a party, first handing it to another member if it is theirs. */
     private static void leave(TeamManagerImpl manager, CommandSourceStack console, TeamRoster roster, PartyTeam party, UUID player) throws CommandSyntaxException {
         if (party.isOwner(player) && party.getMembers().size() > 1) {

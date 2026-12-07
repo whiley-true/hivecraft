@@ -24,6 +24,11 @@ import org.slf4j.Logger;
  * mod's waypoints (its mod id on each), in place of the ones it was told before, and are not written to
  * JourneyMap's files: the server says them again each time the player joins.
  *
+ * JourneyMap empties its store and reads its own files again when it starts mapping a world, which on a
+ * slow join comes after the server has said them, and the server says them once. So what it said is kept
+ * while in its world, and every two seconds the store is looked at: if it has not as many of this mod's
+ * as were put there, they are put back.
+ *
  * A player makes no waypoint in JourneyMap in this game (mixin/JourneyMapStateMixin switches them off);
  * the JourneyMapShown mixins let these be drawn all the same.
  *
@@ -38,9 +43,48 @@ public final class WaypointShower {
     private WaypointShower() {
     }
 
+    private static final int LOOK_EVERY = 40; // ticks between looks at whether JourneyMap still has them
+    private static final int MOST_PUT_BACK = 10; // times in a row they are put back before it is left: something else keeps taking them
+    private static String last; // what the server last said, while in its world
+    private static int expected; // how many of them were put in JourneyMap
+    private static int putBack;
+    private static int ticks;
+
     public static void tick(ClientTickEvent.Post event) {
         WaypointsPayload told = WaypointsPayload.take();
-        if (told == null || Minecraft.getInstance().getConnection() == null || !ModList.get().isLoaded("journeymap")) return;
+        if (Minecraft.getInstance().getConnection() == null) {
+            last = null; // out of the world: the server says them again on joining
+            return;
+        }
+        if (!ModList.get().isLoaded("journeymap")) return;
+        if (told != null) {
+            last = told.json();
+            putBack = 0;
+            show(last, false);
+        } else if (last != null && !failed && ++ticks % LOOK_EVERY == 0 && putBack < MOST_PUT_BACK && held() != expected) {
+            // JourneyMap empties its store and reads its files again when it starts mapping a world, which
+            // can be after the server has said them: they are put back
+            putBack++;
+            show(last, true);
+        }
+    }
+
+    /** How many of this mod's waypoints JourneyMap's store has; -1 if it could not be asked. */
+    private static int held() {
+        try {
+            Class<?> plain = Class.forName("journeymap.api.v2.common.waypoint.Waypoint");
+            Object store = Class.forName("journeymap.common.waypoint.WaypointStore").getMethod("getInstance").invoke(null);
+            int count = 0;
+            for (Object each : new ArrayList<>((Collection<?>) store.getClass().getMethod("getAll").invoke(store))) {
+                if (HiveCraft.ID.equals(plain.getMethod("getModId").invoke(each))) count++;
+            }
+            return count;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            return -1;
+        }
+    }
+
+    private static void show(String json, boolean again) {
         try {
             Class<?> kind = Class.forName("journeymap.client.waypoint.ClientWaypointImpl");
             Class<?> plain = Class.forName("journeymap.api.v2.common.waypoint.Waypoint");
@@ -54,7 +98,7 @@ public final class WaypointShower {
                 if (HiveCraft.ID.equals(plain.getMethod("getModId").invoke(old))) remove.invoke(store, old, false);
             }
             int shown = 0;
-            for (JsonElement each : JsonParser.parseString(told.json()).getAsJsonArray()) {
+            for (JsonElement each : JsonParser.parseString(json).getAsJsonArray()) {
                 JsonObject waypoint = each.getAsJsonObject();
                 ResourceLocation dimension = ResourceLocation.tryParse(waypoint.get("dimension").getAsString());
                 if (dimension == null) continue;
@@ -66,7 +110,8 @@ public final class WaypointShower {
                 save.invoke(store, made, false);
                 shown++;
             }
-            LOGGER.info("HiveCraft: showing {} waypoints from the app in JourneyMap", shown);
+            expected = shown;
+            LOGGER.info(again ? "HiveCraft: JourneyMap had lost the app's waypoints: {} put back" : "HiveCraft: showing {} waypoints from the app in JourneyMap", shown);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             if (!failed) LOGGER.warn("HiveCraft could not put the app's waypoints in JourneyMap, so none are shown", e);
             failed = true;

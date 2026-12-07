@@ -398,16 +398,17 @@ public class MoreRulesTests {
         byte[] png = new byte[MapTilePayload.PIECE * 2 + 500];
         for (int each = 0; each < png.length; each++) png[each] = (byte) (each * 31);
         UUID player = UUID.randomUUID();
-        MapTilePayload first = new MapTilePayload("overworld", -3, 7, 0, 3, Arrays.copyOfRange(png, 0, MapTilePayload.PIECE));
-        MapTilePayload second = new MapTilePayload("overworld", -3, 7, 1, 3, Arrays.copyOfRange(png, MapTilePayload.PIECE, MapTilePayload.PIECE * 2));
-        MapTilePayload third = new MapTilePayload("overworld", -3, 7, 2, 3, Arrays.copyOfRange(png, MapTilePayload.PIECE * 2, png.length));
+        MapTilePayload first = new MapTilePayload("overworld", "day", -3, 7, 0, 3, Arrays.copyOfRange(png, 0, MapTilePayload.PIECE));
+        MapTilePayload second = new MapTilePayload("overworld", "day", -3, 7, 1, 3, Arrays.copyOfRange(png, MapTilePayload.PIECE, MapTilePayload.PIECE * 2));
+        MapTilePayload third = new MapTilePayload("overworld", "day", -3, 7, 2, 3, Arrays.copyOfRange(png, MapTilePayload.PIECE * 2, png.length));
         helper.assertTrue(MapPull.add(player, first) == null && MapPull.add(player, second) == null, "a tile is not whole until its last piece");
         helper.assertTrue(Arrays.equals(MapPull.add(player, third), png), "and comes back as it was sent");
         helper.assertTrue(MapPull.add(player, third) == null, "a piece of a tile never begun is dropped");
         helper.assertTrue(MapPull.add(player, first) == null && MapPull.add(player, third) == null && MapPull.add(player, second) == null, "pieces out of order drop the tile");
-        helper.assertTrue(MapPull.add(player, new MapTilePayload("Over World", 0, 0, 0, 1, new byte[4])) == null, "a dimension that is no folder's name is dropped");
-        helper.assertTrue(MapPull.add(player, new MapTilePayload("overworld", 0, 0, 0, 500, new byte[4])) == null, "and a tile in more pieces than 2 MB makes");
-        helper.assertTrue(Arrays.equals(MapPull.add(player, new MapTilePayload("overworld", 0, 0, 0, 1, new byte[] {1, 2, 3})), new byte[] {1, 2, 3}), "a small tile is one piece");
+        helper.assertTrue(MapPull.add(player, new MapTilePayload("Over World", "day", 0, 0, 0, 1, new byte[4])) == null, "a dimension that is no folder's name is dropped");
+        helper.assertTrue(MapPull.add(player, new MapTilePayload("overworld", "day", 0, 0, 0, 500, new byte[4])) == null, "and a tile in more pieces than 2 MB makes");
+        helper.assertTrue(MapPull.add(player, new MapTilePayload("overworld", "night", 0, 0, 0, 1, new byte[4])) == null, "and one of a kind that is neither the day map nor the topography map");
+        helper.assertTrue(Arrays.equals(MapPull.add(player, new MapTilePayload("overworld", "topo", 0, 0, 0, 1, new byte[] {4, 5})), new byte[] {4, 5}), "a tile of the topography map is taken");        helper.assertTrue(Arrays.equals(MapPull.add(player, new MapTilePayload("overworld", "day", 0, 0, 0, 1, new byte[] {1, 2, 3})), new byte[] {1, 2, 3}), "a small tile is one piece");
 
         MapPull.Rules rules = MapPull.read(SETUP);
         helper.assertTrue(!rules.clock() && rules.hours() == 2, "the setup's hours of play are read");
@@ -439,6 +440,36 @@ public class MoreRulesTests {
         // whose View Location window is open in the app, and what the app is told of where such a player is
         helper.assertTrue(AppLink.watching("{\"status\": \"ok\", \"watching\": [\"Steve\"]}").equals(Set.of("steve")), "the app's answer names whose place it wants");
         helper.assertTrue(AppLink.watching("{\"status\": \"ok\"}").isEmpty() && AppLink.watching("not json").isEmpty(), "an answer that names nobody asks for nobody's place");
+        // the app's record of the game: how often the host opened it early, and a kill as the app is told it
+        helper.assertTrue(com.whileytrue.hivecraft.world.GameRecord.views("{\"status\": \"ok\", \"record_views\": 3}") == 3 && com.whileytrue.hivecraft.world.GameRecord.views("{\"status\": \"ok\"}") == 0
+                && com.whileytrue.hivecraft.world.GameRecord.views("not json") == 0, "the app's answer counts the times its record was opened early");
+        com.google.gson.JsonObject somewhere = new com.google.gson.JsonObject();
+        somewhere.addProperty("dimension", "minecraft:overworld");
+        somewhere.addProperty("x", 1);
+        somewhere.addProperty("y", 64);
+        somewhere.addProperty("z", -2);
+        com.whileytrue.hivecraft.world.GameRecord.stopped();
+        com.whileytrue.hivecraft.world.GameRecord.kill("Alex", "minecraft:zombie", null, somewhere);
+        java.util.List<com.google.gson.JsonObject> kills = com.whileytrue.hivecraft.world.GameRecord.waiting();
+        helper.assertTrue(kills.size() == 1 && kills.get(0).get("player").getAsString().equals("Alex") && kills.get(0).get("victim").getAsString().equals("minecraft:zombie")
+                && kills.get(0).get("z").getAsInt() == -2 && kills.get(0).has("id") && !kills.get(0).has("victim_player"), "a kill waits for the app with who, what and where");
+        com.whileytrue.hivecraft.world.GameRecord.taken(kills);
+        helper.assertTrue(com.whileytrue.hivecraft.world.GameRecord.waiting().isEmpty(), "and is let go once the app has it");
+        // a moment waits the same way; a first is the only one of its kind; and who a photo shows
+        com.whileytrue.hivecraft.world.GameRecord.moment("first:Alex:jetpack", "first", "Alex", "Alex took off with a jetpack for the first time", somewhere, new com.google.gson.JsonObject());
+        java.util.List<com.google.gson.JsonObject> moments = com.whileytrue.hivecraft.world.GameRecord.moments();
+        helper.assertTrue(moments.size() == 1 && moments.get(0).get("id").getAsString().equals("first:Alex:jetpack") && moments.get(0).get("kind").getAsString().equals("first")
+                && moments.get(0).getAsJsonObject("place").get("y").getAsInt() == 64, "a moment waits for the app with what it is and where");
+        com.whileytrue.hivecraft.world.GameRecord.momentsTaken(moments);
+        helper.assertTrue(com.whileytrue.hivecraft.world.GameRecord.moments().isEmpty(), "and is let go once the app has it");
+        net.minecraft.world.phys.Vec3 north = new net.minecraft.world.phys.Vec3(0, 0, -1);
+        helper.assertTrue(com.whileytrue.hivecraft.camera.Photos.inFrame(north, new net.minecraft.world.phys.Vec3(1, 0, -10), false) && !com.whileytrue.hivecraft.camera.Photos.inFrame(north, new net.minecraft.world.phys.Vec3(10, 0, -1), false)
+                && !com.whileytrue.hivecraft.camera.Photos.inFrame(north, new net.minecraft.world.phys.Vec3(0, 0, 10), false), "a photo shows who its player looks towards");
+        helper.assertTrue(com.whileytrue.hivecraft.camera.Photos.inFrame(north, new net.minecraft.world.phys.Vec3(1, 0, 10), true) && com.whileytrue.hivecraft.camera.Photos.inFrame(north, new net.minecraft.world.phys.Vec3(2, 0, -2), true)
+                && !com.whileytrue.hivecraft.camera.Photos.inFrame(north, new net.minecraft.world.phys.Vec3(0, 0, -10), true), "a selfie shows who is behind its player, or right beside them");
+        helper.assertTrue(com.whileytrue.hivecraft.world.RecordTracker.jetpack("jetpack_armored") && com.whileytrue.hivecraft.world.RecordTracker.fitted("{\"mekanism:modules\":{\"mekanism:jetpack_unit\":{enabled:1b}}}")
+                && !com.whileytrue.hivecraft.world.RecordTracker.fitted("{\"mekanism:modules\":{\"mekanism:energy_unit\":{}}}")
+                && !com.whileytrue.hivecraft.world.RecordTracker.jetpack(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ELYTRA)), "a jetpack is told from what is not one");
         net.minecraft.world.entity.player.Player looker = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         BlockPos stone = helper.absolutePos(new BlockPos(1, 2, 3));
         helper.getLevel().setBlockAndUpdate(stone, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
@@ -490,6 +521,26 @@ public class MoreRulesTests {
             data.setSetup(before);
             Teams.started(server);
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "more_rules")
+    public static void theGameHasNoAdvancementsToEarn(GameTestHelper helper) {
+        java.util.Collection<net.minecraft.advancements.AdvancementHolder> all = helper.getLevel().getServer().getAdvancements().getAllAdvancements();
+        long shown = all.stream().filter(one -> one.value().display().isPresent()).count();
+        helper.assertTrue(shown == 0, "no advancement with anything to show is left: " + shown);
+        helper.assertTrue(helper.getLevel().getServer().getAdvancements().get(net.minecraft.resources.ResourceLocation.withDefaultNamespace("story/mine_diamond")) == null, "Diamonds! is gone");
+        helper.assertTrue(all.stream().anyMatch(one -> one.id().getPath().startsWith("recipes/")), "the unseen ones that unlock recipes are kept");
+
+        java.util.Map<net.minecraft.resources.ResourceLocation, com.google.gson.JsonElement> read = new java.util.HashMap<>();
+        read.put(net.minecraft.resources.ResourceLocation.parse("a:root"), JsonParser.parseString("{\"display\": {}}"));
+        read.put(net.minecraft.resources.ResourceLocation.parse("a:unseen"), JsonParser.parseString("{\"parent\": \"a:root\"}"));
+        read.put(net.minecraft.resources.ResourceLocation.parse("a:under"), JsonParser.parseString("{\"parent\": \"a:unseen\"}"));
+        read.put(net.minecraft.resources.ResourceLocation.parse("a:recipe"), JsonParser.parseString("{\"display\": {}, \"rewards\": {\"recipes\": [\"a:thing\"]}}"));
+        helper.assertTrue(com.whileytrue.hivecraft.world.NoAdvancements.strip(read) == 1 && read.size() == 3, "one with something to show goes, the unseen stay");
+        helper.assertTrue(!read.get(net.minecraft.resources.ResourceLocation.parse("a:recipe")).getAsJsonObject().has("display"), "one that unlocks a recipe stays, with nothing to show");
+        helper.assertTrue(!read.get(net.minecraft.resources.ResourceLocation.parse("a:unseen")).getAsJsonObject().has("parent")
+                && read.get(net.minecraft.resources.ResourceLocation.parse("a:under")).getAsJsonObject().has("parent"), "an unseen one whose parent went stands alone; one whose parent stayed keeps it");
         helper.succeed();
     }
 }

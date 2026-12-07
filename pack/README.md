@@ -54,6 +54,12 @@ config/mccustomraids-raids.json         starter raid set: shamble, crawl, volley
 config/improvedmobs/equipment-notes.md  the rules behind equipment.json and every cut from the generated table
 config_list.xlsx                        Mods (jars, installed and latest versions, sides, host vs joiner),
                                         SP Config / MP Config (every setting the pack sets on purpose, and why)
+removed_advancements.xlsx               every advancement the mod takes out of the game (2.73.0: all that have anything to
+                                        show), by mod and by the tab it was on, with what it said; and which of them
+                                        had been earned in the dev world
+tools/advancements.py                   writes removed_advancements.xlsx from the game's jar and a mods folder; run it
+                                        again when a jar changes: python tools/advancements.py <instance>/minecraft/mods
+                                        <minecraft-client.jar> removed_advancements.xlsx
 tools/depcheck.py                       offline check of every jar's declared dependency ranges (jar-in-jar
                                         included) against what is in a mods folder; run it before a launch:
                                         python -I tools/depcheck.py <instance>/minecraft/mods
@@ -163,7 +169,7 @@ jars, `tools/depcheck.py` clean. What the pack does with it:
 Energy is as MFFS ships it: 400 FE for 1 Fortron, up to 200 Fortron a tick from one coercion deriver. Not
 tuned yet. The mod's part passes its game tests on a test server; none of it has been played.
 
-Since 2026-12-06 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.65.0 (2.63.0 and 2.64.0 earlier that day, 2.62.0 the day before, 2.36.0 to 2.61.0 earlier that day, 2.35.0 the day before that): still 102 jars
+Since 2026-12-07 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.73.0 (2.68.0 to 2.72.0 earlier that day, 2.63.0 to 2.67.0 the day before, 2.62.0 the day before that, 2.36.0 to 2.61.0 earlier that day, 2.35.0 the day before that): still 102 jars
 in the instance (98 on the server, without the four that only a game's window can load), `tools/depcheck.py`
 clean on both. What that jar does with the pack's own settings, each time a world with a setup starts:
 

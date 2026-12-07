@@ -22,7 +22,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import DateTime, Integer, String, select
+from sqlalchemy import DateTime, Integer, String, Text, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -61,6 +61,7 @@ class PlayerStat(Base):
     life_ticks: Mapped[int] = mapped_column(Integer, default=0)  # played since they last died
     best_life_ticks: Mapped[int] = mapped_column(Integer, default=0)  # the longest that has been
     heard_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    more: Mapped[str | None] = mapped_column(Text)  # the game's own statistics for them as it last said them, as JSON: for the game's record (record.py)
 
 
 class ScorePoint(Base):
@@ -149,8 +150,12 @@ class History(BaseModel):
     points: list[Point] = Field(description="Each team's score and what it was made of, every five minutes of the game running, oldest first. A long history is thinned evenly, and always ends with the newest.")
 
 
-def take(db: Session, world_id: str, said: list[Said]) -> None:
-    """Keeps what a heartbeat says of the players who are online."""
+def take(db: Session, world_id: str, said: list[Said], raw: list[dict] | None = None) -> None:
+    """Keeps what a heartbeat says of the players who are online; and of what it says as it came ("raw"),
+    each player's own statistics where it carries them ("more", once a minute)."""
+    from .record import more_of  # record.py is built beside this module
+
+    more = {one.get("id"): more_of(one) for one in raw or [] if isinstance(one, dict)}
     for one in said:
         row = db.get(PlayerStat, (world_id, one.id))
         if row is None:
@@ -160,6 +165,8 @@ def take(db: Session, world_id: str, said: list[Said]) -> None:
         row.xp_earned = one.xp_earned
         row.best_life_ticks = max(row.best_life_ticks or 0, one.life_ticks)
         row.heard_at = now()
+        if more.get(one.id):
+            row.more = more[one.id]
 
 
 def stats_of(db: Session, world_id: str) -> dict[str, PlayerStat]:
