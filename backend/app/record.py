@@ -41,8 +41,17 @@ from .game import GameLink, link_of
 
 router = APIRouter(prefix="/api/game/record", tags=["record"])
 
+# how often positions and statistics are kept is the host's to set (setup.py: record_position_seconds and
+# stat_snapshot_minutes, on the Performance page); these are what they start at
 POSITIONS_EVERY = timedelta(seconds=15)
 SNAPSHOT_EVERY = timedelta(minutes=5)
+
+
+def every(db: Session, name: str, unit: str) -> timedelta:
+    """One of the record's timers, as the submitted setup has it."""
+    from .setup import submitted_number  # setup.py is built on game.py, as this is
+
+    return timedelta(**{unit: submitted_number(db, name)})
 OPEN_FOR = timedelta(minutes=15)  # how long the host reads on after opening it, before the game ends
 MOST_MORE = 60_000  # letters of a player's own statistics, as JSON
 DAY_TICKS = 24000
@@ -243,7 +252,7 @@ def take(db: Session, link: GameLink, stats: list[dict], kills: list[dict], team
     if not named:
         return
     last = db.scalar(select(func.max(PositionSample.at)).where(PositionSample.world_id == world))
-    if last is None or at - aware(last) >= POSITIONS_EVERY:
+    if last is None or at - aware(last) >= every(db, "record_position_seconds", "seconds"):
         for one in named:
             place = place_of(one.get("place"))
             if place is not None:
@@ -251,7 +260,7 @@ def take(db: Session, link: GameLink, stats: list[dict], kills: list[dict], team
                 db.add(PositionSample(world_id=world, player=one["name"], team=team_of(teams, one["name"]), dimension=place.dimension, x=place.x, y=place.y, z=place.z,
                                       biome=biome[:100] if isinstance(biome, str) else None, day=day, time=time, at=at))
     last = db.scalar(select(func.max(StatSnapshot.at)).where(StatSnapshot.world_id == world))
-    if last is None or at - aware(last) >= SNAPSHOT_EVERY:
+    if last is None or at - aware(last) >= every(db, "stat_snapshot_minutes", "minutes"):
         from .scores import PlayerStat  # scores.py is built beside this module
 
         db.flush()
@@ -706,7 +715,7 @@ def habits(link: GameLink = Depends(reading), db: Session = Depends(session)) ->
                           .where(PositionSample.world_id == link.world_id).order_by(PositionSample.at, PositionSample.id)).all()
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem
-    each = int(POSITIONS_EVERY.total_seconds())
+    each = int(every(db, "record_position_seconds", "seconds").total_seconds())
     found: dict[str, Habit] = {}
     pairs: dict[tuple[str, str], int] = {}
     teams: dict[str, int | None] = {}

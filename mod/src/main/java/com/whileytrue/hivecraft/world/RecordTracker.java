@@ -30,7 +30,9 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
  *   underground   the longest they have gone without seeing the sky, below sea level in the overworld
  *   awake         the longest they have gone without sleeping (the game's own count, at its highest)
  *   session       the longest they have stayed in the game in one go
- *   afk           the time they have stood still without looking about, after the first minute of it
+ *   afk           the time they have been away from their keyboard: neither moving, turning nor using
+ *                 anything, counted once that has lasted the Global AFK Detection Time (Afk; since mod
+ *                 2.74.0. Before, the time stood still without looking about, after the first minute)
  *   furthest      the furthest they have been from home: their bed or respawn anchor, in its dimension,
  *                 or the world's spawn in the overworld while they have none
  *   jetpack       how far they have flown with a jetpack on their chest, off the ground and not gliding,
@@ -52,7 +54,6 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 public final class RecordTracker {
     private static final String KEPT = "hivecraft_record";
     private static final int EVERY = 20; // ticks between two looks at a player
-    private static final int AFK_AFTER = 60 * 20; // ticks of standing still before it counts
     private static final int RETURN_WITHIN = 30 * 60 * 20; // ticks after a death a return still counts in
     private static final double BACK = 8; // blocks from where they died
     private static final float NEAR_MISS = 2, SAFE = 6; // health: a heart or less, and back above three
@@ -61,8 +62,6 @@ public final class RecordTracker {
     private static final class Now {
         long joined;
         Vec3 last;
-        float yaw, pitch;
-        int still;
         boolean airborne, low;
     }
 
@@ -126,9 +125,7 @@ public final class RecordTracker {
         best(kept, "best_awake_ticks", player.getStats().getValue(Stats.CUSTOM.get(Stats.TIME_SINCE_REST)));
         best(kept, "best_session_ticks", tick - now.joined);
 
-        boolean moved = now.last == null || now.last.distanceToSqr(at) > 0.01 || now.yaw != player.getYRot() || now.pitch != player.getXRot();
-        now.still = moved ? 0 : now.still + EVERY;
-        if (now.still > AFK_AFTER) kept.putLong("afk_ticks", kept.getLong("afk_ticks") + EVERY);
+        if (Afk.away(player)) kept.putLong("afk_ticks", kept.getLong("afk_ticks") + EVERY);
 
         BlockPos home = player.getRespawnPosition();
         if (home != null ? player.getRespawnDimension() == level.dimension() : level.dimension() == Level.OVERWORLD) {
@@ -168,8 +165,6 @@ public final class RecordTracker {
         }
         if (now.low && player.getHealth() > SAFE) now.low = false;
         now.last = at;
-        now.yaw = player.getYRot();
-        now.pitch = player.getXRot();
         keep(player, kept);
     }
 

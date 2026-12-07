@@ -132,11 +132,11 @@ def test_a_refresh_has_the_game_ask_every_player_of_the_team_at_once(client, mon
     assert said() == []
     # a player of the team asks: the game is told every player of it, once
     asked = alex.post("/api/game/teams/1/map/pull").json()
-    assert asked == {"asked": True, "players": ["Alex", "Blaze"], "again_in": 60}
+    assert asked == {"players": ["Alex", "Blaze"], "again_in": 60}
     assert said() == ["alex", "blaze"] and said() == []
     # asked again within the minute, nothing is done, by whoever asks
-    again = client.post("/api/game/teams/1/map/pull").json()
-    assert again["asked"] is False and again["players"] == [] and 0 < again["again_in"] <= 60
+    again = client.post("/api/game/teams/1/map/pull")
+    assert again.status_code == 429 and 0 < int(again.headers["Retry-After"]) <= 60 and "again in" in again.json()["detail"]
     assert said() == []
     # another team is its own to ask; nobody asks for a team that is not theirs, or that the game has not
     assert casey.post("/api/game/teams/1/map/pull").status_code == 403 and TestClient(app).post("/api/game/teams/1/map/pull").status_code == 401
@@ -149,7 +149,7 @@ def test_a_refresh_has_the_game_ask_every_player_of_the_team_at_once(client, mon
     client.post("/api/game/heartbeat", json=WORLD, headers=headers)  # heard now by the real clock: 61 seconds "ago"
     monkeypatch.setattr(maps, "now", real)
     maps._pulled[(WORLD["world_id"], 1)] = real() - timedelta(seconds=61)
-    assert alex.post("/api/game/teams/1/map/pull").json()["asked"] is True
+    assert alex.post("/api/game/teams/1/map/pull").json()["players"] == ["Alex", "Blaze"]
     maps.forget_pulls()
 
 

@@ -68,7 +68,7 @@ public final class SetupSync {
             boolean starvingKills = !world.has("starving_to_death") || world.get("starving_to_death").getAsBoolean();
             String taken = new GsonBuilder().setPrettyPrinting().create().toJson(setup);
             if (!data.setup().isBlank()) Teams.keep(Teams.newlyKept(data.setup(), taken)); // a place added for a player who is in the game already
-            data.takeSetup(taken, starvingKills, insomniaDays,
+            data.takeSetup(taken, starvingKills, HostSettings.afkStarves(world), HostSettings.afkSeconds(setup), insomniaDays,
                     number(child(setup, "system"), "simulation_distance", 0));
             GameRules rules = server.getGameRules();
             rules.getRule(GameRules.RULE_PLAYERS_SLEEPING_PERCENTAGE).set(number(world, "sleeping_percentage", HostSettings.DEFAULT_SLEEPING_PERCENT), server);

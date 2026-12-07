@@ -36,7 +36,11 @@ def test_a_player_who_asks_is_watched_and_then_shown_where_they_are(client):
     assert beat(client, headers)["watching"] == ["alex"]
     assert say(client, headers, HERE).json() == {"watching": ["alex"]}
     shown = alex.get("/api/game/location").json()
-    assert shown["heard_at"] and shown["place"] == {k: v for k, v in HERE.items() if k != "name"}
+    assert shown["heard_at"] and shown["place"] == {k: v for k, v in HERE.items() if k != "name"} | {"yaw": None, "biome": ""}  # an older game says neither
+    # since mod 2.74.0 the game says the way they face in degrees and the biome they stand in
+    assert say(client, headers, HERE | {"yaw": -62.5, "biome": "minecraft:cherry_grove"}).status_code == 200
+    shown = alex.get("/api/game/location").json()["place"]
+    assert (shown["yaw"], shown["biome"]) == (-62.5, "minecraft:cherry_grove")
 
 
 def test_a_position_is_for_its_own_player_alone(client):

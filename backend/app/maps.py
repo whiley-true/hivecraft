@@ -26,7 +26,8 @@ A team's map is brought up to date a player a minute, each of its players in tur
 has just been may be missing for a few minutes. The Map page's Refresh asks for all of it now
 (POST /api/game/teams/{team}/map/pull): the app names every player of the team in its answer to the game's
 next heartbeat ("map_pull"), and the game asks each of those who is online for the tiles that changed. Who
-is waiting to be asked is held in memory, not in the database, and a team is asked once a minute at most:
+is waiting to be asked is held in memory, not in the database, and a team is asked once a minute at most,
+whoever of it asks (a 429 until then, so the page's own lock on its button cannot be got round):
 a player's game writes its changed tiles down once a minute, so asking sooner would find nothing new.
 
 The tiles are kept in the database, and go when the host deletes a player's map: theirs, and what they
@@ -144,8 +145,7 @@ class TeamMap(BaseModel):
 
 
 class Pulled(BaseModel):
-    asked: bool = Field(description="Whether the team's players are being asked now. False = they were asked less than a minute ago, and are not asked again yet.")
-    players: list[str] = Field(description="The team's players the game is told to ask, by Minecraft name: each who is online is asked. Empty when not asked.")
+    players: list[str] = Field(description="The team's players the game is told to ask, by Minecraft name: each who is online is asked.")
     again_in: int = Field(description="Seconds until the team may be asked again.")
 
 
@@ -367,7 +367,8 @@ def team_map(team: int, db: Session = Depends(session), who: Login = Depends(sig
 
 
 @router.post("/teams/{team}/map/pull", response_model=Pulled, summary="Fetch the map of every player of a team now",
-             responses={**TEAMS_OWN, 409: {"description": "The game is not running: there is nobody to ask."}})
+             responses={**TEAMS_OWN, 409: {"description": "The game is not running: there is nobody to ask."},
+                        429: {"description": "The team was asked less than a minute ago. The Retry-After header says how many seconds are left, and detail says so in words."}})
 def pull_team_map(team: int, db: Session = Depends(session), who: Login = Depends(signed_in)) -> Pulled:
     """For the players of the team of this number, and the host: has the game ask every player of the team
     who is online for the tiles of their map that changed, at once, where it would ask one of them a minute
@@ -375,8 +376,9 @@ def pull_team_map(team: int, db: Session = Depends(session), who: Login = Depend
     the answer's "map_pull"), each player's game sends its tiles, and they are in the team's map
     (GET /api/game/teams/{team}/map) as they come in, most within a quarter of a minute. A player who is
     not in the game is not asked, and what they brought stays as it is. A team is asked once a minute at
-    most: asked sooner, nothing is done, and "again_in" says how long is left. Changes nothing in the
-    database."""
+    most, whoever of it asks: asked sooner, nothing is done and the answer is a 429, whose Retry-After
+    header says how many seconds are left. "again_in" says how long until it may be asked again. Changes
+    nothing in the database."""
     try:
         link, _, names = team_seen(db, who, team)
     except SQLAlchemyError as problem:
@@ -386,11 +388,12 @@ def pull_team_map(team: int, db: Session = Depends(session), who: Login = Depend
         raise HTTPException(status_code=409, detail="The game is not running, so no map can be fetched.")
     last = _pulled.get((link.world_id, team))
     if last is not None and at - last < PULL_EVERY:
-        return Pulled(asked=False, players=[], again_in=max(1, int((PULL_EVERY - (at - last)).total_seconds())))
+        left = max(1, int((PULL_EVERY - (at - last)).total_seconds()))
+        raise HTTPException(status_code=429, detail=f"The map was fetched a moment ago. It can be fetched again in {left} {'second' if left == 1 else 'seconds'}.", headers={"Retry-After": str(left)})
     _pulled[(link.world_id, team)] = at
     for name in names:
         _to_pull[name] = at
-    return Pulled(asked=True, players=sorted(names.values(), key=str.lower), again_in=int(PULL_EVERY.total_seconds()))
+    return Pulled(players=sorted(names.values(), key=str.lower), again_in=int(PULL_EVERY.total_seconds()))
 
 
 @router.get("/teams/{team}/map/{player}/{dimension}/{x}/{z}", summary="One tile of a team's map, as a picture", response_class=Response,

@@ -33,6 +33,8 @@ public class HiveWorldData extends SavedData {
     public static final float NO_DIFFICULTY = -1;
 
     private boolean starvingKills = true;
+    private boolean afkStarves; // false = a player who is away gets no hungrier (Afk); a world from before mod 2.74.0 has it off
+    private int afkSeconds = HostSettings.DEFAULT_AFK_SECONDS; // the Global AFK Detection Time (Afk); a world from before the setup had it has 90
     private int insomniaDays = HostSettings.VANILLA_INSOMNIA_DAYS;
     private int simulationDistance; // 0 = not set: the game's own
     private String setup = "";
@@ -58,6 +60,8 @@ public class HiveWorldData extends SavedData {
     private static HiveWorldData load(CompoundTag tag, HolderLookup.Provider registries) {
         HiveWorldData data = new HiveWorldData();
         if (tag.contains("starvingKills")) data.starvingKills = tag.getBoolean("starvingKills");
+        data.afkStarves = tag.getBoolean("afkStarves");
+        if (tag.contains("afkSeconds")) data.afkSeconds = tag.getInt("afkSeconds");
         if (tag.contains("insomniaDays")) data.insomniaDays = tag.getInt("insomniaDays");
         data.simulationDistance = tag.getInt("simulationDistance");
         data.setup = tag.getString("setup");
@@ -81,6 +85,8 @@ public class HiveWorldData extends SavedData {
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putBoolean("starvingKills", this.starvingKills);
+        tag.putBoolean("afkStarves", this.afkStarves);
+        tag.putInt("afkSeconds", this.afkSeconds);
         tag.putInt("insomniaDays", this.insomniaDays);
         tag.putInt("simulationDistance", this.simulationDistance);
         tag.putString("setup", this.setup);
@@ -107,6 +113,8 @@ public class HiveWorldData extends SavedData {
 
     void set(HostSettings settings) {
         this.starvingKills = settings.starvingKills();
+        this.afkStarves = settings.afkStarves();
+        this.afkSeconds = settings.afkSeconds();
         this.insomniaDays = settings.insomniaDays();
         this.simulationDistance = settings.simulationDistance();
         this.setup = settings.setup();
@@ -149,6 +157,16 @@ public class HiveWorldData extends SavedData {
         return this.starvingKills;
     }
 
+    /** False = a player who is away from their keyboard gets no hungrier and is not hurt by hunger (Afk). */
+    public boolean afkStarves() {
+        return this.afkStarves;
+    }
+
+    /** The Global AFK Detection Time: seconds a player neither moves, turns nor uses anything before they are away (Afk). */
+    public int afkSeconds() {
+        return this.afkSeconds;
+    }
+
     /** Days without sleep before phantoms may come for a player. */
     public int insomniaDays() {
         return this.insomniaDays;
@@ -180,9 +198,11 @@ public class HiveWorldData extends SavedData {
     }
 
     /** Takes another setup in place of the one the world has, with the rules that are fields of their own. */
-    void takeSetup(String setup, boolean starvingKills, int insomniaDays, int simulationDistance) {
+    void takeSetup(String setup, boolean starvingKills, boolean afkStarves, int afkSeconds, int insomniaDays, int simulationDistance) {
         this.setup = setup;
         this.starvingKills = starvingKills;
+        this.afkStarves = afkStarves;
+        this.afkSeconds = afkSeconds;
         this.insomniaDays = insomniaDays;
         if (simulationDistance > 0) this.simulationDistance = simulationDistance;
         this.setDirty();

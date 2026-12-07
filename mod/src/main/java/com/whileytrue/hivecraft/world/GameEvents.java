@@ -13,6 +13,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
@@ -28,7 +29,9 @@ import org.slf4j.Logger;
  * which the app keeps for its record of the game and shows nobody until the game has ended (GameRecord).
  * Each has an id of its own, a kind, the line to show, and where it is about one the player's name:
  *
- *   death   a player died: the game's own line for it ("Alex was slain by Zombie")
+ *   death   a player died: the game's own line for it ("Alex was slain by Zombie"), and where it was at
+ *           another player's hands, by a blow or by what the game puts down to them, "killer": that
+ *           player's name (since mod 2.74.0)
  *   boss    a player killed a boss (anything the pack tags c:bosses)
  *   travel  the first of a team to reach the Nether, and the End: said every time one of the team goes
  *           through, with "once" naming the team and the place, and the app keeps the first
@@ -62,7 +65,7 @@ public final class GameEvents {
     }
 
     /** As note, with where it happened (GameRecord.place), or null. */
-    public static void note(String kind, String text, String player, String once, JsonObject place) {
+    public static JsonObject note(String kind, String text, String player, String once, JsonObject place) {
         JsonObject event = new JsonObject();
         if (place != null) event.add("place", place);
         event.addProperty("id", UUID.randomUUID().toString());
@@ -72,6 +75,22 @@ public final class GameEvents {
         if (once != null) event.addProperty("once", once);
         WAITING.addLast(event);
         while (WAITING.size() > KEPT) WAITING.pollFirst();
+        return event;
+    }
+
+    /** Writes a player's death down for the app: the game's line for it, where, and who killed them where
+     *  the game gives the kill to another player (killer). */
+    public static JsonObject death(Player dead, String line) {
+        JsonObject event = note("death", line, dead.getGameProfile().getName(), null, GameRecord.place(dead));
+        String killer = killer(dead);
+        if (killer != null) event.addProperty("killer", killer);
+        return event;
+    }
+
+    /** The name of the player the game gives this death to: whoever struck the blow, or hurt them last
+     *  before something else finished it. Null where it is no player's doing, or their own. */
+    public static String killer(LivingEntity dead) {
+        return dead.getKillCredit() instanceof Player killer && killer != dead ? killer.getGameProfile().getName() : null;
     }
 
     /** The oldest events the app has not taken yet, for a heartbeat to carry. */
@@ -101,7 +120,7 @@ public final class GameEvents {
         GameRecord.died(dead, event.getSource().getEntity()); // a kill a player made, for the app's record
         if (dead instanceof ServerPlayer player) {
             String line = event.getSource().getLocalizedDeathMessage(player).getString();
-            note("death", line, player.getGameProfile().getName(), null, GameRecord.place(player));
+            death(player, line);
             RecordTracker.died(player, event.getSource(), line); // and in detail, for the app's record
         } else if (dead.getType().is(Tags.EntityTypes.BOSSES) && event.getSource().getEntity() instanceof ServerPlayer killer) {
             String name = killer.getGameProfile().getName();

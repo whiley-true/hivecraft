@@ -39,6 +39,8 @@ public class TrespassTests {
             helper.assertTrue(crafted(helper, grid).isEmpty(), "nor one whose setup does not speak of it");
             data.setSetup("{\"hivecraft\": {\"colony\": {\"enemy_colony_entry\": \"off\", \"potion_of_trespass\": true}}}");
             helper.assertTrue(crafted(helper, grid).is(Trespass.ITEM.get()), "a world whose setup has the potion on crafts it");
+            data.setSetup("{\"hivecraft\": {\"colony\": {\"enemy_colony_entry\": \"on\", \"potion_of_trespass\": true}}}");
+            helper.assertTrue(crafted(helper, grid).is(Trespass.ITEM.get()), "and so does one where entering is allowed and the potion has nothing to do");
         } finally {
             data.setSetup(before);
         }

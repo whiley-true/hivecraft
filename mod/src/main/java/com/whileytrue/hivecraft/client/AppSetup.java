@@ -20,12 +20,14 @@ import net.minecraft.world.Difficulty;
  *
  * @param name               the world's name; blank where the setup has none
  * @param seed               blank = a random one
+ * @param afkStarves         whether a player who is away from their keyboard goes on getting hungry
+ * @param afkSeconds         the Global AFK Detection Time, in seconds
  * @param insomniaDays       days without sleep before phantoms may come; 0 = never
  * @param port               the port other players join on
  * @param whitelist          the players who may join, where whitelistOn
  * @param json               the whole setup, as the world keeps it
  */
-record AppSetup(String name, Difficulty difficulty, String seed, boolean starvingKills, int insomniaDays, int sleepingPercent,
+record AppSetup(String name, Difficulty difficulty, String seed, boolean starvingKills, boolean afkStarves, int afkSeconds, int insomniaDays, int sleepingPercent,
                 int viewDistance, int simulationDistance, int port, boolean whitelistOn, List<String> whitelist, String json) {
 
     static AppSetup read(JsonObject setup) {
@@ -46,7 +48,7 @@ record AppSetup(String name, Difficulty difficulty, String seed, boolean starvin
         if (named != null && named.isJsonArray()) named.getAsJsonArray().forEach(name -> whitelist.add(name.getAsString()));
 
         return new AppSetup(text(world, "world_name"), difficulty, seed.equals("random") ? "" : seed,
-                !world.has("starving_to_death") || world.get("starving_to_death").getAsBoolean(), insomnia,
+                !world.has("starving_to_death") || world.get("starving_to_death").getAsBoolean(), HostSettings.afkStarves(world), HostSettings.afkSeconds(setup), insomnia,
                 Mth.clamp(number(world, "sleeping_percentage", HostSettings.DEFAULT_SLEEPING_PERCENT), 1, 100),
                 SystemSettings.VIEW.nearest(number(system, "view_distance", SystemSettings.VIEW.start())),
                 SystemSettings.SIMULATION.nearest(number(system, "simulation_distance", SystemSettings.SIMULATION.start())),

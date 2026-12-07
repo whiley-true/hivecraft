@@ -58,6 +58,9 @@ import org.slf4j.Logger;
  * /api/game/locations: Whereabouts), and each answer there names who is still watched; an answer that names
  * nobody, or none, ends it until a heartbeat's answer names someone again.
  *
+ * Since mod 2.74.0 the answer also says where players died and whom each death is shown to ("deaths") and
+ * which waystones each player has hidden ("waystones_hidden"), and a game with the Waystones mod tells the
+ * app the world's waystones ("waystones": compat/WaystoneReport), when they have changed and once a minute.
  * And it lists the waypoints players have set on the app's Map page ("waypoints"), which AppWaypoints
  * passes on to each player's own game.
  *
@@ -126,6 +129,11 @@ public final class AppLink {
     private volatile java.util.Set<String> watching = java.util.Set.of(); // whose View Location window is open in the app
     private final java.util.Set<String> mapPulls = java.util.concurrent.ConcurrentHashMap.newKeySet(); // whose maps the app's Map page asked for, until the game has asked them
     private final java.util.concurrent.atomic.AtomicBoolean placing = new java.util.concurrent.atomic.AtomicBoolean(); // whether a tellPlaces is on its way
+    private volatile JsonArray deaths = new JsonArray(); // where players died and whom each is shown to, as the app's last accepted answer listed them (AppWaypoints)
+    private volatile JsonObject waystonesHidden = new JsonObject(); // the waystones each player has hidden in the app, by name in lower case
+    private volatile JsonArray waystones; // the world's waystones (compat/WaystoneReport), as last looked at; null = this game knows none
+    private volatile JsonArray waystonesTaken; // those the app has
+    private volatile int sinceWaystones; // heartbeats since one carried them
     private volatile JsonArray waypoints; // the waypoints set in the app, as its last accepted answer listed them; null = it listed none (AppWaypoints)
     private volatile int recordViews; // how often the host has opened the app's record of the game early (GameRecord.warn)
     private volatile boolean frozen; // whether the host has the game frozen from the app (WorldStart holds it)
@@ -204,6 +212,11 @@ public final class AppLink {
         this.claims = claims;
     }
 
+    /** The world's waystones (compat/WaystoneReport): carried by the next heartbeat if they have changed, and by one a minute, as the claims are. */
+    void tellWaystones(JsonArray waystones) {
+        this.waystones = waystones;
+    }
+
     /** Whether a heartbeat is to carry the claims: the app has not these, or has heard none for this many heartbeats. */
     public static boolean claimsDue(JsonArray claims, JsonArray taken, int since) {
         return claims != null && (!claims.equals(taken) || since >= CLAIMS_EVERY);
@@ -260,6 +273,9 @@ public final class AppLink {
         JsonArray claims = this.claims;
         boolean claimed = claimsDue(claims, this.claimsTaken, ++this.sinceClaims);
         if (claimed) told.add("claims", claims);
+        JsonArray waystones = this.waystones;
+        boolean stones = claimsDue(waystones, this.waystonesTaken, ++this.sinceWaystones);
+        if (stones) told.add("waystones", waystones);
         JsonArray stats = this.stats;
         if (stats != null) told.add("stats", stats);
         List<JsonObject> noted = GameEvents.waiting(); // what has happened that the app has not taken yet
@@ -307,6 +323,12 @@ public final class AppLink {
                     this.claimsTaken = claims;
                     this.sinceClaims = 0;
                 }
+                if (stones) {
+                    this.waystonesTaken = waystones;
+                    this.sinceWaystones = 0;
+                }
+                this.deaths = deaths(response.body());
+                this.waystonesHidden = waystonesHidden(response.body());
                 for (JsonObject order : orders(response.body())) {
                     if (this.taken.add(order.get("id").getAsLong())) this.orders.add(order);
                 }
@@ -340,6 +362,38 @@ public final class AppLink {
     /** The waypoints set on the app's Map page, as its last accepted answer listed them; null where it listed none. */
     JsonArray waypoints() {
         return this.waypoints;
+    }
+
+    /** Where players died and whom each is shown to, as the app's last accepted answer listed them. */
+    JsonArray deaths() {
+        return this.deaths;
+    }
+
+    /** The waystones each player has hidden in the app, by the player's name in lower case. */
+    JsonObject waystonesHidden() {
+        return this.waystonesHidden;
+    }
+
+    /** The list in an accepted heartbeat's answer ("deaths"); empty in an answer without one (an app from
+     *  before it gave any), or one that cannot be read. */
+    public static JsonArray deaths(String answer) {
+        try {
+            JsonObject said = JsonParser.parseString(answer).getAsJsonObject();
+            return said.has("deaths") && said.get("deaths").isJsonArray() ? said.getAsJsonArray("deaths") : new JsonArray();
+        } catch (RuntimeException e) {
+            return new JsonArray();
+        }
+    }
+
+    /** What an accepted heartbeat's answer says each player has hidden of the waystones ("waystones_hidden");
+     *  nothing in an answer without it, or one that cannot be read. */
+    public static JsonObject waystonesHidden(String answer) {
+        try {
+            JsonObject said = JsonParser.parseString(answer).getAsJsonObject();
+            return said.has("waystones_hidden") && said.get("waystones_hidden").isJsonObject() ? said.getAsJsonObject("waystones_hidden") : new JsonObject();
+        } catch (RuntimeException e) {
+            return new JsonObject();
+        }
     }
 
     /** The list in an accepted heartbeat's answer ("waypoints"); null in an answer without one (an app from

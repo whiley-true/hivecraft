@@ -1,14 +1,16 @@
 <script setup lang="ts">
 // The Events page: what has happened in the game, for everyone. Three parts:
-//  - Timeline: deaths, bosses, first journeys, lunar events, hives and modules, alliances, teams out of the
-//    game and the teams' own declarations, the newest first, by day of the world and with the time of
-//    that day: the game's own time, not the clock on the wall (GET /api/game/events). None says where
-//    anything is.
+//  - Timeline: deaths, players killed by players, bosses, first journeys, lunar events, hives and modules,
+//    alliances, teams out of the game and the teams' own declarations, the newest first, by day of the
+//    world and with the time of that day: the game's own time, not the clock on the wall
+//    (GET /api/game/events). None says where anything is. Global is every team's; a team picked in its
+//    corner shows what is about that team alone (?team=). A death names nobody but in the timeline of a
+//    player's own team: the app sends each line as whoever asks may read it. View timelapse waits to be built.
 //  - Declarations: a line a team says to everyone. Anyone on a team puts one to its vote, and two thirds of
 //    the team make it (GET, POST /api/game/declarations, POST /api/game/declarations/{id}/vote). What is
 //    being voted on, or failed, is the team's own to see.
 //  - Stats: who has the most of what, and every player's counts (GET /api/game/events/stats).
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { HEX, get, timeOfDay } from "../myteam";
 
 type Event = { id: number; kind: string; text: string; team: number | null; player: string | null; day: number | null; time: number | null; at: string };
@@ -20,6 +22,7 @@ type TeamName = { team: number; name: string; colour: string };
 const KINDS: Record<string, { mark: string; name: string }> = {
   start: { mark: "⚐", name: "The game" },
   death: { mark: "☠", name: "Death" },
+  kill: { mark: "⚔", name: "Kill" },
   boss: { mark: "♛", name: "Boss" },
   travel: { mark: "➶", name: "Journey" },
   lunar: { mark: "☾", name: "Moon" },
@@ -27,11 +30,17 @@ const KINDS: Record<string, { mark: string; name: string }> = {
   module: { mark: "⬡", name: "Module" },
   alliance: { mark: "⚭", name: "Alliance" },
   defeat: { mark: "⚑", name: "Team" },
+  rename: { mark: "✎", name: "New name" },
   difficulty: { mark: "▲", name: "Difficulty" },
   declaration: { mark: "❝", name: "Declaration" },
 };
 
+const LONGEST = 200; // letters in a declaration: what the app takes (events.py)
+
 const events = ref<Event[]>([]);
+// whose timeline is shown: everyone's (Global), or one team's. A team's is what is already public about
+// it; what a team shares of itself by diplomacy or intel is to join it here later.
+const about = ref<number | "">("");
 const more = ref(false);
 const loaded = ref(false);
 const down = ref(false);
@@ -46,6 +55,7 @@ const text = ref("");
 const busy = ref(false);
 const problem = ref("");
 
+const of = computed(() => (about.value === "" ? "" : `&team=${about.value}`));
 const colourOf = (team: number | null) => HEX[teams.value.find((one) => one.team === team)?.colour ?? ""] ?? "var(--border)";
 const nameOf = (team: number | null) => teams.value.find((one) => one.team === team)?.name ?? "";
 const open = computed(() => declarations.value.find((one) => one.status === "voting") ?? null);
@@ -74,14 +84,15 @@ function shown(record: Record_) {
 }
 
 async function load() {
+  const asked = about.value; // an answer for a timeline that is no longer the one shown is dropped
   const [timeline, roster, said, bests] = await Promise.all([
-    get<{ events: Event[]; more: boolean }>(`/api/game/events?limit=${Math.max(50, events.value.length)}`),
+    get<{ events: Event[]; more: boolean }>(`/api/game/events?limit=${Math.min(200, Math.max(50, events.value.length))}${of.value}`),
     get<{ teams: TeamName[] | null }>("/api/game/teams"),
     get<{ team: number | null; declarations: Declaration[]; daily: number; left_today: number | null }>("/api/game/declarations"),
     get<{ records: Record_[]; players: PlayerLine[] }>("/api/game/events/stats"),
   ]);
   down.value = !timeline;
-  if (timeline) {
+  if (timeline && asked === about.value) {
     events.value = timeline.events;
     more.value = timeline.more;
     loaded.value = true;
@@ -98,9 +109,14 @@ async function load() {
     players.value = bests.players;
   }
 }
+watch(about, () => {
+  events.value = [];
+  loaded.value = false;
+  load();
+});
 async function older() {
   const last = events.value[events.value.length - 1];
-  const next = last && (await get<{ events: Event[]; more: boolean }>(`/api/game/events?limit=50&before=${last.id}`));
+  const next = last && (await get<{ events: Event[]; more: boolean }>(`/api/game/events?limit=50&before=${last.id}${of.value}`));
   if (!next) return;
   events.value = [...events.value, ...next.events];
   more.value = next.more;
@@ -142,16 +158,25 @@ onUnmounted(() => window.clearInterval(timer));
   <main class="page">
     <header class="page-head">
       <h1>Events</h1>
-      <p>What has happened in the game, for every team to see.</p>
     </header>
 
     <p v-if="down" class="card err" role="alert">The app is not answering.</p>
 
     <div class="cols">
       <section class="card timeline">
-        <h2>Timeline</h2>
+        <div class="card-head row-between">
+          <h2>Timeline</h2>
+          <div class="tools">
+            <select v-model="about" aria-label="Whose timeline is shown">
+              <option value="">Global</option>
+              <option v-for="one in teams.filter((each) => each.team > 0)" :key="one.team" :value="one.team">{{ one.name }}</option>
+            </select>
+            <button type="button" class="secondary" disabled title="Coming later: the game played back over the map">View timelapse</button>
+          </div>
+        </div>
         <p v-if="!loaded && !down" class="muted">Loading…</p>
-        <p v-else-if="loaded && !events.length" class="empty">Nothing has happened yet. Deaths, lunar events, hives founded, alliances and declarations show here as they come.</p>
+        <p v-else-if="loaded && !events.length && about !== ''" class="empty">Nothing about {{ nameOf(about) || "this team" }} yet.</p>
+        <p v-else-if="loaded && !events.length" class="empty">Nothing has happened yet. Deaths, kills, lunar events, hives founded, alliances and declarations show here as they come.</p>
         <template v-for="group in days" :key="group.day ?? 'none'">
           <h3>{{ group.day === null ? "Before the first day" : `Day ${group.day}` }}</h3>
           <ol>
@@ -168,9 +193,9 @@ onUnmounted(() => window.clearInterval(timer));
 
       <div class="side">
         <section class="card">
-          <div class="card-head row-between">
+          <div class="card-head">
             <h2>Declarations</h2>
-            <span class="muted">Two thirds of a team make one<template v-if="daily">; {{ daily }} a day<template v-if="leftToday !== null">, {{ leftToday }} left today</template></template>.</span>
+            <p class="hint">2/3 of a Team required to make a Declaration.<template v-if="daily">&nbsp;{{ daily }} {{ daily === 1 ? "Declaration" : "Declarations" }} per Team per day.</template></p>
           </div>
           <p v-if="problem" class="err" role="alert">{{ problem }}</p>
           <div v-if="open" class="open">
@@ -186,10 +211,11 @@ onUnmounted(() => window.clearInterval(timer));
           </div>
           <p v-else-if="myTeam && leftToday === 0" class="hint">Your team has made {{ daily === 1 ? "its declaration" : `its ${daily} declarations` }} for today. It can make another on the next day of the world.</p>
           <form v-else-if="myTeam" class="put" @submit.prevent="propose">
-            <label for="declare">What does your team declare?</label>
-            <textarea id="declare" v-model="text" rows="2" maxlength="200" placeholder="A line for every team to read" />
-            <div class="row-between">
-              <span class="hint">{{ text.length }} of 200. Anyone on your team can put one to the vote; you vote for your own.</span>
+            <div class="counted">
+              <textarea v-model="text" rows="2" :maxlength="LONGEST" placeholder="Write your Declaration here" aria-label="What your team declares" />
+              <span class="count" aria-hidden="true">{{ text.length }}/{{ LONGEST }}</span>
+            </div>
+            <div class="send">
               <button type="submit" class="primary" :disabled="busy || !text.trim()">Put to the vote</button>
             </div>
           </form>
@@ -265,6 +291,15 @@ p.card {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.card-head .hint {
+  margin-top: 4px;
+}
 .timeline h3 {
   margin: 14px 0 4px;
   font-size: 12px;
@@ -304,6 +339,7 @@ p.card {
   color: var(--ok);
 }
 .timeline li.death .mark,
+.timeline li.kill .mark,
 .timeline li.defeat .mark {
   color: var(--danger);
 }
@@ -359,13 +395,30 @@ p.card {
   display: grid;
   gap: 8px;
 }
-.put label {
-  font-weight: 600;
-}
 .put textarea {
+  display: block;
   width: 100%;
   resize: vertical;
   font: inherit;
+  padding-bottom: 22px;
+}
+/* the box with how many letters it holds, of how many it may, in its bottom right corner */
+.counted {
+  position: relative;
+}
+.count {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.send {
+  display: flex;
+  justify-content: flex-end;
 }
 .settled {
   list-style: none;

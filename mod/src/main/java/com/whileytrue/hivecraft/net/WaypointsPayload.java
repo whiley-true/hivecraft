@@ -9,8 +9,10 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * The server tells a player's game the waypoints set for them in the app (world/AppWaypoints): all of
- * them, each time they change, as a JSON list of {name, rgb, dimension, x, y, z}. The game shows them in
- * its JourneyMap (client/WaypointShower), in place of those it was told before.
+ * them, each time they change, as JSON: "waypoints", a list of {name, rgb, dimension, x, y, z, icon,
+ * category}, the deaths shown to the player among them, and "waystones_hidden", the ids of the waystones
+ * the player has hidden (since mod 2.74.0; a bare list of waypoints before). The game shows them in its
+ * JourneyMap (client/WaypointShower), in place of those it was told before.
  */
 public record WaypointsPayload(String json) implements CustomPacketPayload {
     public static final int LONGEST = 100_000;

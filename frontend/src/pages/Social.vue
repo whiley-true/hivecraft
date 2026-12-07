@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The Social page (backend/app/social.py). Two things beside each other:
 //
-//   the feed    every team's posts, each a photo, a clip or words alone (a title and a body, written in
+//   the feed    every team's posts, each a photo, a clip or words alone (a title and, if they like, a body, written in
 //               the box at the head of the feed), and the teams' declarations among them, newest first; all
 //               teams' or one team's. Under a post: its caption, reactions (a player gives one of a few
 //               kinds, changes it, or takes it back by pressing it again) and comments. A player deletes
@@ -49,6 +49,8 @@ type TeamName = { team: number; name: string; colour: string };
 
 const AGAIN_EVERY = 15000;
 const PAGE = 30;
+const TITLE = 80; // letters in a text post's title, and in its body: what the app takes (social.py)
+const BODY = 1000;
 const FILTERS: Record<string, string> = { warm: "Warm", mono: "Mono", sepia: "Sepia", vivid: "Vivid", night: "Night" };
 const FACES: Record<string, string> = { like: "👍", laugh: "😂", wow: "😮", sad: "😢", fire: "🔥" };
 const NAMES: Record<string, string> = { like: "Like", laugh: "Funny", wow: "Wow", sad: "Sad", fire: "Fire" };
@@ -201,7 +203,6 @@ onUnmounted(() => window.clearInterval(timer));
     <header class="page-head">
       <h1>{{ isHost ? "Moderation" : "Social" }}</h1>
       <p v-if="isHost">What the players post on their Social page, for every team to see. You can delete any post or comment, and stop a player posting.</p>
-      <p v-else>Write a post, or post photos and clips from your reel, for every team to see.</p>
     </header>
 
     <p v-if="down" class="card err" role="alert">The app is not answering.</p>
@@ -223,11 +224,16 @@ onUnmounted(() => window.clearInterval(timer));
           </div>
         </div>
         <form v-if="!isHost" class="compose" @submit.prevent="write">
-          <input v-model="title" type="text" maxlength="80" placeholder="Title" aria-label="The title of your post" :disabled="!mayPost" />
-          <textarea v-model="body" rows="3" maxlength="1000" placeholder="Write a post for every team to read" aria-label="What your post says" :disabled="!mayPost" />
-          <div class="row-between">
-            <span class="hint">{{ body.length }} of 1000. It counts as one of your posts for today, as a photo does.</span>
-            <button type="submit" class="primary" :disabled="busy || !mayPost || !title.trim() || !body.trim()" :title="mayPost ? '' : postingSays">Post</button>
+          <div class="counted line">
+            <input v-model="title" type="text" :maxlength="TITLE" placeholder="New Post Title" aria-label="The title of your post" :disabled="!mayPost" />
+            <span class="count" aria-hidden="true">{{ title.length }}/{{ TITLE }}</span>
+          </div>
+          <div class="counted">
+            <textarea v-model="body" rows="3" :maxlength="BODY" placeholder="Description (Optional)" aria-label="What your post says, if more than its title" :disabled="!mayPost" />
+            <span class="count" aria-hidden="true">{{ body.length }}/{{ BODY }}</span>
+          </div>
+          <div class="send">
+            <button type="submit" class="primary" :disabled="busy || !mayPost || !title.trim()" :title="mayPost ? '' : postingSays">Post</button>
           </div>
         </form>
         <p v-if="!loaded && !down" class="empty">Loading…</p>
@@ -416,8 +422,38 @@ onUnmounted(() => window.clearInterval(timer));
   border-bottom: 1px solid var(--border);
 }
 .compose textarea {
+  display: block;
+  width: 100%;
   resize: vertical;
   min-height: 64px;
+  padding-bottom: 22px;
+}
+/* a box with how many letters it holds, of how many it may: at the right end of the title, in the bottom right corner of the body */
+.counted {
+  position: relative;
+}
+.counted input {
+  width: 100%;
+  padding-right: 58px;
+}
+.count {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.counted.line .count {
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+}
+.send {
+  display: flex;
+  justify-content: flex-end;
 }
 .title {
   margin: 0;

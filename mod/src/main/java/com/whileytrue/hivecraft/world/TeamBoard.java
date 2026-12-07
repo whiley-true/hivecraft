@@ -8,12 +8,18 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
+import net.minecraft.world.scores.Team;
 
 /**
  * The game's teams ({@link Teams}) as the game itself knows teams: one scoreboard team for each, named
  * hivecraft_ and its number, with the team's name and colour and its players in it. That is what colours
  * a player's name over their head, in chat and in the player list, and what keeps team mates from hurting
  * each other where the setup has friendly fire off.
+ *
+ * And it is what hides a player's name from the other teams (since mod 2.74.0): each team's name tags are
+ * for its own players only (the game's own "hideForOtherTeams"), so nobody of another team reads over a
+ * player's head who they are, however close. An ally is another team, and reads none either. A player in
+ * no team here (a spectator, or one not placed yet) sees every name, as the game has it.
  *
  * The scoreboard only follows: whatever is changed on it by hand (/team) is put back the next time this
  * runs, which is every second. A spectator is in no team. Scoreboard teams of other names are left alone.
@@ -40,6 +46,7 @@ final class TeamBoard {
             if (colour == null || !colour.isColor()) colour = ChatFormatting.RESET;
             if (shown.getColor() != colour) shown.setColor(colour);
             if (shown.isAllowFriendlyFire() != friendlyFire) shown.setAllowFriendlyFire(friendlyFire);
+            if (shown.getNameTagVisibility() != Team.Visibility.HIDE_FOR_OTHER_TEAMS) shown.setNameTagVisibility(Team.Visibility.HIDE_FOR_OTHER_TEAMS);
 
             Set<String> players = new HashSet<>();
             for (TeamRoster.Member member : roster.members(team.number())) players.add(member.name());

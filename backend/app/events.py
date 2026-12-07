@@ -1,6 +1,6 @@
 """Events: what has happened in the game, for everyone; and a team's declarations, which join them.
 
-The timeline (GameEvent) is the same for every team and says nothing of where anything is. Each event has
+The timeline (GameEvent) is the same for every team, but for who died and who killed them, and says nothing of where anything is. Each event has
 the day of the world and the time of that day it happened at, as the game's clock had them in the heartbeat
 that brought it: the page shows those, not the time on anyone's wall. It is written from three places:
 
@@ -9,8 +9,14 @@ that brought it: the page shows those, not the time on anyone's wall. It is writ
              some a "once": the app keeps an id, and a once, only the first time
   the app    sees the rest for itself in what one heartbeat says and the last did not (noticed): the game
              beginning (its players are first let go), a hive founded, a module fitted (not which), a team joining or leaving an alliance, a team put out of
-             the game or let back in, the mobs' difficulty reaching a new whole number
+             the game or let back in, a team renamed, the mobs' difficulty reaching a new whole number
   a team     declares something: a line of its own, to everyone
+
+A death is kept once, with who died and, where a player killed them, who that was (killer_of). Players
+see the names of their own team alone in the game, so the timeline names nobody across teams (seen): to
+everyone a death is "A Player died", and one at a player's hands "A Player died at the hands of another
+Player"; a team's own timeline (?team=) names who died to that team, and who killed to the killer's team,
+and never the other. The host is told both, each in its own team's timeline.
 
 A declaration is put to a vote by anyone on a team, one at a time for a team, and is made once two thirds of
 the team's players have voted for it; whoever puts it up has voted for it. It fails once that many can no
@@ -24,11 +30,12 @@ The Events page's stats are the bests among the players the game has told of (sc
 """
 
 import json
+import re
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -56,7 +63,9 @@ class GameEvent(Base):
     kind: Mapped[str] = mapped_column(String(20))
     text: Mapped[str] = mapped_column(String(400))
     team: Mapped[int | None] = mapped_column(Integer)  # the team it is about, where the app knows
-    player: Mapped[str | None] = mapped_column(String(40))  # the player it is about
+    player: Mapped[str | None] = mapped_column(String(40))  # the player it is about: for a death, who died
+    killer: Mapped[str | None] = mapped_column(String(40))  # a death at a player's hands: who killed them
+    killer_team: Mapped[int | None] = mapped_column(Integer)  # and the team that player was on
     day: Mapped[int | None] = mapped_column(Integer)  # the day of the world it happened on
     time: Mapped[int | None] = mapped_column(Integer)  # and the ticks into that day
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -96,16 +105,17 @@ class Told(BaseModel):
     kind: str = Field(max_length=20, description='"death", "boss", "travel" or "lunar".')
     text: str = Field(min_length=1, max_length=300, description="The line to show.")
     player: str | None = Field(default=None, max_length=40, description="The Minecraft name of the player it is about.")
+    killer: str | None = Field(default=None, max_length=40, description="A death at a player's hands: the Minecraft name of the player who killed them. Where the game leaves it out, the app finds it in the heartbeat's kills, or in the line.")
     once: str | None = Field(default=None, max_length=60, description='Where only the first of its kind is kept: what kind that is ("travel:the_nether:1").')
     place: dict | None = Field(default=None, description='Where it happened: "dimension", "x", "y", "z". Kept for the game\'s record; the timeline does not show it.')
 
 
 class Event(BaseModel):
     id: int
-    kind: str = Field(description='"death", "boss", "travel", "lunar" (from the game); "start", "hive", "module", "alliance", "defeat", "difficulty" (seen by the app); "declaration" (a team\'s).')
-    text: str = Field(description="The line to show.")
-    team: int | None = Field(description="The number of the team it is about, where the app knows.")
-    player: str | None = Field(description="The Minecraft name of the player it is about.")
+    kind: str = Field(description='"death", "kill" (a death at the hands of another player), "boss", "travel", "lunar" (from the game); "start", "hive", "module", "alliance", "defeat", "difficulty", "rename" (a team has a new name) (seen by the app); "declaration" (a team\'s).')
+    text: str = Field(description='The line to show. A death or a kill names only whom whoever asks may know: "A Player died", "A Player died at the hands of another Player", "Alex was killed by a player of another team", "Blaze killed a player of another team".')
+    team: int | None = Field(description="The number of the team it is about, where the app knows. Null for a death or a kill that names nobody.")
+    player: str | None = Field(description="The Minecraft name of the player it is about: for a death who died, for a kill told to the killer's team who killed. Null where the line names nobody.")
     day: int | None = Field(description="The day of the world it happened on; null where the game had sent no clock.")
     time: int | None = Field(description="Ticks into that day, 0 to 23999: 0 is six in the morning, 6000 noon, 18000 midnight.")
     at: datetime = Field(description="When the app heard of it, by the clock on the wall.")
@@ -186,12 +196,13 @@ class Notices(BaseModel):
 
 # --- writing the timeline ---
 
-def note(db: Session, world_id: str, kind: str, text: str, *, key: str | None = None, team: int | None = None, player: str | None = None, day: int | None = None, time: int | None = None, place=None) -> bool:
+def note(db: Session, world_id: str, kind: str, text: str, *, key: str | None = None, team: int | None = None, player: str | None = None, day: int | None = None, time: int | None = None, place=None,
+         killer: str | None = None, killer_team: int | None = None) -> bool:
     """Writes an event down, unless one with this key is there already."""
     if key is not None and db.scalar(select(GameEvent.id).where(GameEvent.world_id == world_id, GameEvent.key == key).limit(1)) is not None:
         return False
     where = {"dimension": place.dimension, "x": place.x, "y": place.y, "z": place.z} if place is not None else {}
-    db.add(GameEvent(world_id=world_id, key=key, kind=kind, text=text[:400], team=team, player=player, day=day, time=time, at=now(), **where))
+    db.add(GameEvent(world_id=world_id, key=key, kind=kind, text=text[:400], team=team, player=player, killer=killer, killer_team=killer_team, day=day, time=time, at=now(), **where))
     db.flush()
     return True
 
@@ -203,13 +214,48 @@ def team_named(teams: list[dict], name: str | None) -> int | None:
     return None
 
 
-def take(db: Session, world_id: str, told: list[Told], teams: list[dict], day: int | None, time: int | None = None) -> None:
-    """Keeps the events a heartbeat carries, each once."""
+def killer_of(one: Told, kills: list[dict], teams: list[dict]) -> str | None:
+    """The player at whose hands a death was, or None: as the game says ("killer"), else the one a kill of
+    the same heartbeat names for who died ("kills": "player" killed "victim_player"), else another player
+    of the game whom the line names ("Alex was slain by Blaze")."""
+    if one.kind != "death" or not one.player:
+        return None
+    if one.killer:
+        return one.killer if one.killer.lower() != one.player.lower() else None
+    for kill in kills:
+        if isinstance(kill, dict) and kill.get("victim_player") == one.player and isinstance(kill.get("player"), str) and 0 < len(kill["player"]) <= 40:
+            return kill["player"]
+    names = [player["name"] for team in teams for player in team["players"] if player["name"].lower() != one.player.lower()]
+    return next((name for name in names if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", one.text)), None)
+
+
+def take(db: Session, world_id: str, told: list[Told], teams: list[dict], day: int | None, time: int | None = None, kills: list[dict] | None = None) -> None:
+    """Keeps the events a heartbeat carries, each once; a death with who killed, where a player did."""
     from .record import place_of  # record.py is built beside this module
 
     for one in told:
+        killer = killer_of(one, kills or [], teams)
         note(db, world_id, one.kind, one.text, key=f"once:{one.once}" if one.once else f"game:{one.id}", team=team_named(teams, one.player), player=one.player, day=day, time=time,
-             place=place_of(one.place) if one.place else None)
+             place=place_of(one.place) if one.place else None, killer=killer, killer_team=team_named(teams, killer))
+
+
+def seen(row: GameEvent, view: int | None, mine: int | None, host: bool) -> Event:
+    """An event as whoever asks is told it. All but a death are the same for everyone. A death names
+    nobody, and no team, but in a team's own timeline ("view") and to that team's players ("mine") or the
+    host: there the team of whoever died is told who died, and the team of whoever killed who killed.
+    What a team shares of itself by diplomacy or intel is to be told here later."""
+    kind, text, team, player = row.kind, row.text, row.team, row.player
+    if row.kind == "death":
+        knows = view is not None and (host or view == mine)
+        pvp = row.killer is not None
+        kind = "kill" if pvp else "death"
+        if knows and view == row.team:
+            text = row.text if not pvp else f"{row.player} was killed by {row.killer}" if row.killer_team == row.team else f"{row.player} was killed by a player of another team"
+        elif knows and pvp and view == row.killer_team:
+            text, team, player = f"{row.killer} killed a player of another team", row.killer_team, row.killer
+        else:
+            text, team, player = "A Player died at the hands of another Player" if pvp else "A Player died", None, None
+    return Event(id=row.id, kind=kind, text=text, team=team, player=player, day=row.day, time=row.time, at=aware(row.at))
 
 
 def ordinal(count: int) -> str:
@@ -231,6 +277,8 @@ def noticed(db: Session, world_id: str, before: dict, after: dict, day: int | No
         was = old_teams.get(team["team"])
         if was is None or team["team"] == 0:
             continue
+        if team["name"] != was["name"]:  # whoever renamed it, in the app or in the game: written once, as the name changes
+            note(db, world_id, "rename", f'{was["name"]} are now called {team["name"]}', team=team["team"], **stamp)
         if team.get("alliance") != was.get("alliance"):
             if was.get("alliance"):
                 note(db, world_id, "alliance", f'{team["name"]} left the alliance {was["alliance"]}', team=team["team"], **stamp)
@@ -339,20 +387,28 @@ def voting(db: Session, link: GameLink, teams: list[dict], team: int | None = No
 @router.get("/events", response_model=Events, summary="What has happened in the game", responses=DOWN)
 def events(before: int | None = Query(default=None, description="Only events older than the one of this id: for the next page."),
            limit: int = Query(default=50, ge=1, le=200, description="How many at most."),
+           team: int | None = Query(default=None, ge=0, description="Only the events about the team of this number: its players' deaths, kills and journeys, its hive, its alliances, its declarations. Its deaths and kills name its players only to that team's own players and the host. Left out: every team's, and the ones about no team."),
            db: Session = Depends(session), who: Login = Depends(signed_in)) -> Events:
     """For anyone logged in, player or host: the timeline of the paired world, the newest first, each event
-    with the day and time of the world it happened at. The same for every team: the game beginning, deaths, bosses killed, first journeys to the Nether and the End, lunar events, hives founded,
-    modules fitted, alliances, teams out of the game, and the teams' own declarations. None says where
-    anything is. Empty while no world is paired."""
+    with the day and time of the world it happened at. The same for every team, but for the names in a death: the game beginning, deaths, players killed by players, bosses killed, first journeys to the Nether and the End, lunar events, hives founded,
+    modules fitted, alliances, teams out of the game, teams renamed, and the teams' own declarations. None says where
+    anything is. A death names nobody and no team: "A Player died", or "A Player died at the hands of
+    another Player" (kind "kill"). With "team", only what is about that one team, of the same events:
+    anyone may ask for any team's, and its own players and the host are told there who of the team died
+    (not who killed them, unless one of the team did) and who of the team killed (not whom). Empty while
+    no world is paired."""
     try:
         link = link_of(db)
         if not link.world_id:
             return Events(events=[], more=False)
         asked = select(GameEvent).where(GameEvent.world_id == link.world_id)
+        if team is not None:
+            asked = asked.where(or_(GameEvent.team == team, GameEvent.killer_team == team))
         rows = db.scalars((asked.where(GameEvent.id < before) if before is not None else asked).order_by(GameEvent.id.desc()).limit(limit + 1)).all()
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem
-    return Events(events=[Event(id=row.id, kind=row.kind, text=row.text, team=row.team, player=row.player, day=row.day, time=row.time, at=aware(row.at)) for row in rows[:limit]], more=len(rows) > limit)
+    mine = team_named(roster(link), who.username) if who.role == "player" else None
+    return Events(events=[seen(row, team, mine, who.role == "host") for row in rows[:limit]], more=len(rows) > limit)
 
 
 @router.get("/events/stats", response_model=Stats, summary="The bests among the players", responses=DOWN)

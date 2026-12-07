@@ -1,5 +1,7 @@
 package com.whileytrue.hivecraft.world;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -18,6 +20,8 @@ import org.slf4j.Logger;
  * @param folder             the save folder the world is being created in, so the choices never land in
  *                           another world that happens to be opened next
  * @param starvingKills      false = hunger stops at half a heart whatever the difficulty
+ * @param afkStarves         false = a player who is away from their keyboard (Afk) gets no hungrier
+ * @param afkSeconds         the Global AFK Detection Time: seconds idle before a player counts as away
  * @param insomniaDays       days without sleep before phantoms may come; 0 = never (the doInsomnia game
  *                           rule is off as well)
  * @param simulationDistance the world's simulation distance, fixed from here on
@@ -28,11 +32,14 @@ import org.slf4j.Logger;
  * @param files              files to copy into the world, by their place in its folder: the teams' flags
  *                           and anthems
  */
-public record HostSettings(String folder, boolean starvingKills, int insomniaDays, int simulationDistance, String app, String appKey,
+public record HostSettings(String folder, boolean starvingKills, boolean afkStarves, int afkSeconds, int insomniaDays, int simulationDistance, String app, String appKey,
                            String setup, Map<String, Path> files) {
     public static final int DEFAULT_VOTE_PERCENT = 51;
     public static final int DEFAULT_INSOMNIA_DAYS = 5;
     public static final int DEFAULT_SLEEPING_PERCENT = 50;
+    public static final int DEFAULT_AFK_SECONDS = 90;
+    public static final int LEAST_AFK_SECONDS = 10;
+    public static final int MOST_AFK_SECONDS = 3600;
     /** The game's own number of days: fewer cannot be asked for, the game will not send phantoms sooner. */
     public static final int VANILLA_INSOMNIA_DAYS = 3;
     /** Where the app answers on the host's own computer: the address until the host says otherwise. */
@@ -46,6 +53,22 @@ public record HostSettings(String folder, boolean starvingKills, int insomniaDay
 
     private static final Logger LOGGER = LogUtils.getLogger();
     private static HostSettings pending;
+
+    /** Whether a setup's "world" has AFK starves on ("afk_starves"). A setup from before there was the
+     *  setting says nothing, which is off. */
+    public static boolean afkStarves(JsonObject world) {
+        JsonElement said = world.get("afk_starves");
+        return said != null && said.isJsonPrimitive() && said.getAsJsonPrimitive().isBoolean() && said.getAsBoolean();
+    }
+
+    /** The Global AFK Detection Time of a whole setup, in seconds ("afk_seconds" under "hivecraft"), held to
+     *  what the app allows. A setup from before there was the setting says nothing, which is 90. */
+    public static int afkSeconds(JsonObject setup) {
+        JsonElement mod = setup.get("hivecraft");
+        JsonElement said = mod != null && mod.isJsonObject() ? mod.getAsJsonObject().get("afk_seconds") : null;
+        if (said == null || !said.isJsonPrimitive() || !said.getAsJsonPrimitive().isNumber()) return DEFAULT_AFK_SECONDS;
+        return Math.max(LEAST_AFK_SECONDS, Math.min(MOST_AFK_SECONDS, said.getAsInt()));
+    }
 
     public static void setPending(HostSettings settings) {
         pending = settings;

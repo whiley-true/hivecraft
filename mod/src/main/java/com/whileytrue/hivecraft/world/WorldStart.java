@@ -95,6 +95,7 @@ public final class WorldStart {
     private static final AttributeModifier STILL = new AttributeModifier(HELD, -1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
     private static final List<Holder<Attribute>> STILLED = List.of(Attributes.MOVEMENT_SPEED, Attributes.JUMP_STRENGTH,
             Attributes.BLOCK_BREAK_SPEED, Attributes.BLOCK_INTERACTION_RANGE, Attributes.ENTITY_INTERACTION_RANGE);
+    private static final boolean WAYSTONES = net.neoforged.fml.ModList.get().isLoaded("waystones"); // the world's waystones are told to the app
     private static final boolean CLAIMS = net.neoforged.fml.ModList.get().isLoaded("ftbchunks") && net.neoforged.fml.ModList.get().isLoaded("ftbteams"); // teams' claims are told to the app
     private static final int BEGIN_AFTER = 100; // ticks a server runs before the pregeneration is begun: Chunky is ready by then
     private static final int SAY_EVERY = 20; // ticks between the lines above the hotbar: one fades after about three seconds
@@ -217,13 +218,14 @@ public final class WorldStart {
                 app.tellStats(PlayerStats.of(server));
                 GameEvents.lunar(server);
                 if (CLAIMS) app.tellClaims(com.whileytrue.hivecraft.compat.AppClaims.report(server)); // which chunks each team holds
+                if (WAYSTONES) app.tellWaystones(com.whileytrue.hivecraft.compat.WaystoneReport.report(server)); // the world's waystones, and who has found each
             }
             app.tell(Countdowns.clock(server));
             app.check();
         }
         // where the players are whose View Location window is open in the app, for as long as it names any
         if (app != null && ticks % PLACES_EVERY == 0 && app.up() && !app.watching().isEmpty()) app.tellPlaces(Whereabouts.of(server, app.watching()));
-        if (app != null) AppWaypoints.tick(server, app.waypoints()); // the waypoints set in the app, to each player's own game
+        if (app != null) AppWaypoints.tick(server, app.waypoints(), app.deaths(), app.waystonesHidden()); // the waypoints set in the app, to each player's own game
         if (app != null) SetupRestart.tick(server, app.restart(), app.up()); // a changed setup, where the host has restarts on
         if (applies && !data.pregenerated() && !begun && ticks >= BEGIN_AFTER) {
             begun = true;

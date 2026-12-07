@@ -135,6 +135,93 @@ public class TeamTests {
         helper.succeed();
     }
 
+    /** A player's name is over their head for their own team alone: the scoreboard's teams hide it from every other, an ally's too. */
+    @GameTest(template = "empty", batch = "teams")
+    public static void onlyTeamMatesReadAName(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        HiveWorldData data = HiveWorldData.get(server);
+        TeamAlliances alliances = TeamAlliances.get(server);
+        String before = data.setup();
+        net.minecraft.world.scores.Team.Visibility own = net.minecraft.world.scores.Team.Visibility.HIDE_FOR_OTHER_TEAMS;
+        try {
+            data.setSetup(SETUP);
+            Teams.started(server);
+            net.minecraft.world.scores.Scoreboard board = server.getScoreboard();
+            for (int team = 0; team <= 2; team++) {
+                helper.assertTrue(board.getPlayerTeam("hivecraft_" + team).getNameTagVisibility() == own, "team " + team + "'s name tags are for its own players, from the world's start");
+            }
+            board.getPlayerTeam("hivecraft_1").setNameTagVisibility(net.minecraft.world.scores.Team.Visibility.ALWAYS);
+            Teams.follow(server);
+            helper.assertTrue(board.getPlayerTeam("hivecraft_1").getNameTagVisibility() == own, "name tags switched back on by hand are hidden again");
+
+            // allied teams stay teams of their own on the scoreboard, so an ally reads no name either; and a team made later hides its names like the rest
+            alliances.clear();
+            data.setSetup(endings("\"team_switching\": \"off\"", "\"defeated_players\": \"reassign\", \"defeated_players_join\": \"smallest\""));
+            Teams.started(server);
+            net.minecraft.world.scores.PlayerTeam reds = board.getPlayerTeam("hivecraft_1");
+            net.minecraft.world.scores.PlayerTeam blues = board.getPlayerTeam("hivecraft_2");
+            helper.assertTrue(reds != null && blues != null && reds != blues && reds.getNameTagVisibility() == own && blues.getNameTagVisibility() == own,
+                    "two allied teams are two teams on the scoreboard, each hiding its names from the other");
+            helper.assertTrue(board.getPlayerTeam("hivecraft_3").getNameTagVisibility() == own, "a team the first setup had not hides its names too");
+            // a player's map shows them the players of their own team alone
+            helper.assertTrue(Teams.sameBoardTeam(reds.getName(), "hivecraft_1") && !Teams.sameBoardTeam(reds.getName(), blues.getName()), "a team mate is on the map, and an ally, who is of another team, is not");
+            helper.assertTrue(!Teams.sameBoardTeam(null, reds.getName()) && !Teams.sameBoardTeam(reds.getName(), null) && !Teams.sameBoardTeam(null, null), "a viewer on no team is shown nobody, and a player on none is shown to nobody");
+            helper.assertTrue(!Teams.sameBoardTeam("friends", "friends"), "a scoreboard team that is none of the game's shows nobody either");
+        } finally {
+            alliances.clear();
+            data.setSetup(before);
+            Teams.started(server);
+        }
+        helper.succeed();
+    }
+
+    /** The app renames a team: the name is the team's wherever the game says it, is kept through a restart, and no two teams share one. */
+    @GameTest(template = "empty", batch = "teams")
+    public static void theAppRenamesATeam(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        HiveWorldData data = HiveWorldData.get(server);
+        TeamRoster roster = TeamRoster.get(server);
+        String before = data.setup();
+        try {
+            data.setSetup(SETUP);
+            Teams.started(server);
+            helper.assertTrue(rename(server, 1, "  Crimson Hive ").ok(), "the app's order renames a team");
+            helper.assertTrue(Teams.byNumber(1).name().equals("Crimson Hive") && Teams.name(server, Teams.id(1)).equals("Crimson Hive"), "the team has the name, trimmed, which its chests show");
+            helper.assertTrue(server.getScoreboard().getPlayerTeam("hivecraft_1").getDisplayName().getString().equals("Crimson Hive"), "and so has its team on the scoreboard");
+            helper.assertTrue(Teams.roster(server).get(1).getAsJsonObject().get("name").getAsString().equals("Crimson Hive"), "the app is told it with the teams from then on");
+            helper.assertTrue(rename(server, 1, "Crimson Hive").ok(), "the same order again is no trouble");
+
+            AppOrders.Outcome taken = rename(server, 2, "crimson HIVE");
+            helper.assertTrue(!taken.ok() && !taken.message().isEmpty() && Teams.byNumber(2).name().equals("Blues"), "another team cannot take the name, however it is typed");
+            helper.assertTrue(!rename(server, 2, "fallen").ok(), "nor the name of the team of the defeated");
+            helper.assertTrue(!rename(server, 0, "Ghosts").ok() && !rename(server, 4, "Ghosts").ok(), "the team of the defeated is not renamed, nor a team there is none of");
+            helper.assertTrue(!rename(server, 2, "   ").ok() && !rename(server, 2, "x".repeat(41)).ok() && rename(server, 2, "x".repeat(40)).ok(), "a name is 1 to 40 characters");
+
+            Teams.started(server); // as a restart: the setup still says Reds
+            helper.assertTrue(Teams.byNumber(1).name().equals("Crimson Hive"), "a restart does not bring the setup's name back");
+            TeamRoster again = TeamRoster.load(roster.save(new CompoundTag(), server.registryAccess()), server.registryAccess());
+            helper.assertTrue("Crimson Hive".equals(again.renamed(1, "Reds")), "the name is kept in the world's save");
+            data.setSetup(SETUP.replace("\"Reds\"", "\"Scarlets\""));
+            Teams.started(server);
+            helper.assertTrue(Teams.byNumber(1).name().equals("Scarlets") && roster.renamed(1, "Scarlets") == null, "a setup that names the team anew is followed again");
+        } finally {
+            roster.renamed(1, ""); // lets the names given here go
+            roster.renamed(2, "");
+            data.setSetup(before);
+            Teams.started(server);
+        }
+        helper.succeed();
+    }
+
+    private static AppOrders.Outcome rename(MinecraftServer server, int team, String name) {
+        com.google.gson.JsonObject order = new com.google.gson.JsonObject();
+        order.addProperty("id", 1);
+        order.addProperty("kind", "rename");
+        order.addProperty("team", team);
+        order.addProperty("name", name);
+        return AppOrders.apply(server, order);
+    }
+
     /** The setup for the tests of switching and defeat: three teams of two players at most, with what the setup says of each. */
     private static String endings(String switching, String defeated) {
         return """
@@ -304,6 +391,52 @@ public class TeamTests {
                     && steves.get(0).getAsJsonObject().get("dimension").getAsString().equals("minecraft:overworld"), "a player is shown their own waypoints and their team's");
             helper.assertTrue(com.whileytrue.hivecraft.world.AppWaypoints.theirs(listed, "Dana", TeamRoster.NONE).isEmpty() && com.whileytrue.hivecraft.world.AppLink.waypoints("{\"status\": \"ok\"}") == null,
                     "and nobody else's; an app that lists none says nothing");
+            // mod 2.74.0: global waypoints, hidden ones, icons, deaths and hidden waystones
+            String answer = "{\"status\": \"ok\", \"waypoints\": ["
+                    + "{\"id\": 4, \"name\": \"Spawn\", \"rgb\": 2, \"dimension\": \"overworld\", \"x\": 0, \"z\": 0, \"scope\": \"global\", \"owner\": \"casey\", \"team\": null, \"icon\": \"star\", \"category\": null, \"hidden_for\": [\"dana\"]},"
+                    + "{\"id\": 5, \"name\": \"Base\", \"rgb\": 3, \"dimension\": \"overworld\", \"x\": 9, \"z\": 9, \"scope\": \"team\", \"owner\": \"alex\", \"team\": 1, \"icon\": \"house\", \"category\": \"Homes\", \"hidden_for\": [\"steve\"]},"
+                    + "{\"id\": 6, \"name\": \"Odd\", \"rgb\": 3, \"dimension\": \"overworld\", \"x\": 9, \"z\": 9, \"scope\": \"team\", \"owner\": \"alex\", \"team\": 1, \"icon\": \"rocket\"}],"
+                    + "\"deaths\": [{\"id\": 7, \"player\": \"Alex\", \"dimension\": \"minecraft:the_nether\", \"x\": 1, \"y\": 40, \"z\": -2, \"name\": \"Alex\", \"name_stamped\": \"Alex, Day 3, 14:20\","
+                    + " \"show_to\": [\"steve\", \"alex\"], \"stamped_for\": [\"alex\"]}],"
+                    + "\"waystones_hidden\": {\"steve\": [\"stone-one\"]}}";
+            com.google.gson.JsonArray marks = com.whileytrue.hivecraft.world.AppLink.waypoints(answer);
+            com.google.gson.JsonArray died = com.whileytrue.hivecraft.world.AppLink.deaths(answer);
+            com.google.gson.JsonObject stones = com.whileytrue.hivecraft.world.AppLink.waystonesHidden(answer);
+            com.google.gson.JsonObject steve = com.whileytrue.hivecraft.world.AppWaypoints.told(marks, died, stones, "Steve", 1);
+            com.google.gson.JsonArray seen = steve.getAsJsonArray("waypoints");
+            helper.assertTrue(seen.size() == 3 && seen.get(0).getAsJsonObject().get("name").getAsString().equals("Spawn") && seen.get(0).getAsJsonObject().get("icon").getAsString().equals("star")
+                    && !seen.get(0).getAsJsonObject().has("category"), "a global waypoint is everyone's, with its icon; the team's one he has hidden is not told him");
+            helper.assertTrue(seen.get(1).getAsJsonObject().get("icon").getAsString().equals("pin"), "an icon the game does not know, or none, is a pin");
+            com.google.gson.JsonObject death = seen.get(2).getAsJsonObject();
+            helper.assertTrue(death.get("name").getAsString().equals("Alex") && death.get("icon").getAsString().equals("skull") && death.get("y").getAsInt() == 40
+                    && death.get("dimension").getAsString().equals("minecraft:the_nether"), "a death he is shown is a waypoint with a skull, where it happened");
+            helper.assertTrue(steve.getAsJsonArray("waystones_hidden").size() == 1 && steve.getAsJsonArray("waystones_hidden").get(0).getAsString().equals("stone-one"), "and his game is told the waystones he has hidden");
+            com.google.gson.JsonObject alex = com.whileytrue.hivecraft.world.AppWaypoints.told(marks, died, stones, "ALEX", 1);
+            helper.assertTrue(alex.getAsJsonArray("waypoints").size() == 4 && alex.getAsJsonArray("waypoints").get(1).getAsJsonObject().get("category").getAsString().equals("Homes")
+                    && alex.getAsJsonArray("waypoints").get(3).getAsJsonObject().get("name").getAsString().equals("Alex, Day 3, 14:20") && alex.getAsJsonArray("waystones_hidden").isEmpty(),
+                    "a team mate who hid nothing has the team's too, the death with when it was, as she chose, and no waystone hidden");
+            com.google.gson.JsonObject dana = com.whileytrue.hivecraft.world.AppWaypoints.told(marks, died, stones, "Dana", 2);
+            helper.assertTrue(dana.getAsJsonArray("waypoints").isEmpty(), "one who hid the global waypoint, and is shown no death, has nothing");
+            helper.assertTrue(com.whileytrue.hivecraft.world.AppLink.deaths("{\"status\": \"ok\"}").isEmpty() && com.whileytrue.hivecraft.world.AppLink.waystonesHidden("not json").size() == 0, "an app that says neither says nothing");
+
+            // the world's waystones as the app is told them
+            com.whileytrue.hivecraft.compat.WaystoneReport.Known known = new com.whileytrue.hivecraft.compat.WaystoneReport.Known();
+            known.seen("Steve", java.util.Set.of("a", "b"));
+            known.seen("Alex", java.util.Set.of("a"));
+            known.seen("Steve", java.util.Set.of("a")); // he has broken with b since
+            java.util.List<com.whileytrue.hivecraft.compat.WaystoneReport.Stone> world = java.util.List.of(
+                    new com.whileytrue.hivecraft.compat.WaystoneReport.Stone("a", "Hill", "minecraft:overworld", 1, 64, 2, false),
+                    new com.whileytrue.hivecraft.compat.WaystoneReport.Stone("b", "Lost", "minecraft:overworld", 5, 64, 5, false),
+                    new com.whileytrue.hivecraft.compat.WaystoneReport.Stone("c", "Market", "minecraft:overworld", 9, 70, 9, true));
+            com.google.gson.JsonArray toldStones = com.whileytrue.hivecraft.compat.WaystoneReport.told(world, known);
+            helper.assertTrue(toldStones.size() == 2 && toldStones.get(0).getAsJsonObject().get("id").getAsString().equals("c") && toldStones.get(0).getAsJsonObject().get("global").getAsBoolean()
+                    && toldStones.get(0).getAsJsonObject().getAsJsonArray("known_by").isEmpty(), "a global waystone is told first, whoever has found it; one nobody has found is not told");
+            helper.assertTrue(toldStones.get(1).getAsJsonObject().get("name").getAsString().equals("Hill") && toldStones.get(1).getAsJsonObject().getAsJsonArray("known_by").size() == 2
+                    && toldStones.get(1).getAsJsonObject().get("y").getAsInt() == 64, "a found one is told with where it is and who has found it");
+            com.whileytrue.hivecraft.compat.WaystoneReport.Known again = com.whileytrue.hivecraft.compat.WaystoneReport.Known.load(known.save(new CompoundTag(), server.registryAccess()), server.registryAccess());
+            helper.assertTrue(again.of("a").size() == 2 && again.of("b").isEmpty(), "who has found which is kept with the world, for the players who are not online");
+            helper.assertTrue(com.whileytrue.hivecraft.world.AppLink.claimsDue(toldStones, null, 0) && !com.whileytrue.hivecraft.world.AppLink.claimsDue(toldStones, toldStones, 3)
+                    && com.whileytrue.hivecraft.world.AppLink.claimsDue(toldStones, toldStones, 12), "the waystones go with a heartbeat when they have changed, and once a minute");
 
             helper.assertTrue(ordered(server, "{\"id\": 13, \"kind\": \"spectate\", \"player\": \"OrdAnn\"}") && roster.teamOf(ann) == TeamRoster.SPECTATOR, "a player is made a spectator");
             helper.assertTrue(!ordered(server, "{\"id\": 14, \"kind\": \"spectate\", \"player\": \"OrdCat\"}") && roster.teamOf(cat) == 2, "while there is room for one");

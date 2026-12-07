@@ -156,6 +156,7 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         Field("world.seed", "text", "Seed", "", help="Empty for a random one.", before_world=True),
         choice("world.difficulty", "Difficulty", {"normal": "Normal", "hard": "Hard"}, "normal"),
         flag("world.starving_to_death", "Starving can kill", True),
+        flag("world.afk_starves", "AFK starves", False, help="AFK time is set on the Mod page, under HiveCraft."),
         choice("world.player_starting_resources", "Starting resources",
                {"minimal": "Minimal", "standard": "Standard", "generous": "Generous", "quickstart": "Quickstart"}, "standard"),
         choice("world.spawning", "Spawning", {"teams": "Each team in a zone of its own", "shared": "Everyone together", "random": "Every player at random"}, "teams", before_world=True),
@@ -247,11 +248,12 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         choice("hivecraft.colony.enemy_colony_entry", "Entering a non-allied team's colony", {"on": "Allowed", "drain": "Allowed, with a drain", "off": "Not allowed"}, "on"),
         number("hivecraft.colony.colony_drain", "Drain (1 to 10)", 1, 10, 1, 3, when=when("enemy_colony_entry", "drain")),
         flag("hivecraft.colony.colony_drain_kills", "The drain can kill", True, when=when("enemy_colony_entry", "drain")),
-        flag("hivecraft.colony.potion_of_trespass", "Potion of Trespass", False, when=when("enemy_colony_entry", "drain", "off")),
+        flag("hivecraft.colony.potion_of_trespass", "Potion of Trespass", False),
         number("hivecraft.colony.trespass_potions_per_team", "Potions of Trespass a team may hold (0 = unlimited)", 0, 64, 1, 4, off="unlimited", when=when("potion_of_trespass", True)),
         number("hivecraft.officers.hive_officers", "Officers per team", 0, 50, 1, 10),
         flag("hivecraft.officers.officers_enchant_equipment", "Officers' equipment can be enchanted", True),
         flag("hivecraft.host_record_access", "Host can open the game record before the game ends", False),
+        number("hivecraft.afk_seconds", "Global AFK Detection Time (seconds)", 10, 3600, 10, 90, help="Team Automations may set their own AFK time limits."),
     ]),
     ("config", "Config", [
         number("system.view_distance", "View distance (chunks)", 4, 24, 1, 10),
@@ -259,6 +261,8 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         number("system.max_hives", "Max Hives in the game", 1, MAX_TEAMS, 1, 1),
         number("system.active_chunks_per_team", "Active chunks per team", 25, 500, 25, 125),
         number("system.max_active_citizens", "Max active citizens per hive", 25, 500, 25, 250),
+        number("system.record_position_seconds", "Record position timer (seconds)", 5, 600, 5, 15),
+        number("system.stat_snapshot_minutes", "Stat snapshot (minutes)", 1, 60, 1, 5),
         number("system.computer_ms_per_tick", "Computer time per tick (ms)", 1, 50, 1, 10),
         number("system.block_scan_cooldown", "Block scanner cooldown (s)", 1, 10, 0.5, 1),
         number("system.entity_scan_cooldown", "Entity scanner cooldown (s)", 1, 10, 0.5, 1),
@@ -309,13 +313,14 @@ LAYOUT: list[tuple[str, str, list[str]]] = [
         "computer_ms_per_tick", "computers_per_team", "turtles_per_team",
         "geo_scanners_per_team", "geo_scans_per_minute_per_team", "block_scan_cooldown",
         "environment_detectors_per_team", "environment_scans_per_minute_per_team", "entity_scan_cooldown",
-        "scan_free_radius", "scan_max_radius"]),
+        "scan_free_radius", "scan_max_radius",
+        "record_position_seconds", "stat_snapshot_minutes"]),
     ("teams", "Teams", [
         "alliances", "alliance_changing", "max_players_per_team", "new_players", "team_switching", "team_switching_limit", "friendly_fire",
         "daily_declarations", "player_daily_post_limit",
         "defeated_players", "defeated_players_join", "name", "players", "claimed_chunks_per_team"]),
     ("world", "World", [
-        "world_name", "seed", "difficulty", "starving_to_death", "player_starting_resources", "spawning", "team_spawn_distance", "random_spawn_distance",
+        "world_name", "seed", "difficulty", "starving_to_death", "afk_starves", "player_starting_resources", "spawning", "team_spawn_distance", "random_spawn_distance",
         "pregeneration_radius", "player_start_type", "insomnia_days", "sleeping_percentage", "commands", "command_vote_percent", "host_commands"]),
     ("victory", "Victory", [
         "conditions", "length_days", "tiebreak", "score_goal", "complete_kill", "wonder_random_build", "wonder_hold_days",
@@ -328,7 +333,7 @@ LAYOUT: list[tuple[str, str, list[str]]] = [
         "colonies_for_difficulty", "mob_difficulty_cap", "difficulty_per_day",
         "no_colony_explosions", "mob_explosions", "players_harm_colonists", "enemy_colony_entry", "colony_drain", "colony_drain_kills",
         "potion_of_trespass", "trespass_potions_per_team",
-        "hive_officers", "officers_enchant_equipment", "host_record_access",
+        "hive_officers", "officers_enchant_equipment", "host_record_access", "afk_seconds",
         "raids", "raid_difficulty", "raid_nights_average", "raid_nights_minimum", "max_raiders",
         "raiders_break_blocks", "raiders_break_doors", "raid_protected_mods", "raid_protected_blocks",
         "raid_types", *(f"{raid}_{rule}" for raid in RAID_DEFAULTS for rule in RAID_RULES)]),
@@ -347,7 +352,7 @@ HEADINGS = {"view_distance": "World and chunks", "computer_ms_per_tick": "Comput
             "world_name": "The world", "spawning": "Spawning", "insomnia_days": "Sleep", "commands": "Commands",
             "conditions": "Ways to win", "allied_victory": "Allied victory", "forfeit_days": "Forfeit", "player_lives": "Lives",
             "turtle_fuel_limit": "Computers and Turtles", "colonies_for_difficulty": "Colony difficulty",
-            "no_colony_explosions": "Colony protection", "hive_officers": "Hive Officers", "host_record_access": "Game record", "raids": "Raids", "raid_types": "Raid types",
+            "no_colony_explosions": "Colony protection", "hive_officers": "HiveCraft", "record_position_seconds": "Game record", "raids": "Raids", "raid_types": "Raid types",
             "port": "Joining the game", "api_requests_per_minute_per_team": "Computers asking this app",
             "websocket_connections_per_team": "Computers staying connected to this app",
             "backups": "Backups", "map_pull": "The map", "scheduled_downtime": "Daily downtime"}
@@ -367,6 +372,9 @@ DESCRIPTIONS: dict[str, str] = {
     "max_hives": "How many hives the game may have at once. Never fewer than the teams that may have one.",
     "active_chunks_per_team": "Claimed chunks a team may keep running while none of its players is near. Only a team's leader can claim chunks and keep them loaded.",
     "max_active_citizens": "How many of a hive's citizens work at once; the rest wait their turn.",
+    "record_position_seconds": "How often the app keeps where every player is, for the game's record. The game says where they are every five seconds, so nothing shorter than that is kept.",
+    "stat_snapshot_minutes": "How often the app writes down every team's score and every player's statistics: the points of the Score page's graph, and of the record.",
+    "afk_seconds": "How long a player stands idle (no moving, turning or clicking) before they count as away from their keyboard. Team Automations may set their own AFK time limits.",
     "computer_ms_per_tick": "The share of each 50 ms tick that all computers and turtles together may use.",
     "block_scan_cooldown": "How long a geo scanner waits between scans.",
     "entity_scan_cooldown": "How long an environment detector waits between scans.",
@@ -406,6 +414,7 @@ DESCRIPTIONS: dict[str, str] = {
     "command_vote_percent": "The share of votes a command needs to be run.",
     "host_commands": "Whether the host may run commands in the game alone, with no vote.",
     "starving_to_death": "Whether hunger can take a player's last health.",
+    "afk_starves": "Whether a player who is away from their keyboard goes on getting hungry. How long a player stands idle before they count as away is the Global AFK Detection Time (the Mod page, under HiveCraft).",
     "insomnia_days": "How long a player can go without sleeping before phantoms come for them.",
     "sleeping_percentage": "The share of players who must be in bed for the night to pass.",
     "player_lives": "How many times each player may die before they are out.",
@@ -465,7 +474,7 @@ DESCRIPTIONS: dict[str, str] = {
     "enemy_colony_entry": "What happens to a player who walks into the colony of a team theirs is not allied with.",
     "colony_drain": "How fast health and experience drain from a player inside an enemy colony: 1 is slow, 10 is quick.",
     "colony_drain_kills": "Whether the drain can take a player's last health.",
-    "potion_of_trespass": "Whether the Potion of Trespass is in the game. A player who drinks one can enter an enemy colony for a while, without being drained or sent out.",
+    "potion_of_trespass": "Whether the Potion of Trespass can be crafted. A player who drinks one can enter an enemy colony for a while, without being drained or sent out. It can be on while entering is allowed, when it has nothing to do: entering can be changed later.",
     "trespass_potions_per_team": "The most Potions of Trespass a team may hold in its inventories at once, all its players together.",
     "port": "The number at the end of the address players join on, as in my.server.address:25565. At 25565, Minecraft's own, they need not type it. Change it only if something else on this machine already uses that number; your router has to let it through for players outside your home.",
     "api_requests_per_minute_per_team": "A computer in the game can ask this app to keep or fetch data; each time it asks is one request. This is how many a minute all of one team's computers may make together. Past it, their requests are refused until the minute is up, so one team cannot slow the app for the rest.",
@@ -495,6 +504,7 @@ SAYS: dict[str, dict[str, str]] = {
     "environment_detectors_per_team": {"0": "Now 0: a team may have any number of environment detectors. Its scans a minute still hold."},
     "difficulty": {"normal": "Normal: mobs hit as hard as usual.", "hard": "Hard: mobs hit harder, and zombies break down doors."},
     "starving_to_death": {"true": "On: a player with no food left dies of hunger.", "false": "Off: hunger stops at half a heart."},
+    "afk_starves": {"true": "On: a player who is away gets hungry like any other.", "false": "Off: a player who is away gets no hungrier, and hunger does not hurt them, until they are back."},
     "player_starting_resources": {
         "minimal": "Minimal: nothing at all.",
         "standard": "Standard: a backpack, 3 iron ingots, a stone pickaxe, a stone sword and a selfie camera, and a few each, at random, of torches, planks, logs, apples and bread.",
@@ -571,7 +581,7 @@ SAYS: dict[str, dict[str, str]] = {
         "sappers": "Creepers, then creepers and zombies: they blow their way in where explosions are allowed.",
         "horde": "Three waves of everything: zombies, skeletons, spiders, witches and vindicators. For a grown colony."},
     **{f"{raid}_by_day": {"true": "On: it can come by day as well.", "false": "Off: it comes at night only."} for raid in RAID_DEFAULTS},
-    "potion_of_trespass": {"true": "On: the potion can be made and used.", "false": "Off: there is no way round the rule above."},
+    "potion_of_trespass": {"true": "On: the potion can be made and used.", "false": "Off: the potion cannot be made, so there is no way round the rule above."},
     "complete_kill": {"true": "On: a team is out only once its hive is destroyed and every one of its colonists is dead.",
                       "false": "Off: a team is out as soon as its hive is destroyed."},
     "wonder_random_build": {"true": "On: each team gets a random build order for its wonder; some need a certain biome or the like.",
@@ -616,8 +626,9 @@ LIVE = {"view_distance", "simulation_distance", "active_chunks_per_team", "max_a
 # else reaches a world that is already running yet.
 CHANGEABLE = LIVE | {
     "max_players", "max_starting_spectators", "new_players", "daily_declarations", "player_daily_post_limit",
-    "difficulty", "starving_to_death", "insomnia_days", "sleeping_percentage",
+    "difficulty", "starving_to_death", "afk_starves", "afk_seconds", "record_position_seconds", "stat_snapshot_minutes", "insomnia_days", "sleeping_percentage",
     "mob_difficulty_cap", "difficulty_per_day", "raid_difficulty",
+    "enemy_colony_entry", "colony_drain", "colony_drain_kills", "potion_of_trespass", "trespass_potions_per_team",
     "raids", "raid_types", *(f"{raid}_{rule}" for raid in RAID_DEFAULTS for rule in RAID_RULES), "raid_nights_average", "raid_nights_minimum", "max_raiders", "raiders_break_blocks", "raiders_break_doors",
     "port", "api_requests_per_minute_per_team", "api_requests_per_minute_per_computer", "api_storage_mb_per_team",
     "websocket_connections_per_team", "websockets_per_computer", "websocket_messages_per_second", "websocket_message_kb",
@@ -628,7 +639,7 @@ assert LIVE <= CHANGEABLE <= set(FIELDS)
 # The changeable settings the app keeps by itself, reading the submitted setup each time (events.py): a
 # change counts from then on with nothing sent to the game. Left out of the setup's stamp like LIVE, so
 # changing one does not hold the game.
-APP = {"daily_declarations", "player_daily_post_limit"}
+APP = {"daily_declarations", "player_daily_post_limit", "record_position_seconds", "stat_snapshot_minutes"}
 assert APP <= CHANGEABLE - LIVE
 # The settings the app keeps by itself and the game is never told: left out of the setup the game reads, and
 # so of its stamp. FIXED of them cannot be changed once a world is paired with the app (submit_setup).
@@ -913,6 +924,13 @@ def stamp_of(values: dict) -> str:
     return hashlib.sha256(json.dumps(setup, sort_keys=True).encode()).hexdigest()[:16]
 
 
+def submitted_number(db: Session, name: str) -> int:
+    """A number of the submitted setup (its starting value while none is submitted): for the settings the app
+    alone acts on, such as how often it keeps the record's positions."""
+    row = db.get(GameSetup, 1)
+    return int(known(json.loads(row.submitted) if row is not None and row.submitted else {})[name])
+
+
 def submitted_stamp(db: Session) -> str | None:
     """The stamp of the setup the host has submitted, or None while there is none."""
     row = db.get(GameSetup, 1)
@@ -1136,7 +1154,8 @@ class SummarySection(BaseModel):
 
 
 class SummaryTeam(BaseModel):
-    name: str
+    name: str = Described(description="What the team is called now: the name the game last sent, which the team's leader may have changed since the setup was submitted.")
+    was: str | None = Described(default=None, description="The name the setup gave it, where the team has been renamed since; null = it has the setup's name.")
     colour: str
     hive: bool = Described(description="Whether the team may have a hive.")
     alliance: str | None = Described(description="The starting alliance it is in, or null.")
@@ -1169,7 +1188,7 @@ def words(f: Field, value: Any) -> str:
     return str(value) or "Not set"
 
 
-def summary_of(row: GameSetup | None) -> Summary:
+def summary_of(row: GameSetup | None, link: GameLink | None = None) -> Summary:
     if row is None or not row.submitted:
         return Summary(submitted=False, world_name=None, submitted_at=None, teams=[], sections=[])
     values = known(json.loads(row.submitted))
@@ -1180,8 +1199,16 @@ def summary_of(row: GameSetup | None) -> Summary:
     sections = [SummarySection(id="size", label="Size", rows=[line(FIELDS[name]) for name in SIZE])]
     sections += [SummarySection(id=section, label=label, rows=[line(f) for f in fields if f.id not in HIDDEN and applies(f, values)]) for section, label, fields in SECTIONS]
     names = values["alliance_names"]
-    teams = [SummaryTeam(name=team["name"], colour=team["colour"], hive=bool(team["hive"]),
-                         alliance=names[team["alliance"] - 1] if values["alliances"] and 0 < team["alliance"] <= len(names) else None) for team in values["teams"]]
+    # a team renamed in the game (PUT /api/game/teams/{team}/name) is shown by its name now, with the setup's
+    # name beside it: the setup itself keeps the old one, as changing it would hold the game for a restart
+    now_called = {team["team"]: team["name"] for team in (json.loads(link.roster) if link is not None and link.roster else [])}
+
+    def called(number: int, team: dict) -> SummaryTeam:
+        name = now_called.get(number, team["name"])
+        return SummaryTeam(name=name, was=team["name"] if name != team["name"] else None, colour=team["colour"], hive=bool(team["hive"]),
+                           alliance=names[team["alliance"] - 1] if values["alliances"] and 0 < team["alliance"] <= len(names) else None)
+
+    teams = [called(number, team) for number, team in enumerate(values["teams"], start=1)]
     return Summary(submitted=True, world_name=values["world_name"], submitted_at=aware(row.submitted_at), teams=teams, sections=sections)
 
 
@@ -1190,8 +1217,9 @@ def summary_of(row: GameSetup | None) -> Summary:
 def setup_summary(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Summary:
     """For anyone logged in, player or host: the setup the host submitted, as the game is played by it: the
     teams, and every setting that applies, page by page, each with its value in words and what it is. This
-    is the Score page's View Game Config. The world's seed is left out. Nothing is changed by asking."""
-    return summary_of(row_of(db))
+    is the Score page's View Game Config. A team renamed since is given by its name now, with the setup's
+    name in "was". The world's seed is left out. Nothing is changed by asking."""
+    return summary_of(row_of(db), link_of(db))
 
 
 @router.get("/setup/summary/invite/{token}", response_model=Summary, summary="The game's setup in words, for whoever holds an invite link",

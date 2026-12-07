@@ -12,7 +12,7 @@ Who may ask for what follows the setup the host submitted, and the teams as the 
     the host            anything
     a player            moves themself to a team: with no team, where new players pick their own (or the
                         defeated do); from a team, where the setup has switching on
-    a team's leader     hands the lead to another of the team's players; offers another team an alliance,
+    a team's leader     hands the lead to another of the team's players; renames the team; offers another team an alliance,
                         withdraws an offer and leaves an alliance, where the setup has alliances and lets
                         them change
 
@@ -60,7 +60,7 @@ class TeamOrder(Base):
 
 class Order(BaseModel):
     id: int = Field(description="The order's number.")
-    kind: str = Field(description='What was asked: "move", "spectate", "leader", "ally_offer", "ally_withdraw", "ally_leave", "ally_set", "defeat" or "restore"; "claim", "unclaim", "load" or "unload", chunks claimed or kept loaded from the Map page (POST /api/game/teams/{team}/claims); or "setting", a setting of the world changed by the host (PUT /api/game/settings).')
+    kind: str = Field(description='What was asked: "move", "spectate", "leader", "ally_offer", "ally_withdraw", "ally_leave", "ally_set", "defeat" or "restore"; "rename", the new name of a team (PUT /api/game/teams/{team}/name); "claim", "unclaim", "load" or "unload", chunks claimed or kept loaded from the Map page (POST /api/game/teams/{team}/claims); or "setting", a setting of the world changed by the host (PUT /api/game/settings).')
     status: str = Field(description='"waiting": the game has not said yet (it is handed the order with its next heartbeat, within five seconds). "done": the game carried it out. "refused": it did not; message says why.')
     message: str | None = Field(description="What the game said of it; null while it waits.")
     asked_by: str = Field(description="Who asked, by the name they are logged in with.")
@@ -82,6 +82,10 @@ class TeamNumbered(BaseModel):
 
 class AllianceNamed(BaseModel):
     alliance: str = Field(min_length=1, max_length=40, pattern=r"^[^\s].*$", description="The alliance's name. Teams with the same one are allied.")
+
+
+class TeamNamed(BaseModel):
+    name: str = Field(min_length=1, max_length=40, description="What the team is to be called: 40 letters at most, as in the setup. Spaces around it are dropped.")
 
 
 class Mine(BaseModel):
@@ -535,6 +539,31 @@ def lead(team: int, body: PlayerNamed, db: Session = Depends(session), who: Logi
     if not any(player["name"].lower() == body.player.lower() for player in target["players"]):
         raise HTTPException(status_code=409, detail=f'{body.player} is not on {target["name"]}.')
     return order(db, link, who, "leader", player=body.player, team=team)
+
+
+@router.put("/{team}/name", response_model=Order, summary="Rename a team",
+            responses=REFUSALS | {422: {"description": "The name is empty, longer than 40 letters, or has a letter that cannot be shown."}})
+def rename(team: int, body: TeamNamed, db: Session = Depends(session), who: Login = Depends(signed_in)) -> Order:
+    """For the team's leader, and the host: gives the team of this number a new name, by the setup's own
+    rule for one (not empty, 40 letters at most) and no other team's name, whatever its capitals. Not the
+    team of the defeated. The game renames it and says so with its next heartbeat: the teams (GET
+    /api/game/teams) have the new name from then, and the timeline (GET /api/game/events) a "rename"
+    event. The submitted setup keeps the name the host gave: changing it there would hold the game for a
+    restart. A game whose mod does not know the order refuses it. Answers with the order, waiting."""
+    link, teams = running(db)
+    target = team_of(teams, team)
+    if team == 0:
+        raise HTTPException(status_code=409, detail="The team of the defeated is not renamed here.")
+    if who.role != "host" and not leads(teams, who, team):
+        raise HTTPException(status_code=403, detail="Only the host or the team's leader renames it.")
+    name = body.name.strip()
+    if not name or not name.isprintable():
+        raise HTTPException(status_code=422, detail="A team needs a name of 40 letters at most.")
+    if name == target["name"]:
+        raise HTTPException(status_code=409, detail=f"The team is called {name} already.")
+    if any(other["team"] != team and other["name"].strip().lower() == name.lower() for other in teams):
+        raise HTTPException(status_code=409, detail=f"Another team is called {name}.")
+    return order(db, link, who, "rename", team=team, name=name)
 
 
 def changing(db: Session, teams: list[dict], who: Login, team: int) -> None:

@@ -50,7 +50,7 @@ public final class ServerSetup {
                 boolean starvingKills = !world.has("starving_to_death") || world.get("starving_to_death").getAsBoolean();
                 int insomniaDays = number(world, "insomnia_days", 0); // "never" is 0
                 if (insomniaDays > 0) insomniaDays = Math.max(HostSettings.VANILLA_INSOMNIA_DAYS, insomniaDays);
-                data.set(new HostSettings("", starvingKills, insomniaDays, number(system, "simulation_distance", 0),
+                data.set(new HostSettings("", starvingKills, HostSettings.afkStarves(world), HostSettings.afkSeconds(setup.getAsJsonObject()), insomniaDays, number(system, "simulation_distance", 0),
                         app.isBlank() ? data.app() : app, key.isBlank() ? data.appKey() : key,
                         new GsonBuilder().setPrettyPrinting().create().toJson(setup), Map.of()));
                 GameRules rules = server.getGameRules();

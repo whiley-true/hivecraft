@@ -228,17 +228,20 @@ class Heartbeat(BaseModel):
     kills: list[dict] = Field(default=[], max_length=200, description='Every mob and player a player has killed, for the game\'s record (record.py): each with "id" (its own, made by the game), "player" (who killed), "victim" (what: "minecraft:zombie", "minecraft:player"), "victim_player" (who, where it was a player) and where: "dimension", "x", "y", "z". The game sends each until a heartbeat carrying it is answered, and the app takes an id once. Shown to nobody until the game has ended. Since mod 2.70.0.')
     moments: list[dict] = Field(default=[], max_length=200, description='What else happened to a player, for the game\'s record (record.py): each with "id" (its own, or what it is the only one of), "kind" ("death": a death in detail, "return": back where they died, "near_miss": down to a heart or less and alive, "first": a first jetpack flight; the game has no advancements since mod 2.73.0, and one an older mod tells is not kept), "player", "text" (a line), "place" ("dimension", "x", "y", "z") and "data" (a death: "cause", "killer", "items", "levels"; a return: "death", "ticks"; a near miss: "health", "cause"; a first: "what", "title"). Sent until a heartbeat carrying it is answered; the app takes an id once. Shown to nobody until the game has ended. Since mod 2.71.0.')
     results: list[OrderResult] = Field(default=[], max_length=200, description="How the orders an earlier answer handed the game went (teams.py). The game sends each until a heartbeat carrying it is answered.")
+    waystones: list[dict] | None = Field(default=None, max_length=500, description='Every waystone of the world (the Waystones mod), for the Map page (GET /api/game/waypoints): each with "id" (its own, as Waystones gives it), "name", "dimension" ("minecraft:overworld"), "x", "y", "z", "global" (whether it is a global waystone, which every player has) and "known_by" (the Minecraft names of the players who have found it). A player is shown the global ones and those they or anyone on their team has found. Sent when they change and once a minute, not with every heartbeat: left out, what the app has is kept. One that cannot be read is passed over. No mod sends it yet.')
 
 
 class Accepted(BaseModel):
     status: str = Field(description='Always "ok": the app is paired with this world, and the game may run.')
-    orders: list[dict] = Field(default=[], description='The changes asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has "id" and "kind", and by kind: "move" (player, team, by: "host" or "player"), "spectate" (player), "leader" (team, player), "ally_offer" (team, to), "ally_withdraw" (team, to: the offer the team made that one is taken back), "ally_leave" (team), "ally_set" (team, alliance: a name, or null for none), "defeat" (team), "restore" (team); and a setting of the world changed in the app (PUT /api/game/settings): "setting" (setting: its id, value: the number it is now, 0 for off). The game carries each out by its own rules and says how it went in "results" of its next heartbeat; one is handed over again until then, so the game carries out an id once.')
+    orders: list[dict] = Field(default=[], description='The changes asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has "id" and "kind", and by kind: "move" (player, team, by: "host" or "player"), "spectate" (player), "leader" (team, player), "ally_offer" (team, to), "ally_withdraw" (team, to: the offer the team made that one is taken back), "ally_leave" (team), "ally_set" (team, alliance: a name, or null for none), "defeat" (team), "restore" (team), "rename" (team, name: what the team is called from now on; a game whose mod does not know the order refuses it); and a setting of the world changed in the app (PUT /api/game/settings): "setting" (setting: its id, value: the number it is now, 0 for off). The game carries each out by its own rules and says how it went in "results" of its next heartbeat; one is handed over again until then, so the game carries out an id once.')
     spectators: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players who said in the app that they will join the game as a spectator (the tick on the login and invite pages). The game puts such a player to watch when they first join, where the setup has room for spectators; one who already has a team is left on it.")
     frozen: bool = Field(default=False, description="Whether the host has the game frozen from the app (PUT /api/game/frozen). True = the game holds every player still, and does not let the world's time pass, until a heartbeat's answer says false again.")
     restart: bool = Field(default=False, description="Whether the game is to restart its world by itself to take the setup: setup_current is false, and the host has App config's restart_on_setup_change on. The game warns its players in chat for half a minute, then stops and starts again. False = it stays held until the host restarts it.")
     map_pull: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players whose maps are asked for now from the app's Map page (POST /api/game/teams/{team}/map/pull): every player of a team. The game asks each who is online for the tiles of their map that changed, at once. Named in one answer only. Since mod 2.65.0; an older game ignores it.")
     watching: list[str] = Field(default=[], description="The Minecraft names, in lower case, of the players whose View Location window is open in the app (GET /api/game/location). The game says where those players are ten times a second (POST /api/game/locations) until an answer there names nobody. Since mod 2.40.0; every two ticks since 2.41.0, every five before.")
-    waypoints: list[dict] = Field(default=[], description='Every waypoint set on the app\'s Map page in this world (the routes under /api/game/waypoints): "id", "name", "rgb" (its colour, as one number), "dimension" (as the map names it: "overworld"), "x", "z", "scope" ("personal" or "team"), "owner" (its maker\'s Minecraft name in lower case) and "team" (the team\'s number, or null). The game shows each player their own personal ones and their team\'s, in their own JourneyMap. Since mod 2.43.0.')
+    waypoints: list[dict] = Field(default=[], description='Every waypoint set on the app\'s Map page in this world (the routes under /api/game/waypoints): "id", "name", "rgb" (its colour, as one number), "dimension" (as the map names it: "overworld"), "x", "z", "scope" ("personal", "team" or "global": a global one is every player\'s), "owner" (its maker\'s Minecraft name in lower case), "team" (the team\'s number, or null), "icon" (pin, house, mine, skull, star, flag, portal or chest), "category" (the name of the category it is in, or null) and "hidden_for" (the Minecraft names, in lower case, of the players who have hidden it on the Map page, by itself or with its category: it is not shown in their JourneyMap, on its map or on screen). The game shows each player their own personal ones, their team\'s and the global ones, in their own JourneyMap. Since mod 2.43.0; "global", "icon", "category" and "hidden_for" are not read by a mod yet.')
+    deaths: list[dict] = Field(default=[], description='Where players died, for the game to show as waypoints in JourneyMap, as each player has chosen on the Map page (PUT /api/game/waypoints/view): the latest 200 of the world at most, each with "id", "player" (who died), "dimension" (as the game said it), "x", "y", "z", "name" (the label: who died), "name_stamped" (the label with when it was: "Alex (Day 3, 14:20)"), "show_to" (the Minecraft names, in lower case, of the players it is shown to: those on the dead player\'s team who have not hidden it) and "stamped_for" (those of them shown the label with when). One shown to nobody is left out. Not read by a mod yet.')
+    waystones_hidden: dict[str, list[str]] = Field(default={}, description='The waystones each player has hidden on the Map page, by Minecraft name in lower case: the ids of the heartbeat\'s "waystones". The game hides those waystones\' waypoints in that player\'s JourneyMap. A player who has hidden none is left out. Not read by a mod yet.')
     record_views: int = Field(default=0, description="How often the host has opened the game's record before the game ended (POST /api/game/record/open). The game tells each player in chat when this has gone up since they were last told, those who were offline when they next join. Since mod 2.70.0.")
     setup_current: bool = Field(description="Whether the stamp sent is that of the setup submitted in the app. False = the setup was changed in the app since this world took it: the game holds every player still, and does not let the world's time pass, until the world is restarted and takes the new setup (GET /api/game/pairing/setup). True where the game sent no stamp, or no setup is submitted.")
 
@@ -405,7 +408,7 @@ def chronicle(db: Session, link: GameLink, beat: Heartbeat, before: dict) -> Non
         except ValidationError:
             pass
     scores.take(db, link.world_id, said, beat.stats or [])
-    events.take(db, link.world_id, told, after["teams"] or [], day, time)
+    events.take(db, link.world_id, told, after["teams"] or [], day, time, kills=beat.kills)
     events.noticed(db, link.world_id, before, after, day, time)
     if after["teams"]:
         scores.mark(db, link)
@@ -440,7 +443,9 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
     went with its next heartbeat ("results"): see the routes under /api/game/teams. It names, too, the
     players who said in the app that they will watch ("spectators"), and those whose View Location window is
     open ("watching": the game then says where they are, POST /api/game/locations); and it lists the
-    waypoints set on the app's Map page ("waypoints"), which the game shows each player in their own map.
+    waypoints set on the app's Map page ("waypoints"), which the game shows each player in their own map,
+    with where players died ("deaths") and the waystones each player has hidden ("waystones_hidden"); a game
+    that knows the world's waystones says them ("waystones") for the Map page.
     It names once the players whose maps the Map page's Refresh asked for ("map_pull": the game asks each
     who is online for their changed tiles; POST /api/game/teams/{team}/map/pull).
     A game of mod 2.66.0 says which chunks each team has claimed and keeps loaded ("claims", when they change
@@ -456,7 +461,7 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
     from .location import watching  # location.py is built on this module
     from .maps import pulls  # and so is maps.py
     from .record import views  # and record.py
-    from .waypoints import listed  # and so is waypoints.py
+    from .waypoints import deaths_listed, keep_waystones, listed, waystones_hidden  # and so is waypoints.py
 
     if link.world_id is None:
         link.world_id = beat.world_id
@@ -487,9 +492,13 @@ def heartbeat(beat: Heartbeat, link: GameLink = Depends(keyed), db: Session = De
         orders = waiting(db, link.world_id)
         spectators = sorted(db.scalars(select(PlayerAccount.key).where(PlayerAccount.spectator.is_(True))).all())
         restart = link.setup_current is False and config_of(db).restart_on_setup_change
+        if beat.waystones is not None:
+            keep_waystones(db, link.world_id, beat.waystones)
         waypoints = listed(db, link.world_id)
+        deaths = deaths_listed(db, link.world_id, json.loads(link.roster) if link.roster else [])
+        stones = waystones_hidden(db, link.world_id)
         opened = views(db, link)
         db.commit()
     except SQLAlchemyError as problem:
         raise HTTPException(status_code=503, detail="The database is not answering.") from problem
-    return Accepted(status="ok", setup_current=link.setup_current is not False, frozen=bool(link.frozen), restart=restart, orders=orders, spectators=spectators, watching=watching(), waypoints=waypoints, map_pull=pulls(), record_views=opened)
+    return Accepted(status="ok", setup_current=link.setup_current is not False, frozen=bool(link.frozen), restart=restart, orders=orders, spectators=spectators, watching=watching(), waypoints=waypoints, deaths=deaths, waystones_hidden=stones, map_pull=pulls(), record_views=opened)

@@ -39,8 +39,9 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  *   a stick, or a selfie camera, with two wooden sticks is one longer, up to 3
  *
  * Using a camera opens its viewfinder (client/Viewfinder), where its player takes a photo, looks at it
- * (client/PhotoScreen) and saves it to their reel in the app (camera/Photos). Not built yet: videos,
- * drawing on a photo, and posting one for every team to see.
+ * (client/PhotoScreen) and saves it to their reel in the app (camera/Photos). A player taking a selfie is
+ * drawn holding the camera out, its stick as long as it is held just now, for every player who sees them
+ * (camera/Selfies, client/SelfieStick).
  */
 public final class Cameras {
     /** How far a stick of each length reaches past the arm that holds it, in blocks: length 1 first. */

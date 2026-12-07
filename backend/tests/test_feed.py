@@ -90,7 +90,7 @@ def test_a_player_posts_words_alone_with_a_title_and_a_body(client):
     submit(client, player_daily_post_limit=2)
     beat(client, headers, clock=clock(4))
     assert client.post("/api/game/feed", json={"title": "Host", "body": "Says"}).status_code == 403
-    for wrong in ({"title": "", "body": "x"}, {"title": "   ", "body": "x"}, {"title": "x", "body": " \n "}, {"title": "x" * 81, "body": "x"}, {"title": "x", "body": "x" * 1001}, {"title": "x"}):
+    for wrong in ({"title": "", "body": "x"}, {"title": "   ", "body": "x"}, {"title": "x" * 81, "body": "x"}, {"title": "x", "body": "x" * 1001}, {"body": "x"}):
         assert alex.post("/api/game/feed", json=wrong).status_code == 422, wrong
     posted = alex.post("/api/game/feed", json={"title": "  Looking for   iron ", "body": "We have wheat.\n\n  Come to   the red tower. "}).json()
     assert (posted["kind"], posted["player"], posted["team_name"], posted["title"], posted["text"], posted["picture"], posted["video"], posted["day"], posted["mine"]) == (
@@ -113,6 +113,17 @@ def test_a_player_posts_words_alone_with_a_title_and_a_body(client):
     assert [item["title"] for item in alex.get("/api/game/feed").json()["items"]] == ["", "Second"] and alex.get("/api/game/feed").json()["posting"]["left_today"] == 0
     client.put("/api/game/social/freezes/Casey", json={"days": 1})
     assert "until day 5" in casey.post("/api/game/feed", json={"title": "Stopped", "body": "Cannot"}).json()["detail"]
+
+
+def test_a_post_may_be_its_title_alone(client):
+    headers = key(client)
+    alex = player(client, "Alex")
+    submit(client, player_daily_post_limit=2)
+    beat(client, headers, clock=clock(4))
+    for words in ({"title": "Peace"}, {"title": "Peace", "body": " \n "}):
+        posted = alex.post("/api/game/feed", json=words)
+        assert posted.status_code == 200 and (posted.json()["title"], posted.json()["text"], posted.json()["picture"]) == ("Peace", "", False), words
+    assert [(item["title"], item["text"]) for item in alex.get("/api/game/feed").json()["items"]] == [("Peace", ""), ("Peace", "")]
 
 
 def test_a_player_posts_only_so_many_in_a_day_and_the_host_can_stop_them(client):

@@ -109,6 +109,35 @@ public final class CameraTests {
         helper.succeed();
     }
 
+    /** How far out a player may be shown holding their camera for a selfie, of what their game asks (camera/Selfies). */
+    @GameTest(template = "empty")
+    public static void aSelfieStickIsShownNoLongerThanItIs(GameTestHelper helper) {
+        net.minecraft.world.entity.player.Player player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        helper.assertTrue(com.whileytrue.hivecraft.camera.Selfies.allowed(player, 6) == 0, "a player with no camera takes no selfie");
+        ItemStack selfie = Cameras.withLength(new ItemStack(Cameras.SELFIE_CAMERA.get()), 2);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, selfie);
+        helper.assertTrue(com.whileytrue.hivecraft.camera.Selfies.allowed(player, 6) == 6, "a stick is shown as far out as it is held");
+        helper.assertTrue(com.whileytrue.hivecraft.camera.Selfies.allowed(player, 40) == (float) Cameras.furthest(selfie), "and no further than it reaches");
+        helper.assertTrue(com.whileytrue.hivecraft.camera.Selfies.allowed(player, 0.5F) == (float) Cameras.ARM, "nor nearer than the arm");
+        helper.assertTrue(com.whileytrue.hivecraft.camera.Selfies.allowed(player, 0) == 0 && com.whileytrue.hivecraft.camera.Selfies.allowed(player, Float.NaN) == 0, "0 is no selfie");
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Cameras.SELFIE_STICK.get()));
+        helper.assertTrue(com.whileytrue.hivecraft.camera.Selfies.allowed(player, 6) == 0, "a stick with no camera takes none");
+        player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(Cameras.DIGITAL_CAMERA.get()));
+        helper.assertTrue(com.whileytrue.hivecraft.camera.Selfies.allowed(player, 6) == (float) Cameras.ARM && com.whileytrue.hivecraft.camera.Selfies.hand(player) == net.minecraft.world.InteractionHand.OFF_HAND,
+                "a camera with no stick is held at arm's length, in whichever hand has it");
+        // what is told of it goes and comes back as it was
+        io.netty.buffer.ByteBuf buffer = io.netty.buffer.Unpooled.buffer();
+        java.util.UUID who = java.util.UUID.randomUUID();
+        com.whileytrue.hivecraft.net.SelfieShownPayload.CODEC.encode(buffer, new com.whileytrue.hivecraft.net.SelfieShownPayload(who, 7));
+        com.whileytrue.hivecraft.net.SelfieShownPayload back = com.whileytrue.hivecraft.net.SelfieShownPayload.CODEC.decode(buffer);
+        helper.assertTrue(back.player().equals(who) && back.held() == 7, "what the server tells the other players is read as it was written");
+        com.whileytrue.hivecraft.camera.Selfies.shown(back);
+        helper.assertTrue(com.whileytrue.hivecraft.camera.Selfies.shown(who) == 7, "a game keeps what it was told");
+        com.whileytrue.hivecraft.camera.Selfies.shown(new com.whileytrue.hivecraft.net.SelfieShownPayload(who, 0));
+        helper.assertTrue(com.whileytrue.hivecraft.camera.Selfies.shown(who) == 0, "until it is told the selfie is over");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void aPlayerStartsWithASelfieCamera(GameTestHelper helper) {
         RandomSource random = RandomSource.create(1);

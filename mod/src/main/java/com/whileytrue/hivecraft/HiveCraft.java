@@ -93,7 +93,14 @@ public class HiveCraft {
                 })
                 .playToServer(com.whileytrue.hivecraft.net.PhotoPayload.TYPE, com.whileytrue.hivecraft.net.PhotoPayload.CODEC, (payload, context) -> {
                     if (context.player() instanceof ServerPlayer player) com.whileytrue.hivecraft.camera.Photos.piece(player, payload);
-                }));
+                })
+                // how far out a player holds their camera for a selfie, and the same told to those who see them
+                .playToServer(com.whileytrue.hivecraft.net.SelfiePayload.TYPE, com.whileytrue.hivecraft.net.SelfiePayload.CODEC, (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player) com.whileytrue.hivecraft.camera.Selfies.asked(player, payload);
+                })
+                .playToClient(com.whileytrue.hivecraft.net.SelfieShownPayload.TYPE, com.whileytrue.hivecraft.net.SelfieShownPayload.CODEC,
+                        (payload, context) -> com.whileytrue.hivecraft.camera.Selfies.shown(payload)));
+        com.whileytrue.hivecraft.camera.Selfies.register();
         NeoForge.EVENT_BUS.addListener(com.whileytrue.hivecraft.camera.Photos::left);
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
             HostSettings.applyTo(event.getServer());
@@ -134,6 +141,7 @@ public class HiveCraft {
         });
         NeoForge.EVENT_BUS.addListener(WorldStart::tick);
         com.whileytrue.hivecraft.world.Earned.register(); // experience and kills that count for the score: not a spawner's
+        com.whileytrue.hivecraft.world.Afk.register(); // who is away from their keyboard, and spared hunger meanwhile; before RecordTracker, which asks it
         com.whileytrue.hivecraft.world.RecordTracker.register(); // streaks, near misses, deaths in detail and firsts, for the app's record of the game
         com.whileytrue.hivecraft.world.GameEvents.register(); // deaths, bosses and first journeys, for the app's Events page
         NeoForge.EVENT_BUS.addListener(WorldStart::joined);

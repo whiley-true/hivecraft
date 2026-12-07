@@ -145,7 +145,7 @@ public final class Teams {
 
     public static void started(MinecraftServer server) {
         String setup = HiveWorldData.get(server).setup();
-        teams = List.copyOf(read(setup));
+        teams = List.copyOf(renamed(TeamRoster.get(server), read(setup)));
         rules = teams.isEmpty() ? NO_RULES : rules(setup);
         place(server);
         TeamAlliances.started(server);
@@ -192,6 +192,65 @@ public final class Teams {
             assign(server, member.id(), member.name(), number);
             LOGGER.info("HiveCraft: the changed setup keeps a place for {} on team {}, so they were moved to it", member.name(), number);
         });
+    }
+
+    /** The setup's teams under the names they were given in the game since, where they were given any (rename). */
+    private static List<Team> renamed(TeamRoster roster, List<Team> read) {
+        List<Team> named = new ArrayList<>();
+        for (Team team : read) {
+            String given = roster.renamed(team.number(), team.name());
+            named.add(given == null ? team : new Team(team.number(), team.id(), given, team.colourName(), team.colour(), team.hive(), team.reserved(), team.leader()));
+        }
+        return named;
+    }
+
+    /** Whether two scoreboard teams, by their names there, are one of the game's own teams (TeamBoard), and the same one:
+     *  what a player's map goes by to show them their team mates and nobody else (client/TeamRadar). No team is no match. */
+    public static boolean sameBoardTeam(String viewer, String other) {
+        return viewer != null && viewer.startsWith(TeamBoard.PREFIX) && viewer.equals(other);
+    }
+
+    /** The longest a team's name may be. */
+    public static final int NAME_LENGTH = 40;
+
+    /**
+     * Why a team cannot be given this name: a translation key, or null where it can. The name is taken as
+     * it comes, trimmed by whoever asks. No team but one of the setup's own (1 to 5) is renamed, and no two
+     * teams have one name, however it is typed.
+     */
+    public static String renameRefusal(int number, String name) {
+        if (byNumber(number) == null || number == DEFEATED) return "hivecraft.team.unknown";
+        if (name.isEmpty() || name.length() > NAME_LENGTH || name.chars().anyMatch(Character::isISOControl)) return "hivecraft.team.rename.bad";
+        for (Team other : teams) {
+            if (other.number() != number && other.name().equalsIgnoreCase(name)) return "hivecraft.team.rename.taken";
+        }
+        return null;
+    }
+
+    /**
+     * Gives a team another name, from the app (AppOrders: "rename"). It is the team's from then on wherever
+     * the game says it: the scoreboard's team, its FTB Teams party, its team chests' label, what the app is
+     * told with every heartbeat. Kept in the world (TeamRoster) with the name the setup had, so a restart
+     * does not bring the setup's back; a setup that names the team anew is followed again.
+     *
+     * @return false where renameRefusal says why not
+     */
+    public static boolean rename(MinecraftServer server, int number, String name) {
+        if (renameRefusal(number, name) != null) return false;
+        Team was = byNumber(number);
+        if (was.name().equals(name)) return true;
+        String setupName = was.name();
+        for (Team team : read(HiveWorldData.get(server).setup())) {
+            if (team.number() == number) setupName = team.name();
+        }
+        TeamRoster.get(server).rename(number, setupName, name);
+        List<Team> now = new ArrayList<>();
+        for (Team team : teams) {
+            now.add(team.number() != number ? team : new Team(team.number(), team.id(), name, team.colourName(), team.colour(), team.hive(), team.reserved(), team.leader()));
+        }
+        teams = List.copyOf(now);
+        follow(server);
+        return true;
     }
 
     /** Has this run every second, and whenever a player changes teams, in a world with teams. */
