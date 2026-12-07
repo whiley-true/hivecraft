@@ -1,9 +1,11 @@
 <script setup lang="ts">
-// A player's settings: the colours the app is shown in (kept in this browser, theme.ts), and who they are
-// logged in as, with the way out. The host has no such page: their pages have colours of their own.
-import { ref } from "vue";
+// A player's settings: the colours the app is shown in, the sidebar as they have arranged it and the warnings
+// they have asked not to see again (all kept in this browser under their own name, prefs.ts), and who they
+// are logged in as, with the way out. The host has no such page: their pages have colours of their own.
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { auth, changePassword, logOut } from "../auth";
+import { WARNINGS, prefs } from "../prefs";
 import { theme } from "../theme";
 
 const router = useRouter();
@@ -26,6 +28,18 @@ async function change() {
   }
 }
 
+// the sidebar as it came: nothing starred, every page where it was
+const arranged = computed(() => prefs.favourites.length > 0 || Object.keys(prefs.order).length > 0);
+function resetSidebar() {
+  if (!confirm("Reset the sidebar? Your favourites are taken away and every page goes back to where it was.")) return;
+  prefs.favourites = [];
+  prefs.order = {};
+}
+// a warning is shown unless it was silenced with "Don't show this again"
+function show(key: string, shown: boolean) {
+  prefs.quiet = { ...prefs.quiet, [key]: !shown };
+}
+
 async function leave() {
   await logOut();
   if (!auth.me) router.push("/login");
@@ -44,7 +58,26 @@ async function leave() {
         <label :class="{ chosen: theme === 'light' }"><input v-model="theme" type="radio" value="light" /> Light</label>
         <label :class="{ chosen: theme === 'dark' }"><input v-model="theme" type="radio" value="dark" /> Dark</label>
       </div>
-      <p class="hint">Kept in this browser.</p>
+      <p class="hint">Kept in this browser, for your login alone.</p>
+    </section>
+
+    <section class="card">
+      <h2>Sidebar</h2>
+      <div class="row-between">
+        <span>Star a page in the sidebar to keep it under Favourites; drag a page to move it within its section.</span>
+        <button type="button" class="secondary" :disabled="!arranged" @click="resetSidebar">Reset sidebar</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Warnings</h2>
+      <div class="warnings">
+        <label v-for="(what, key) in WARNINGS" :key="key">
+          <input type="checkbox" :checked="!prefs.quiet[key]" @change="show(key, ($event.target as HTMLInputElement).checked)" />
+          {{ what }}
+        </label>
+      </div>
+      <p class="hint">A ticked warning is shown each time. Unticked, it was silenced with "Don't show this again".</p>
     </section>
 
     <section class="card">
@@ -89,6 +122,20 @@ async function leave() {
 }
 .password input {
   font-size: 14px;
+}
+.warnings {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.warnings label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.warnings input {
+  accent-color: var(--accent);
+  margin: 0;
 }
 .themes {
   display: flex;

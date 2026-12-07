@@ -1,7 +1,7 @@
 """Where a player stands, for that player alone (the View Location window of the app).
 
 The game hides its coordinates everywhere else. A player who opens the window and clicks it is shown their
-own position and the block they look at, live: for the programs they write for their computers and turtles.
+own position, the way they face, the biome they stand in and the block they look at, live: for the programs they write for their computers and turtles.
 With a Nature's Compass in hand that has found its biome, they are shown where that is too: the compass's
 own line on the game's screen says only that the coordinates are here.
 
@@ -53,6 +53,8 @@ class Place(BaseModel):
     y: float = Field(description="How high their feet are.")
     z: float = Field(description="Where their feet are, south of the world's centre.")
     facing: str = Field(default="", max_length=10, description='The way they face: "north", "east", "south" or "west".')
+    yaw: float | None = Field(default=None, ge=-360, le=360, description="The way they face, in degrees, as the game counts them: 0 is south, 90 west, 180 (or -180) north, -90 east. Null from a game older than mod 2.74.0: the window's compass then points by \"facing\".")
+    biome: str = Field(default="", max_length=200, description='The id of the biome they stand in: "minecraft:cherry_grove". Empty from a game older than mod 2.74.0.')
     target: Target | None = Field(default=None, description="The block they look at, within 20 blocks; null = none.")
     compass: Compass | None = Field(default=None, description="The biome the Nature's Compass in their hand has found, and where; null = they hold none, or it has found nothing. The game writes \"Coords in HiveCraft\" where the compass wrote these.")
 
@@ -94,7 +96,7 @@ def forget() -> None:
             responses={401: {"description": "Nobody is logged in."}, 403: {"description": "Whoever is logged in is the host: only a player has a place in the game."}})
 def location(who: Login = Depends(signed_in)) -> Located:
     """For a player, about themselves alone: where they stand in the game (dimension, x, y, z, the way they
-    face), the block they look at, and the biome the Nature's Compass in their hand has found ("compass":
+    face, the biome they stand in), the block they look at, and the biome the Nature's Compass in their hand has found ("compass":
     its id, x and z; null with no compass held or nothing found), as the game said within the last three seconds. Asking is what has the
     game say it: a player who asks is "watched" for the next ten seconds, the game learns so with its next
     heartbeat (within five seconds), and then reports ten times a second (POST /api/game/locations). So the

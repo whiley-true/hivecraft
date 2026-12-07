@@ -1644,7 +1644,7 @@
           "game"
         ],
         "summary": "The game says its world is running",
-        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams); so with what each team has (\"holdings\") and the world's time and counters (\"clock\",\nGET /api/game/clock). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change), and \"frozen\" whether the\nhost has the game frozen from the app (PUT /api/game/frozen). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\"), and those whose View Location window is\nopen (\"watching\": the game then says where they are, POST /api/game/locations); and it lists the\nwaypoints set on the app's Map page (\"waypoints\"), which the game shows each player in their own map.\nIt names once the players whose maps the Map page's Refresh asked for (\"map_pull\": the game asks each\nwho is online for their changed tiles; POST /api/game/teams/{team}/map/pull).\nA game of mod 2.66.0 says which chunks each team has claimed and keeps loaded (\"claims\", when they change\nand once a minute), and takes a leader's claiming from the Map page as orders (POST /api/game/teams/{team}/claims).\nA game of mod 2.50.0 also says what each online player has done (\"stats\", for the scores) and what has\nhappened (\"events\", for the timeline). A game of mod 2.70.0 says too where each online player stands and\nevery kill they make (\"kills\"), which the app keeps for the game's record (the routes under\n/api/game/record), and is told how often the host has opened that record early (\"record_views\").",
+        "description": "For the game, every five seconds, with the pairing key as \"Authorization: Bearer <key>\". The first\nworld to send one is paired with the app. The game runs only while this answers 200; on any other\nanswer, or none, it freezes. A world with teams sends them along, each with its players, and the app\nkeeps the last it was sent (GET /api/game/teams); so with what each team has (\"holdings\") and the world's time and counters (\"clock\",\nGET /api/game/clock). A game that keeps the stamp of its setup sends that\ntoo: the answer's \"setup_current\" is false once the host has submitted a different setup in the app,\nand the game then holds everyone still until the world is restarted with the new one; \"restart\" says\nwhether it is to restart by itself (App config's restart_on_setup_change), and \"frozen\" whether the\nhost has the game frozen from the app (PUT /api/game/frozen). The answer also\nhands the game the changes to its teams asked for in the app (\"orders\"), and the game says how each\nwent with its next heartbeat (\"results\"): see the routes under /api/game/teams. It names, too, the\nplayers who said in the app that they will watch (\"spectators\"), and those whose View Location window is\nopen (\"watching\": the game then says where they are, POST /api/game/locations); and it lists the\nwaypoints set on the app's Map page (\"waypoints\"), which the game shows each player in their own map,\nwith where players died (\"deaths\") and the waystones each player has hidden (\"waystones_hidden\"); a game\nthat knows the world's waystones says them (\"waystones\") for the Map page.\nIt names once the players whose maps the Map page's Refresh asked for (\"map_pull\": the game asks each\nwho is online for their changed tiles; POST /api/game/teams/{team}/map/pull).\nA game of mod 2.66.0 says which chunks each team has claimed and keeps loaded (\"claims\", when they change\nand once a minute), and takes a leader's claiming from the Map page as orders (POST /api/game/teams/{team}/claims).\nA game of mod 2.50.0 also says what each online player has done (\"stats\", for the scores) and what has\nhappened (\"events\", for the timeline). A game of mod 2.70.0 says too where each online player stands and\nevery kill they make (\"kills\"), which the app keeps for the game's record (the routes under\n/api/game/record), and is told how often the host has opened that record early (\"record_views\").",
         "operationId": "heartbeat_api_game_heartbeat_post",
         "parameters": [
           {
@@ -2036,7 +2036,7 @@
           "game setup"
         ],
         "summary": "The game's setup in words, for anyone logged in",
-        "description": "For anyone logged in, player or host: the setup the host submitted, as the game is played by it: the\nteams, and every setting that applies, page by page, each with its value in words and what it is. This\nis the Score page's View Game Config. The world's seed is left out. Nothing is changed by asking.",
+        "description": "For anyone logged in, player or host: the setup the host submitted, as the game is played by it: the\nteams, and every setting that applies, page by page, each with its value in words and what it is. This\nis the Score page's View Game Config. A team renamed since is given by its name now, with the setup's\nname in \"was\". The world's seed is left out. Nothing is changed by asking.",
         "operationId": "setup_summary_api_game_setup_summary_get",
         "parameters": [
           {
@@ -2197,7 +2197,7 @@
           "game setup"
         ],
         "summary": "Upload a team's flag, anthem or war cry",
-        "description": "For the host: keeps a file for a team. Send the file itself as the request's body, nothing around it.\nA flag has to be the size of a Minecraft banner's face already, 20 pixels across and 40 down: the Set up\ngame page cuts and sizes the host's picture to that before it sends it. The answer's id and name go into the team in the setup, as its \"flag\", \"anthem\" or \"war_cry\" (PUT\n/api/game/setup); uploading alone changes no setup. Needs the host's login.",
+        "description": "For the host: keeps a file for a team. Send the file itself as the request's body, nothing around it.\nA flag has to be the size of a Minecraft banner's face already, 20 pixels across and 40 down: the Set up\ngame page cuts and sizes the host's picture to that before it sends it. A flag is kept in the sixteen colours of Minecraft's wool: each pixel becomes the\nwool nearest its colour, and one less than half solid becomes clear, so the file given back under the\nid can differ from the one sent (the answer's size is that of the one kept). The answer's id and name go into the team in the setup, as its \"flag\", \"anthem\" or \"war_cry\" (PUT\n/api/game/setup); uploading alone changes no setup. Needs the host's login.",
         "operationId": "upload_api_game_setup_files_put",
         "parameters": [
           {
@@ -2264,7 +2264,7 @@
             "description": "The file is larger than its kind may be."
           },
           "422": {
-            "description": "The kind is not one there is, the name is empty, or the file is not a PNG picture (flag) or an OGG sound (anthem, war cry), or a flag is not 20 by 40 pixels."
+            "description": "The kind is not one there is, the name is empty, or the file is not a PNG picture (flag) or an OGG sound (anthem, war cry), or a flag is not 20 by 40 pixels or cannot be read."
           }
         }
       }
@@ -2536,7 +2536,7 @@
           "teams"
         ],
         "summary": "Change a team's flag, anthem or war cry",
-        "description": "For the team's leader, and the host: gives the team a new flag (\"flag\": a PNG picture of 20 by 40\npixels, 512 KB at most), anthem (\"anthem\": OGG sound, 4 MB at most) or war cry (\"war_cry\": OGG sound, 1 MB\nat most), in place of the one it had. Send the file itself as the request's body, nothing around it.\nIt is the app's from then on, on the Score and Team pages; the setup is not changed, and the file the\ngame took when its world was created stays as it was.",
+        "description": "For the team's leader, and the host: gives the team a new flag (\"flag\": a PNG picture of 20 by 40\npixels, 512 KB at most), anthem (\"anthem\": OGG sound, 4 MB at most) or war cry (\"war_cry\": OGG sound, 1 MB\nat most), in place of the one it had. Send the file itself as the request's body, nothing around it.\nA flag is kept in the sixteen colours of Minecraft's wool: each pixel becomes the wool nearest its\ncolour, and one less than half solid becomes clear (the Team page shows the flag so before it sends it).\nIt is the app's from then on, on the Score and Team pages; the setup is not changed, and the file the\ngame took when its world was created stays as it was.",
         "operationId": "change_api_game_teams__team__files__kind__put",
         "parameters": [
           {
@@ -2613,7 +2613,7 @@
             "description": "The file is larger than its kind may be."
           },
           "422": {
-            "description": "The kind is not one there is, the name is empty, or the file is not a PNG picture of 20 by 40 pixels (flag) or an OGG sound (anthem, war cry)."
+            "description": "The kind is not one there is, the name is empty, or the file is not a PNG picture of 20 by 40 pixels that can be read (flag) or an OGG sound (anthem, war cry)."
           }
         }
       },
@@ -3322,6 +3322,83 @@
         }
       }
     },
+    "/api/game/teams/{team}/name": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Rename a team",
+        "description": "For the team's leader, and the host: gives the team of this number a new name, by the setup's own\nrule for one (not empty, 40 letters at most) and no other team's name, whatever its capitals. Not the\nteam of the defeated. The game renames it and says so with its next heartbeat: the teams (GET\n/api/game/teams) have the new name from then, and the timeline (GET /api/game/events) a \"rename\"\nevent. The submitted setup keeps the name the host gave: changing it there would hold the game for a\nrestart. A game whose mod does not know the order refuses it. Answers with the order, waiting.",
+        "operationId": "rename_api_game_teams__team__name_put",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Team"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamNamed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "403": {
+            "description": "Whoever is logged in may not ask for this: detail says who may."
+          },
+          "404": {
+            "description": "The game has no team of that number."
+          },
+          "409": {
+            "description": "It cannot be asked now: the game is not running, has no teams, or its setup does not allow it. detail says which."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "422": {
+            "description": "The name is empty, longer than 40 letters, or has a letter that cannot be shown."
+          }
+        }
+      }
+    },
     "/api/game/teams/{team}/alliance/offers": {
       "post": {
         "tags": [
@@ -4004,7 +4081,7 @@
           "game"
         ],
         "summary": "Where the player asking is, live",
-        "description": "For a player, about themselves alone: where they stand in the game (dimension, x, y, z, the way they\nface), the block they look at, and the biome the Nature's Compass in their hand has found (\"compass\":\nits id, x and z; null with no compass held or nothing found), as the game said within the last three seconds. Asking is what has the\ngame say it: a player who asks is \"watched\" for the next ten seconds, the game learns so with its next\nheartbeat (within five seconds), and then reports ten times a second (POST /api/game/locations). So the\nView Location window asks this ten times a second while it is open, gets null at first, and the\nposition from then on. Null too while the game is not running or the player is not in it. Nobody's\nposition is given to anyone else, and none is kept.",
+        "description": "For a player, about themselves alone: where they stand in the game (dimension, x, y, z, the way they\nface, the biome they stand in), the block they look at, and the biome the Nature's Compass in their hand has found (\"compass\":\nits id, x and z; null with no compass held or nothing found), as the game said within the last three seconds. Asking is what has the\ngame say it: a player who asks is \"watched\" for the next ten seconds, the game learns so with its next\nheartbeat (within five seconds), and then reports ten times a second (POST /api/game/locations). So the\nView Location window asks this ten times a second while it is open, gets null at first, and the\nposition from then on. Null too while the game is not running or the player is not in it. Nobody's\nposition is given to anyone else, and none is kept.",
         "operationId": "location_api_game_location_get",
         "parameters": [
           {
@@ -4605,7 +4682,7 @@
           "maps"
         ],
         "summary": "Fetch the map of every player of a team now",
-        "description": "For the players of the team of this number, and the host: has the game ask every player of the team\nwho is online for the tiles of their map that changed, at once, where it would ask one of them a minute\nin turn. This is the Map page's Refresh. The game hears with its next heartbeat (within five seconds:\nthe answer's \"map_pull\"), each player's game sends its tiles, and they are in the team's map\n(GET /api/game/teams/{team}/map) as they come in, most within a quarter of a minute. A player who is\nnot in the game is not asked, and what they brought stays as it is. A team is asked once a minute at\nmost: asked sooner, nothing is done, and \"again_in\" says how long is left. Changes nothing in the\ndatabase.",
+        "description": "For the players of the team of this number, and the host: has the game ask every player of the team\nwho is online for the tiles of their map that changed, at once, where it would ask one of them a minute\nin turn. This is the Map page's Refresh. The game hears with its next heartbeat (within five seconds:\nthe answer's \"map_pull\"), each player's game sends its tiles, and they are in the team's map\n(GET /api/game/teams/{team}/map) as they come in, most within a quarter of a minute. A player who is\nnot in the game is not asked, and what they brought stays as it is. A team is asked once a minute at\nmost, whoever of it asks: asked sooner, nothing is done and the answer is a 429, whose Retry-After\nheader says how many seconds are left. \"again_in\" says how long until it may be asked again. Changes\nnothing in the database.",
         "operationId": "pull_team_map_api_game_teams__team__map_pull_post",
         "parameters": [
           {
@@ -4659,6 +4736,9 @@
           },
           "409": {
             "description": "The game is not running: there is nobody to ask."
+          },
+          "429": {
+            "description": "The team was asked less than a minute ago. The Retry-After header says how many seconds are left, and detail says so in words."
           },
           "422": {
             "description": "Validation Error",
@@ -4947,8 +5027,8 @@
         "tags": [
           "maps"
         ],
-        "summary": "The waypoints the one asking may see",
-        "description": "For a player: their own personal waypoints and those of the team they are on now, in the world the\napp is paired with. For the host: every team's, and nobody's personal ones. None while no world is\npaired.",
+        "summary": "The waypoints the one asking may see, with their categories, waystones and deaths",
+        "description": "For a player: their own personal waypoints, those of the team they are on now and the global ones,\nin the world the app is paired with; their categories (their own, and their team's with its two built\nin); the waystones they or their team have found in the game; where their team's players died; and\nwhat they have chosen to see of all that (\"view\": what is hidden is still listed, so it can be shown\nagain). For the host: every team's waypoints and the global ones, nobody's personal ones, every team's\ncategories and every waystone, and no deaths. Nothing while no world is paired.",
         "operationId": "waypoints_api_game_waypoints_get",
         "parameters": [
           {
@@ -5001,8 +5081,8 @@
         "tags": [
           "maps"
         ],
-        "summary": "Set a waypoint, for oneself or one's team",
-        "description": "For a player: marks a block of the map with a name and a colour, for themself (\"personal\") or for\neveryone on the team they are on (\"team\"). The place must be on the map the app shows them: a tile of\ntheir team's map covers it, or of their own while they are on no team. So a waypoint is only ever set on\nwhat has been explored. A player keeps 100 at most for themself, and a team 100. The game shows it in\nthe JourneyMap of whoever it is for, within a few seconds while they are playing.",
+        "summary": "Set a waypoint, for oneself, one's team or everyone",
+        "description": "For a player: marks a block of the map with a name, a colour and an icon, for themself (\"personal\"),\nfor everyone on the team they are on (\"team\") or for every player (\"global\"). The place must be on the\nmap the app shows them: a tile of their team's map covers it, or of their own while they are on no team.\nSo a waypoint is only ever set on what has been explored. It may be put in a category: one of the\nplayer's own for a personal waypoint, one of the team's for a team's. A player keeps 100 at most for\nthemself and 20 global ones, and a team 100. The game shows it in the JourneyMap of whoever it is for,\nwithin a few seconds while they are playing.",
         "operationId": "set_waypoint_api_game_waypoints_post",
         "parameters": [
           {
@@ -5053,7 +5133,7 @@
             "description": "The host is on no team and sets no waypoints."
           },
           "409": {
-            "description": "It cannot be set: no world is paired, the player is on no team (for a team's), the place is not on the map shown to them, or there are 100 already. detail says which."
+            "description": "It cannot be set: no world is paired, the player is on no team (for a team's), the place is not on the map shown to them, the category is not one it can be in, or there are as many already as there may be (100 of one's own, 100 of a team's, 20 global ones of one's own). detail says which."
           },
           "422": {
             "description": "Validation Error",
@@ -5069,12 +5149,94 @@
       }
     },
     "/api/game/waypoints/{number}": {
+      "patch": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Rename a waypoint, or change its colour, icon, category or whom it is for",
+        "description": "For a player: changes what is given of a waypoint, and keeps the rest. A personal or global one is\nchanged by its maker; a team's by anyone on that team now. Whom it is for (\"scope\") is changed only by\nits maker: made the team's it belongs to the team they are on now, and made global every player sees\nit. Its category must fit whom it is for (one of its maker's own for a personal one, one of the team's\nfor a team's, none for a global one); when whom it is for changes and no category is given, it is in\nnone. One that the asker may not see is answered as if it were not there. The game shows the change\nwithin a few seconds.",
+        "operationId": "change_waypoint_api_game_waypoints__number__patch",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Changed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaypointOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "403": {
+            "description": "It is not theirs to change."
+          },
+          "404": {
+            "description": "There is no such waypoint."
+          },
+          "409": {
+            "description": "It cannot be changed so: the player is on no team (for a team's), the category is not one it can be in, or there are as many of that sort already as there may be. detail says which."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "maps"
         ],
         "summary": "Delete a waypoint",
-        "description": "A personal waypoint is deleted by the player who set it; a team's by anyone on that team now, or the\nhost. One that the asker may not see is answered as if it were not there.",
+        "description": "A personal waypoint is deleted by the player who set it; a team's by anyone on that team now, or the\nhost; a global one by the player who set it, or the host. One that the asker may not see is answered\nas if it were not there.",
         "operationId": "delete_waypoint_api_game_waypoints__number__delete",
         "parameters": [
           {
@@ -5139,13 +5301,303 @@
         }
       }
     },
+    "/api/game/waypoints/categories": {
+      "post": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Make a category for waypoints, one's own or one's team's",
+        "description": "For a player: makes a category to put waypoints in. \"personal\" is the player's own, for their\npersonal waypoints: 8 at most. \"team\" is their team's, for its waypoints, and only the team's leader\nmakes one: a team has 6 at most, and two of those are built in (Waystones and Deaths), so 4 of its\nown.",
+        "operationId": "make_category_api_game_waypoints_categories_post",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCategory"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "403": {
+            "description": "The host makes none; a team's is made by its leader."
+          },
+          "409": {
+            "description": "It cannot be made: no world is paired, there is one of that name already, or there are as many already as there may be (8 of one's own; 6 of a team's, its two built in among them). detail says which."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/waypoints/categories/{number}": {
+      "patch": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Rename a category",
+        "description": "For the player whose category it is, or the leader of the team whose it is: gives it another name.\nThe waypoints in it stay in it. A team's two built in (Waystones and Deaths) are not renamed.",
+        "operationId": "rename_category_api_game_waypoints_categories__number__patch",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Renamed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "403": {
+            "description": "It is a team's, and the one asking does not lead the team."
+          },
+          "404": {
+            "description": "The one asking has no such category. The two built in have no number, and are never changed."
+          },
+          "409": {
+            "description": "There is one of that name already."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Delete a category",
+        "description": "For the player whose category it is, or the leader of the team whose it is: the category goes, and\nthe waypoints that were in it are kept, in none. A team's two built in (Waystones and Deaths) are not\ndeleted: each player hides them from their own view (PUT /api/game/waypoints/view).",
+        "operationId": "delete_category_api_game_waypoints_categories__number__delete",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          },
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "403": {
+            "description": "It is a team's, and the one asking does not lead the team."
+          },
+          "404": {
+            "description": "The one asking has no such category. The two built in have no number, and are never changed."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/waypoints/view": {
+      "put": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Choose what one sees on the map: what is hidden, and whose deaths",
+        "description": "For a player: what they see on the map, in place of what they chose before. Waypoints and waystones\nare hidden one by one, or a whole category at once (its key: \"c\" and its number, \"waystones\",\n\"deaths\"); the deaths shown are everyone's on the team (deaths_players null) or those of the players\nnamed, with or without when each was. The Map page hides what is hidden, and so does the game: within\na few seconds the player's own JourneyMap no longer shows it, on its map or on screen. Hidden things\nstay listed (GET /api/game/waypoints), to be shown again.",
+        "operationId": "choose_view_api_game_waypoints_view_put",
+        "parameters": [
+          {
+            "name": "hc_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hc Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/View"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/View"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is logged in."
+          },
+          "503": {
+            "description": "The database is not answering."
+          },
+          "403": {
+            "description": "The host has no view of their own."
+          },
+          "409": {
+            "description": "The app is paired with no world."
+          },
+          "422": {
+            "description": "A category's key is not one, or a list is too long."
+          }
+        }
+      }
+    },
     "/api/game/scores": {
       "get": {
         "tags": [
           "scores"
         ],
         "summary": "Every team's score, and what it is made of",
-        "description": "For anyone logged in, player or host: each team's score now and its parts (experience earned, hive, combat),\neach part with what was counted and the points that is worth. Worked out from what the game last sent:\nwho is on which team, what each hive has, and what each player has done.",
+        "description": "For anyone logged in, player or host: each team's score now and its parts (experience earned, hive, combat),\neach part with what was counted and the points that is worth, and each of its players with what they\nhave brought it. Worked out from what the game last sent:\nwho is on which team, what each hive has, and what each player has done.",
         "operationId": "scores_api_game_scores_get",
         "parameters": [
           {
@@ -5257,7 +5709,7 @@
           "events"
         ],
         "summary": "What has happened in the game",
-        "description": "For anyone logged in, player or host: the timeline of the paired world, the newest first, each event\nwith the day and time of the world it happened at. The same for every team: the game beginning, deaths, bosses killed, first journeys to the Nether and the End, lunar events, hives founded,\nmodules fitted, alliances, teams out of the game, and the teams' own declarations. None says where\nanything is. Empty while no world is paired.",
+        "description": "For anyone logged in, player or host: the timeline of the paired world, the newest first, each event\nwith the day and time of the world it happened at. The same for every team, but for the names in a death: the game beginning, deaths, players killed by players, bosses killed, first journeys to the Nether and the End, lunar events, hives founded,\nmodules fitted, alliances, teams out of the game, teams renamed, and the teams' own declarations. None says where\nanything is. A death names nobody and no team: \"A Player died\", or \"A Player died at the hands of\nanother Player\" (kind \"kill\"). With \"team\", only what is about that one team, of the same events:\nanyone may ask for any team's, and its own players and the host are told there who of the team died\n(not who killed them, unless one of the team did) and who of the team killed (not whom). Empty while\nno world is paired.",
         "operationId": "events_api_game_events_get",
         "parameters": [
           {
@@ -5291,6 +5743,25 @@
               "title": "Limit"
             },
             "description": "How many at most."
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the events about the team of this number: its players' deaths, kills and journeys, its hive, its alliances, its declarations. Its deaths and kills name its players only to that team's own players and the host. Left out: every team's, and the ones about no team.",
+              "title": "Team"
+            },
+            "description": "Only the events about the team of this number: its players' deaths, kills and journeys, its hive, its alliances, its declarations. Its deaths and kills name its players only to that team's own players and the host. Left out: every team's, and the ones about no team."
           },
           {
             "name": "hc_session",
@@ -6216,7 +6687,7 @@
           "social"
         ],
         "summary": "Post words to the feed: a title and a body",
-        "description": "For a player: a text post, a title and a body with no photo, put on the feed for every team to see\nunder their name, the team they are on, and the day and time of the world. It counts as one of the\nplayer's posts for today, as a photo does, and goes on counting if it is deleted.",
+        "description": "For a player: a text post, a title and a body with no photo, put on the feed for every team to see\nunder their name, the team they are on, and the day and time of the world. The body may be left\nempty: the title alone is a post. It counts as one of the player's posts for today, as a photo does,\nand goes on counting if it is deleted.",
         "operationId": "post_words_api_game_feed_post",
         "parameters": [
           {
@@ -6264,7 +6735,7 @@
             "description": "detail says why not: no world is paired, your posts for today are made, or the host has stopped you posting."
           },
           "422": {
-            "description": "The title or the body is empty, or too long (80 and 1000 letters)."
+            "description": "The title is empty, or the title or the body is too long (80 and 1000 letters)."
           },
           "401": {
             "description": "Nobody is logged in."
@@ -8793,7 +9264,7 @@
             },
             "type": "array",
             "title": "Orders",
-            "description": "The changes asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has \"id\" and \"kind\", and by kind: \"move\" (player, team, by: \"host\" or \"player\"), \"spectate\" (player), \"leader\" (team, player), \"ally_offer\" (team, to), \"ally_withdraw\" (team, to: the offer the team made that one is taken back), \"ally_leave\" (team), \"ally_set\" (team, alliance: a name, or null for none), \"defeat\" (team), \"restore\" (team); and a setting of the world changed in the app (PUT /api/game/settings): \"setting\" (setting: its id, value: the number it is now, 0 for off). The game carries each out by its own rules and says how it went in \"results\" of its next heartbeat; one is handed over again until then, so the game carries out an id once.",
+            "description": "The changes asked for in the app and not yet answered (the routes under /api/game/teams), oldest first. Each has \"id\" and \"kind\", and by kind: \"move\" (player, team, by: \"host\" or \"player\"), \"spectate\" (player), \"leader\" (team, player), \"ally_offer\" (team, to), \"ally_withdraw\" (team, to: the offer the team made that one is taken back), \"ally_leave\" (team), \"ally_set\" (team, alliance: a name, or null for none), \"defeat\" (team), \"restore\" (team), \"rename\" (team, name: what the team is called from now on; a game whose mod does not know the order refuses it); and a setting of the world changed in the app (PUT /api/game/settings): \"setting\" (setting: its id, value: the number it is now, 0 for off). The game carries each out by its own rules and says how it went in \"results\" of its next heartbeat; one is handed over again until then, so the game carries out an id once.",
             "default": []
           },
           "spectators": {
@@ -8842,8 +9313,30 @@
             },
             "type": "array",
             "title": "Waypoints",
-            "description": "Every waypoint set on the app's Map page in this world (the routes under /api/game/waypoints): \"id\", \"name\", \"rgb\" (its colour, as one number), \"dimension\" (as the map names it: \"overworld\"), \"x\", \"z\", \"scope\" (\"personal\" or \"team\"), \"owner\" (its maker's Minecraft name in lower case) and \"team\" (the team's number, or null). The game shows each player their own personal ones and their team's, in their own JourneyMap. Since mod 2.43.0.",
+            "description": "Every waypoint set on the app's Map page in this world (the routes under /api/game/waypoints): \"id\", \"name\", \"rgb\" (its colour, as one number), \"dimension\" (as the map names it: \"overworld\"), \"x\", \"z\", \"scope\" (\"personal\", \"team\" or \"global\": a global one is every player's), \"owner\" (its maker's Minecraft name in lower case), \"team\" (the team's number, or null), \"icon\" (pin, house, mine, skull, star, flag, portal or chest), \"category\" (the name of the category it is in, or null) and \"hidden_for\" (the Minecraft names, in lower case, of the players who have hidden it on the Map page, by itself or with its category: it is not shown in their JourneyMap, on its map or on screen). The game shows each player their own personal ones, their team's and the global ones, in their own JourneyMap. Since mod 2.43.0; \"global\", \"icon\", \"category\" and \"hidden_for\" are not read by a mod yet.",
             "default": []
+          },
+          "deaths": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Deaths",
+            "description": "Where players died, for the game to show as waypoints in JourneyMap, as each player has chosen on the Map page (PUT /api/game/waypoints/view): the latest 200 of the world at most, each with \"id\", \"player\" (who died), \"dimension\" (as the game said it), \"x\", \"y\", \"z\", \"name\" (the label: who died), \"name_stamped\" (the label with when it was: \"Alex (Day 3, 14:20)\"), \"show_to\" (the Minecraft names, in lower case, of the players it is shown to: those on the dead player's team who have not hidden it) and \"stamped_for\" (those of them shown the label with when). One shown to nobody is left out. Not read by a mod yet.",
+            "default": []
+          },
+          "waystones_hidden": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Waystones Hidden",
+            "description": "The waystones each player has hidden on the Map page, by Minecraft name in lower case: the ids of the heartbeat's \"waystones\". The game hides those waystones' waypoints in that player's JourneyMap. A player who has hidden none is left out. Not read by a mod yet.",
+            "default": {}
           },
           "record_views": {
             "type": "integer",
@@ -9049,6 +9542,139 @@
           "components"
         ],
         "title": "Casing"
+      },
+      "CategoryOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "What it is hidden by (PUT /api/game/waypoints/view): \"c\" and its number, or \"waystones\" or \"deaths\" for the two built in."
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id",
+            "description": "Its number, to rename and delete it by; null for the two built in."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What it is called."
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope",
+            "description": "\"personal\": the asker's own; \"team\": their team's."
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team",
+            "description": "The number of the team it belongs to; null for a personal one."
+          },
+          "built_in": {
+            "type": "boolean",
+            "title": "Built In",
+            "description": "Whether it is one of a team's two that cannot be renamed or deleted, only hidden: Waystones and Deaths."
+          },
+          "may_edit": {
+            "type": "boolean",
+            "title": "May Edit",
+            "description": "Whether the one asking may rename and delete it: its maker for a personal one, the team's leader for a team's; nobody for the two built in."
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "id",
+          "name",
+          "scope",
+          "team",
+          "built_in",
+          "may_edit"
+        ],
+        "title": "CategoryOut"
+      },
+      "Changed": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "What it is called now. Left out, its name is kept."
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(personal|team|global)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope",
+            "description": "Whom it is for now: \"personal\", \"team\" or \"global\". Only its maker changes this. Left out, it is kept."
+          },
+          "colour": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour",
+            "description": "Its colour now. Left out, it is kept."
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon",
+            "description": "Its icon now. Left out, it is kept."
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category",
+            "description": "The number of the category it is put in now; null takes it out of its category. Left out, it is kept, unless whom the waypoint is for changes: it is then in none."
+          }
+        },
+        "type": "object",
+        "title": "Changed"
       },
       "ChangedHostLogin": {
         "properties": {
@@ -9667,6 +10293,77 @@
         ],
         "title": "Counts"
       },
+      "DeathOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The number of the event that told it."
+          },
+          "player": {
+            "type": "string",
+            "title": "Player",
+            "description": "The Minecraft name of the player who died."
+          },
+          "dimension": {
+            "type": "string",
+            "title": "Dimension",
+            "description": "The dimension they died in, as the map names it: \"overworld\"."
+          },
+          "x": {
+            "type": "integer",
+            "title": "X",
+            "description": "The block's x."
+          },
+          "z": {
+            "type": "integer",
+            "title": "Z",
+            "description": "The block's z."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "When it happened."
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day",
+            "description": "The day of the world it happened on; null where the game had not said."
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time",
+            "description": "The ticks into that day: 0 is six in the morning."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "player",
+          "dimension",
+          "x",
+          "z",
+          "at",
+          "day",
+          "time"
+        ],
+        "title": "DeathOut"
+      },
       "DeclarationOut": {
         "properties": {
           "id": {
@@ -9841,12 +10538,12 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "\"death\", \"boss\", \"travel\", \"lunar\" (from the game); \"start\", \"hive\", \"module\", \"alliance\", \"defeat\", \"difficulty\" (seen by the app); \"declaration\" (a team's)."
+            "description": "\"death\", \"kill\" (a death at the hands of another player), \"boss\", \"travel\", \"lunar\" (from the game); \"start\", \"hive\", \"module\", \"alliance\", \"defeat\", \"difficulty\", \"rename\" (a team has a new name) (seen by the app); \"declaration\" (a team's)."
           },
           "text": {
             "type": "string",
             "title": "Text",
-            "description": "The line to show."
+            "description": "The line to show. A death or a kill names only whom whoever asks may know: \"A Player died\", \"A Player died at the hands of another Player\", \"Alex was killed by a player of another team\", \"Blaze killed a player of another team\"."
           },
           "team": {
             "anyOf": [
@@ -9858,7 +10555,7 @@
               }
             ],
             "title": "Team",
-            "description": "The number of the team it is about, where the app knows."
+            "description": "The number of the team it is about, where the app knows. Null for a death or a kill that names nobody."
           },
           "player": {
             "anyOf": [
@@ -9870,7 +10567,7 @@
               }
             ],
             "title": "Player",
-            "description": "The Minecraft name of the player it is about."
+            "description": "The Minecraft name of the player it is about: for a death who died, for a kill told to the killer's team who killed. Null where the line names nobody."
           },
           "day": {
             "anyOf": [
@@ -10852,6 +11549,23 @@
             "title": "Results",
             "description": "How the orders an earlier answer handed the game went (teams.py). The game sends each until a heartbeat carrying it is answered.",
             "default": []
+          },
+          "waystones": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waystones",
+            "description": "Every waystone of the world (the Waystones mod), for the Map page (GET /api/game/waypoints): each with \"id\" (its own, as Waystones gives it), \"name\", \"dimension\" (\"minecraft:overworld\"), \"x\", \"y\", \"z\", \"global\" (whether it is a global waystone, which every player has) and \"known_by\" (the Minecraft names of the players who have found it). A player is shown the global ones and those they or anyone on their team has found. Sent when they change and once a minute, not with every heartbeat: left out, what the app has is kept. One that cannot be read is passed over. No mod sends it yet."
           }
         },
         "type": "object",
@@ -11727,7 +12441,7 @@
                 "type": "null"
               }
             ],
-            "description": "The team's flag, a PNG picture of 20 by 40 pixels; null = it has none."
+            "description": "The team's flag, a PNG picture of 20 by 40 pixels in the colours of Minecraft's wool; null = it has none."
           },
           "anthem": {
             "anyOf": [
@@ -12409,6 +13123,29 @@
         ],
         "title": "New"
       },
+      "NewCategory": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 24,
+            "minLength": 1,
+            "title": "Name",
+            "description": "What it is called."
+          },
+          "scope": {
+            "type": "string",
+            "pattern": "^(personal|team)$",
+            "title": "Scope",
+            "description": "\"personal\": the maker's own, for their personal waypoints; \"team\": their team's, which only its leader makes.",
+            "default": "personal"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "NewCategory"
+      },
       "NewHost": {
         "properties": {
           "username": {
@@ -12480,15 +13217,33 @@
           },
           "scope": {
             "type": "string",
-            "pattern": "^(personal|team)$",
+            "pattern": "^(personal|team|global)$",
             "title": "Scope",
-            "description": "\"personal\": the maker's alone; \"team\": for everyone on the maker's team."
+            "description": "\"personal\": the maker's alone; \"team\": for everyone on the maker's team; \"global\": for every player."
           },
           "colour": {
             "type": "string",
             "title": "Colour",
             "description": "Its colour on the map: red, orange, yellow, green, aqua, blue, purple or white.",
             "default": "red"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon",
+            "description": "Its icon on the map: pin, house, mine, skull, star, flag, portal or chest.",
+            "default": "pin"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category",
+            "description": "The number of the category it is put in: one of the maker's own for a personal waypoint, one of the team's for a team's. Null = none; a global waypoint has none."
           },
           "dimension": {
             "type": "string",
@@ -12613,7 +13368,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What was asked: \"move\", \"spectate\", \"leader\", \"ally_offer\", \"ally_withdraw\", \"ally_leave\", \"ally_set\", \"defeat\" or \"restore\"; \"claim\", \"unclaim\", \"load\" or \"unload\", chunks claimed or kept loaded from the Map page (POST /api/game/teams/{team}/claims); or \"setting\", a setting of the world changed by the host (PUT /api/game/settings)."
+            "description": "What was asked: \"move\", \"spectate\", \"leader\", \"ally_offer\", \"ally_withdraw\", \"ally_leave\", \"ally_set\", \"defeat\" or \"restore\"; \"rename\", the new name of a team (PUT /api/game/teams/{team}/name); \"claim\", \"unclaim\", \"load\" or \"unload\", chunks claimed or kept loaded from the Map page (POST /api/game/teams/{team}/claims); or \"setting\", a setting of the world changed by the host (PUT /api/game/settings)."
           },
           "status": {
             "type": "string",
@@ -12940,6 +13695,27 @@
             "description": "The way they face: \"north\", \"east\", \"south\" or \"west\".",
             "default": ""
           },
+          "yaw": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 360.0,
+                "minimum": -360.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yaw",
+            "description": "The way they face, in degrees, as the game counts them: 0 is south, 90 west, 180 (or -180) north, -90 east. Null from a game older than mod 2.74.0: the window's compass then points by \"facing\"."
+          },
+          "biome": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Biome",
+            "description": "The id of the biome they stand in: \"minecraft:cherry_grove\". Empty from a game older than mod 2.74.0.",
+            "default": ""
+          },
           "target": {
             "anyOf": [
               {
@@ -13217,6 +13993,27 @@
             "description": "The way they face: \"north\", \"east\", \"south\" or \"west\".",
             "default": ""
           },
+          "yaw": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 360.0,
+                "minimum": -360.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yaw",
+            "description": "The way they face, in degrees, as the game counts them: 0 is south, 90 west, 180 (or -180) north, -90 east. Null from a game older than mod 2.74.0: the window's compass then points by \"facing\"."
+          },
+          "biome": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Biome",
+            "description": "The id of the biome they stand in: \"minecraft:cherry_grove\". Empty from a game older than mod 2.74.0.",
+            "default": ""
+          },
           "target": {
             "anyOf": [
               {
@@ -13255,6 +14052,31 @@
           "name"
         ],
         "title": "PlayerPlace"
+      },
+      "PlayerScore": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The player's Minecraft id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "points": {
+            "type": "integer",
+            "title": "Points",
+            "description": "What the player has brought their team: a point for every ten experience points they have earned, and their combat points (kills, less deaths). The hive's points are the team's alone."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "points"
+        ],
+        "title": "PlayerScore"
       },
       "Point": {
         "properties": {
@@ -13480,18 +14302,13 @@
       },
       "Pulled": {
         "properties": {
-          "asked": {
-            "type": "boolean",
-            "title": "Asked",
-            "description": "Whether the team's players are being asked now. False = they were asked less than a minute ago, and are not asked again yet."
-          },
           "players": {
             "items": {
               "type": "string"
             },
             "type": "array",
             "title": "Players",
-            "description": "The team's players the game is told to ask, by Minecraft name: each who is online is asked. Empty when not asked."
+            "description": "The team's players the game is told to ask, by Minecraft name: each who is online is asked."
           },
           "again_in": {
             "type": "integer",
@@ -13501,7 +14318,6 @@
         },
         "type": "object",
         "required": [
-          "asked",
           "players",
           "again_in"
         ],
@@ -13688,6 +14504,22 @@
           "status"
         ],
         "title": "Removed"
+      },
+      "Renamed": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 24,
+            "minLength": 1,
+            "title": "Name",
+            "description": "What it is called now."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Renamed"
       },
       "Roster": {
         "properties": {
@@ -14531,7 +15363,20 @@
         "properties": {
           "name": {
             "type": "string",
-            "title": "Name"
+            "title": "Name",
+            "description": "What the team is called now: the name the game last sent, which the team's leader may have changed since the setup was submitted."
+          },
+          "was": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Was",
+            "description": "The name the setup gave it, where the team has been renamed since; null = it has the setup's name."
           },
           "colour": {
             "type": "string",
@@ -14737,6 +15582,22 @@
         ],
         "title": "TeamMap"
       },
+      "TeamNamed": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name",
+            "description": "What the team is to be called: 40 letters at most, as in the setup. Spaces around it are dropped."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TeamNamed"
+      },
       "TeamNumbered": {
         "properties": {
           "team": {
@@ -14785,6 +15646,15 @@
             },
             "type": "array",
             "title": "Parts"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerScore"
+            },
+            "type": "array",
+            "title": "Players",
+            "description": "Each player the game has on the team now, with what they have brought it, the most first. A player the game has said nothing of has 0.",
+            "default": []
           }
         },
         "type": "object",
@@ -14992,6 +15862,64 @@
         ],
         "title": "ValidationError"
       },
+      "View": {
+        "properties": {
+          "hidden_waypoints": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Hidden Waypoints",
+            "description": "The numbers of the waypoints the player has hidden, one by one.",
+            "default": []
+          },
+          "hidden_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Hidden Categories",
+            "description": "The categories hidden, each by its key (\"c12\", \"waystones\", \"deaths\"): everything in one is hidden.",
+            "default": []
+          },
+          "hidden_waystones": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Hidden Waystones",
+            "description": "The ids of the waystones hidden, one by one.",
+            "default": []
+          },
+          "deaths_players": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deaths Players",
+            "description": "Whose deaths are shown, by Minecraft name: null = everyone's on the team; an empty list = nobody's. It decides nothing while the Deaths category is hidden."
+          },
+          "deaths_stamps": {
+            "type": "boolean",
+            "title": "Deaths Stamps",
+            "description": "Whether a death's label says when it was, after who died.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "View"
+      },
       "Vote-Input": {
         "properties": {
           "yes": {
@@ -15154,7 +16082,7 @@
           "id": {
             "type": "integer",
             "title": "Id",
-            "description": "Its number, to delete it by."
+            "description": "Its number, to change and delete it by."
           },
           "name": {
             "type": "string",
@@ -15164,7 +16092,7 @@
           "scope": {
             "type": "string",
             "title": "Scope",
-            "description": "\"personal\" or \"team\"."
+            "description": "\"personal\", \"team\" or \"global\"."
           },
           "team": {
             "anyOf": [
@@ -15176,7 +16104,7 @@
               }
             ],
             "title": "Team",
-            "description": "The number of the team it belongs to; null for a personal one."
+            "description": "The number of the team it belongs to; null for a personal or global one."
           },
           "made_by": {
             "type": "string",
@@ -15187,6 +16115,23 @@
             "type": "string",
             "title": "Colour",
             "description": "Its colour on the map."
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon",
+            "description": "Its icon on the map: pin, house, mine, skull, star, flag, portal or chest."
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category",
+            "description": "The number of the category it is in; null = none."
           },
           "dimension": {
             "type": "string",
@@ -15208,6 +16153,21 @@
             "format": "date-time",
             "title": "Created At",
             "description": "When it was set."
+          },
+          "may_edit": {
+            "type": "boolean",
+            "title": "May Edit",
+            "description": "Whether the one asking may rename it and change its colour, icon and category: its maker for a personal or global one, anyone on the team for a team's."
+          },
+          "may_move": {
+            "type": "boolean",
+            "title": "May Move",
+            "description": "Whether the one asking may change whom it is for: its maker."
+          },
+          "may_delete": {
+            "type": "boolean",
+            "title": "May Delete",
+            "description": "Whether the one asking may delete it: whoever may change it, and the host for a team's or a global one."
           }
         },
         "type": "object",
@@ -15218,10 +16178,15 @@
           "team",
           "made_by",
           "colour",
+          "icon",
+          "category",
           "dimension",
           "x",
           "z",
-          "created_at"
+          "created_at",
+          "may_edit",
+          "may_move",
+          "may_delete"
         ],
         "title": "WaypointOut"
       },
@@ -15233,14 +16198,105 @@
             },
             "type": "array",
             "title": "Waypoints",
-            "description": "The waypoints the one asking may see, oldest first."
+            "description": "The waypoints the one asking may see, oldest first, those they have hidden too."
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryOut"
+            },
+            "type": "array",
+            "title": "Categories",
+            "description": "The categories the one asking has: their own, then their team's with its two built in. The host is given every team's."
+          },
+          "waystones": {
+            "items": {
+              "$ref": "#/components/schemas/WaystoneOut"
+            },
+            "type": "array",
+            "title": "Waystones",
+            "description": "The waystones the one asking has: the global ones, and those they or anyone on their team has found in the game. Empty until the game says them (a mod that sends \"waystones\")."
+          },
+          "deaths": {
+            "items": {
+              "$ref": "#/components/schemas/DeathOut"
+            },
+            "type": "array",
+            "title": "Deaths",
+            "description": "Where the players of the asker's team died (their own alone, on no team), the latest 200 of the world at most, oldest first. None for the host."
+          },
+          "view": {
+            "$ref": "#/components/schemas/View",
+            "description": "What the one asking has chosen to see."
+          },
+          "may_set_team_categories": {
+            "type": "boolean",
+            "title": "May Set Team Categories",
+            "description": "Whether the one asking may make, rename and delete their team's categories: they lead it."
+          },
+          "icons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Icons",
+            "description": "The icons a waypoint may have."
           }
         },
         "type": "object",
         "required": [
-          "waypoints"
+          "waypoints",
+          "categories",
+          "waystones",
+          "deaths",
+          "view",
+          "may_set_team_categories",
+          "icons"
         ],
         "title": "Waypoints"
+      },
+      "WaystoneOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Its own id, as the game gave it: it is hidden by this."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "What it is called in the game."
+          },
+          "dimension": {
+            "type": "string",
+            "title": "Dimension",
+            "description": "The dimension it is in, as the map names it: \"overworld\"."
+          },
+          "x": {
+            "type": "integer",
+            "title": "X",
+            "description": "The block's x."
+          },
+          "z": {
+            "type": "integer",
+            "title": "Z",
+            "description": "The block's z."
+          },
+          "everyones": {
+            "type": "boolean",
+            "title": "Everyones",
+            "description": "Whether it is a global waystone: every player has it, found or not."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "dimension",
+          "x",
+          "z",
+          "everyones"
+        ],
+        "title": "WaystoneOut"
       },
       "Weighed": {
         "properties": {
@@ -15452,15 +16508,14 @@
           "body": {
             "type": "string",
             "maxLength": 1000,
-            "minLength": 1,
             "title": "Body",
-            "description": "What it says: 1000 letters at most. Line breaks are kept."
+            "description": "What it says, where it says more than its title: 1000 letters at most. Line breaks are kept. It may be left out, or empty.",
+            "default": ""
           }
         },
         "type": "object",
         "required": [
-          "title",
-          "body"
+          "title"
         ],
         "title": "Words"
       },

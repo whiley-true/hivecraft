@@ -52,7 +52,7 @@ class LookFile(BaseModel):
 
 class Look(BaseModel):
     team: int = Field(description="The team's number; 0 = the team of the defeated.")
-    flag: LookFile | None = Field(description="The team's flag, a PNG picture of 20 by 40 pixels; null = it has none.")
+    flag: LookFile | None = Field(description="The team's flag, a PNG picture of 20 by 40 pixels in the colours of Minecraft's wool; null = it has none.")
     anthem: LookFile | None = Field(description="Its anthem, an OGG sound; null = it has none.")
     war_cry: LookFile | None = Field(description="Its war cry, an OGG sound; null = it has none.")
     may_change: bool = Field(description="Whether the one asking may change them: the team's leader, or the host. Never for the team of the defeated.")
@@ -156,12 +156,14 @@ def look_file(team: int, kind: str, db: Session = Depends(session), who: Login =
 
 @router.put("/{team}/files/{kind}", response_model=Look, summary="Change a team's flag, anthem or war cry",
             responses={**IN, **NOT_THEIRS, **NO_TEAM, **DOWN, 413: {"description": "The file is larger than its kind may be."},
-                       422: {"description": "The kind is not one there is, the name is empty, or the file is not a PNG picture of 20 by 40 pixels (flag) or an OGG sound (anthem, war cry)."}})
+                       422: {"description": "The kind is not one there is, the name is empty, or the file is not a PNG picture of 20 by 40 pixels that can be read (flag) or an OGG sound (anthem, war cry)."}})
 async def change(team: int, kind: str, request: Request, name: str = Query(max_length=100, description="The file's name, to show beside it."),
                  db: Session = Depends(session), who: Login = Depends(signed_in)) -> Look:
     """For the team's leader, and the host: gives the team a new flag ("flag": a PNG picture of 20 by 40
     pixels, 512 KB at most), anthem ("anthem": OGG sound, 4 MB at most) or war cry ("war_cry": OGG sound, 1 MB
     at most), in place of the one it had. Send the file itself as the request's body, nothing around it.
+    A flag is kept in the sixteen colours of Minecraft's wool: each pixel becomes the wool nearest its
+    colour, and one less than half solid becomes clear (the Team page shows the flag so before it sends it).
     It is the app's from then on, on the Score and Team pages; the setup is not changed, and the file the
     game took when its world was created stays as it was."""
     world, _ = theirs(db, who, team, kind)

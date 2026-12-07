@@ -63,7 +63,7 @@ def test_the_first_world_with_the_key_is_paired_and_another_is_refused(client):
     headers = key(client)
     assert client.get("/api/game/pairing", headers=headers).json()["paired"] is False
 
-    assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).json() == {"status": "ok", "setup_current": True, "frozen": False, "restart": False, "orders": [], "spectators": [], "watching": [], "waypoints": [], "map_pull": [], "record_views": 0}
+    assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).json() == {"status": "ok", "setup_current": True, "frozen": False, "restart": False, "orders": [], "spectators": [], "watching": [], "waypoints": [], "deaths": [], "waystones_hidden": {}, "map_pull": [], "record_views": 0}
     assert client.post("/api/game/heartbeat", json=WORLD, headers=headers).status_code == 200
     assert client.post("/api/game/heartbeat", json=OTHER, headers=headers).status_code == 409
 

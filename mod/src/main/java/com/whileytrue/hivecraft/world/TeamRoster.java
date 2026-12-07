@@ -34,6 +34,7 @@ public final class TeamRoster extends SavedData {
     private final Map<UUID, Member> members = new HashMap<>();
     private final Map<Integer, UUID> leaders = new HashMap<>(); // a team's number to the player who leads it
     private final Set<Integer> defeated = new HashSet<>(); // the numbers of the teams that are out of the game
+    private final Map<Integer, String[]> renamed = new HashMap<>(); // a team's number to the name the setup had for it, and the name it was given since
     private final Map<UUID, String> awaiting = new HashMap<>(); // a defeated team's players on no team yet: "choose" or "host"
 
     public static TeamRoster get(MinecraftServer server) {
@@ -89,6 +90,23 @@ public final class TeamRoster extends SavedData {
         return true;
     }
 
+    /** The name a team was given in the game (AppOrders: "rename") in place of the one the setup has for it;
+     *  null where it was given none, or the setup has another name for the team since: the setup's then stands. */
+    public String renamed(int team, String setupName) {
+        String[] names = this.renamed.get(team);
+        if (names == null) return null;
+        if (names[0].equals(setupName)) return names[1];
+        this.renamed.remove(team); // the host has named the team anew in the setup
+        this.setDirty();
+        return null;
+    }
+
+    /** Keeps the name a team is given in the game, with the name the setup had for it then. */
+    public void rename(int team, String setupName, String name) {
+        this.renamed.put(team, new String[] {setupName, name});
+        this.setDirty();
+    }
+
     /** Takes a defeated team's player off it to wait for a team: one they pick ("choose") or the host does ("host"). */
     public void await(UUID player, String rule) {
         this.members.remove(player);
@@ -137,6 +155,10 @@ public final class TeamRoster extends SavedData {
             CompoundTag leader = (CompoundTag) entry;
             if (leader.hasUUID("id")) roster.leaders.put(leader.getInt("team"), leader.getUUID("id"));
         }
+        for (Tag entry : tag.getList("renamed", Tag.TAG_COMPOUND)) {
+            CompoundTag one = (CompoundTag) entry;
+            roster.renamed.put(one.getInt("team"), new String[] {one.getString("from"), one.getString("name")});
+        }
         for (Tag entry : tag.getList("awaiting", Tag.TAG_COMPOUND)) {
             CompoundTag waiting = (CompoundTag) entry;
             if (waiting.hasUUID("id")) roster.awaiting.put(waiting.getUUID("id"), waiting.getString("rule"));
@@ -164,6 +186,15 @@ public final class TeamRoster extends SavedData {
             leading.add(entry);
         });
         tag.put("leaders", leading);
+        ListTag names = new ListTag();
+        this.renamed.forEach((team, was) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putInt("team", team);
+            entry.putString("from", was[0]);
+            entry.putString("name", was[1]);
+            names.add(entry);
+        });
+        tag.put("renamed", names);
         ListTag waiting = new ListTag();
         this.awaiting.forEach((id, rule) -> {
             CompoundTag entry = new CompoundTag();

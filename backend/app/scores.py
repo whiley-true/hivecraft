@@ -35,7 +35,7 @@ router = APIRouter(prefix="/api/game/scores", tags=["scores"])
 XP_A_POINT = 10
 FOUNDED, COMPONENT, MODULE = 100, 50, 100
 MOB_KILL, PLAYER_KILL, DEATH = 1, 25, -10
-EVERY = timedelta(minutes=5)  # between two points of the graph
+EVERY = timedelta(minutes=5)  # between two points of the graph, unless the host's setup says otherwise (stat_snapshot_minutes)
 DRAWN = 240  # the most moments a graph is given: a longer history is thinned to this many
 
 # what the graph can draw, in the order the page offers them
@@ -111,6 +111,12 @@ class Part(BaseModel):
     lines: list[Line]
 
 
+class PlayerScore(BaseModel):
+    id: str = Field(description="The player's Minecraft id.")
+    name: str
+    points: int = Field(description="What the player has brought their team: a point for every ten experience points they have earned, and their combat points (kills, less deaths). The hive's points are the team's alone.")
+
+
 class TeamScore(BaseModel):
     team: int = Field(description="The team's number.")
     name: str
@@ -118,6 +124,7 @@ class TeamScore(BaseModel):
     defeated: bool = Field(description="Whether the team is out of the game.")
     total: int = Field(description="The team's score: the sum of its parts.")
     parts: list[Part]
+    players: list[PlayerScore] = Field(default=[], description="Each player the game has on the team now, with what they have brought it, the most first. A player the game has said nothing of has 0.")
 
 
 class Scores(BaseModel):
@@ -173,6 +180,13 @@ def stats_of(db: Session, world_id: str) -> dict[str, PlayerStat]:
     return {row.player_id: row for row in db.scalars(select(PlayerStat).where(PlayerStat.world_id == world_id)).all()}
 
 
+def own_points(row: PlayerStat | None) -> int:
+    """What one player has brought their team: their experience and their combat."""
+    if row is None:
+        return 0
+    return (row.xp_earned or 0) // XP_A_POINT + (row.mob_kills or 0) * MOB_KILL + (row.player_kills or 0) * PLAYER_KILL + (row.deaths or 0) * DEATH
+
+
 def scored(team: dict, holding: dict | None, stats: dict[str, PlayerStat]) -> TeamScore:
     """A team's score from who is on it, what its hive has and what its players have done."""
     theirs = [stats[player["id"]] for player in team["players"] if player["id"] in stats]
@@ -188,7 +202,9 @@ def scored(team: dict, holding: dict | None, stats: dict[str, PlayerStat]) -> Te
              lines=[Line(name="Mob kills", count=mobs, points=mobs * MOB_KILL), Line(name="Player kills", count=players, points=players * PLAYER_KILL),
                     Line(name="Deaths", count=deaths, points=deaths * DEATH)]),
     ]
-    return TeamScore(team=team["team"], name=team["name"], colour=team["colour"], defeated=bool(team.get("defeated")), total=sum(part.points for part in parts), parts=parts)
+    own = [PlayerScore(id=player["id"], name=player["name"], points=own_points(stats.get(player["id"]))) for player in team["players"]]
+    return TeamScore(team=team["team"], name=team["name"], colour=team["colour"], defeated=bool(team.get("defeated")), total=sum(part.points for part in parts), parts=parts,
+                     players=sorted(own, key=lambda one: -one.points))
 
 
 def all_scored(db: Session, link: GameLink) -> list[TeamScore] | None:
@@ -202,7 +218,9 @@ def all_scored(db: Session, link: GameLink) -> list[TeamScore] | None:
 def mark(db: Session, link: GameLink) -> None:
     """Writes every team's score down, where five minutes have passed since it last was: called with each heartbeat."""
     last = db.scalar(select(ScorePoint.at).where(ScorePoint.world_id == link.world_id).order_by(ScorePoint.at.desc()).limit(1))
-    if last is not None and now() - aware(last) < EVERY:
+    from .setup import submitted_number  # setup.py is built on game.py, as this is
+
+    if last is not None and now() - aware(last) < timedelta(minutes=submitted_number(db, "stat_snapshot_minutes")):
         return
     at = now()
     clock = json.loads(link.clock) if link.clock else {}
@@ -216,7 +234,8 @@ def mark(db: Session, link: GameLink) -> None:
 @router.get("", response_model=Scores, summary="Every team's score, and what it is made of", responses=DOWN)
 def scores(db: Session = Depends(session), who: Login = Depends(signed_in)) -> Scores:
     """For anyone logged in, player or host: each team's score now and its parts (experience earned, hive, combat),
-    each part with what was counted and the points that is worth. Worked out from what the game last sent:
+    each part with what was counted and the points that is worth, and each of its players with what they
+    have brought it. Worked out from what the game last sent:
     who is on which team, what each hive has, and what each player has done."""
     try:
         link = link_of(db)

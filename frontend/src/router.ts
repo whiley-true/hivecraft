@@ -6,6 +6,7 @@ import Home from "./pages/Home.vue";
 import Invite from "./pages/Invite.vue";
 import Location from "./pages/Location.vue";
 import Login from "./pages/Login.vue";
+import MapPreview from "./pages/MapPreview.vue";
 import Maps from "./pages/Maps.vue";
 import Settings from "./pages/Settings.vue";
 import Social from "./pages/Social.vue";
@@ -31,6 +32,7 @@ const router = createRouter({
     { path: "/team", component: Team, meta: { only: "player" } },
     { path: "/modules", component: Modules, meta: { only: "player" } },
     { path: "/maps", component: Maps, meta: { only: "player" } },
+    { path: "/map-preview", component: MapPreview, meta: { only: "player" } }, // a window of its own, opened from the Map page's Preview
     { path: "/social", component: Social, meta: { only: "player" } },
     { path: "/moderation", component: Social, meta: { only: "host" } }, // the same page as the host sees it: every post, with Delete, and who is stopped from posting
     { path: "/events", component: Events, meta: { only: "player" } },
@@ -52,7 +54,7 @@ router.beforeEach(async (to) => {
   if (!auth.me) return to.path === "/login" ? true : { path: "/login" };
   if (to.path === "/login") return { path: auth.me.role === "player" ? "/game" : "/" };
   if (to.meta.only && to.meta.only !== auth.me.role) return { path: "/" };
-  if (auth.me.role === "player" && !chosenWorld.value && to.path !== "/worlds" && to.path !== "/location") return { path: "/worlds" };
+  if (auth.me.role === "player" && !chosenWorld.value && to.path !== "/worlds" && to.path !== "/location" && to.path !== "/map-preview") return { path: "/worlds" };
   return true;
 });
 

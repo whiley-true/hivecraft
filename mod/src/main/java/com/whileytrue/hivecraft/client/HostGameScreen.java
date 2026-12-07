@@ -240,7 +240,7 @@ public class HostGameScreen extends Screen {
         // simulation distance is too, and HiveCraftClient holds it to the world's once the world is running
         this.minecraft.options.renderDistance().set(setup.viewDistance());
         this.minecraft.options.save();
-        HostSettings.setPending(new HostSettings(this.state.getTargetFolder(), setup.starvingKills(), setup.insomniaDays(),
+        HostSettings.setPending(new HostSettings(this.state.getTargetFolder(), setup.starvingKills(), setup.afkStarves(), setup.afkSeconds(), setup.insomniaDays(),
                 setup.simulationDistance(), "", appKey, setup.json(), Map.of())); // no address: the world goes by the settings file
         this.vanilla.onCreate();
     }

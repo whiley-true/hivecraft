@@ -470,12 +470,28 @@ public class MoreRulesTests {
         helper.assertTrue(com.whileytrue.hivecraft.world.RecordTracker.jetpack("jetpack_armored") && com.whileytrue.hivecraft.world.RecordTracker.fitted("{\"mekanism:modules\":{\"mekanism:jetpack_unit\":{enabled:1b}}}")
                 && !com.whileytrue.hivecraft.world.RecordTracker.fitted("{\"mekanism:modules\":{\"mekanism:energy_unit\":{}}}")
                 && !com.whileytrue.hivecraft.world.RecordTracker.jetpack(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ELYTRA)), "a jetpack is told from what is not one");
+        // a death at another player's hands names the killer; any other death names none
+        net.minecraft.world.entity.player.Player slain = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        net.minecraft.world.entity.player.Player slayer = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        JsonObject fell = com.whileytrue.hivecraft.world.GameEvents.death(slain, "Alex fell from a high place");
+        helper.assertTrue(fell.get("kind").getAsString().equals("death") && !fell.has("killer") && fell.has("place"), "a death that is no player's doing names no killer");
+        slain.setLastHurtByPlayer(slayer);
+        JsonObject killed = com.whileytrue.hivecraft.world.GameEvents.death(slain, "Alex was slain by Blaze");
+        helper.assertTrue(killed.get("killer").getAsString().equals(slayer.getGameProfile().getName()) && killed.get("player").getAsString().equals(slain.getGameProfile().getName()),
+                "a death the game gives to another player names them as the killer");
+        slain.setLastHurtByPlayer(slain);
+        helper.assertFalse(com.whileytrue.hivecraft.world.GameEvents.death(slain, "Alex blew up").has("killer"), "and nobody is their own killer");
+        com.whileytrue.hivecraft.world.GameEvents.taken(com.whileytrue.hivecraft.world.GameEvents.waiting());
         net.minecraft.world.entity.player.Player looker = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         BlockPos stone = helper.absolutePos(new BlockPos(1, 2, 3));
         helper.getLevel().setBlockAndUpdate(stone, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
         looker.setPos(stone.getX() + 0.5, stone.getY() + 3.0, stone.getZ() + 0.5);
         looker.setXRot(90.0F); // straight down, at the stone under them
+        looker.setYRot(270.0F); // east, which the game counts as -90
         JsonObject place = Whereabouts.place(looker);
+        helper.assertTrue(place.get("yaw").getAsDouble() == -90.0 && place.get("facing").getAsString().equals("east"), "with the way they face in degrees, from -180 to 180");
+        helper.assertTrue(place.get("biome").getAsString().equals(helper.getLevel().getBiome(looker.blockPosition()).unwrapKey().orElseThrow().location().toString()),
+                "and the biome they stand in, which the minimap no longer names");
         helper.assertTrue(place.get("x").getAsDouble() == stone.getX() + 0.5 && place.get("y").getAsDouble() == stone.getY() + 3.0 && place.get("dimension").getAsString().equals("minecraft:overworld"),
                 "a watched player's place is where they stand");
         JsonObject target = place.getAsJsonObject("target");

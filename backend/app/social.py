@@ -10,7 +10,7 @@ A reel is its player's own. They see it and may delete from it; the host sees ev
 from any. Nothing in a reel is shown to other players until its player posts it.
 
 A post is a photo of a player's reel put on the feed (POST /api/game/reel/{id}/post, or at once from the
-game with "post" on the hand-over), or words alone, a title and a body, written on the Social page
+game with "post" on the hand-over), or words alone, a title and a body (or the title alone), written on the Social page
 (POST /api/game/feed), under their name and the team they were on. Either counts as a post. Everyone logged in reads
 the feed (GET /api/game/feed), newest first, with every team's declarations (events.py) among the posts,
 and may read one team's alone. A post says the day and time of the world, never where it was taken.
@@ -273,7 +273,7 @@ class Reaction(BaseModel):
 
 class Words(BaseModel):
     title: str = Field(min_length=1, max_length=TITLE, description="The post's title, in a line: 80 letters at most.")
-    body: str = Field(min_length=1, max_length=BODY, description="What it says: 1000 letters at most. Line breaks are kept.")
+    body: str = Field(default="", max_length=BODY, description="What it says, where it says more than its title: 1000 letters at most. Line breaks are kept. It may be left out, or empty.")
 
 
 class Written(BaseModel):
@@ -595,16 +595,17 @@ def post_photo(photo_id: int, db: Session = Depends(session), who: Login = Depen
 
 @router.post("/feed", response_model=FeedItem, summary="Post words to the feed: a title and a body",
              responses={**PLAYERS, 409: {"description": "detail says why not: no world is paired, your posts for today are made, or the host has stopped you posting."},
-                        422: {"description": "The title or the body is empty, or too long (80 and 1000 letters)."}, **IN, **DOWN})
+                        422: {"description": "The title is empty, or the title or the body is too long (80 and 1000 letters)."}, **IN, **DOWN})
 def post_words(words: Words, db: Session = Depends(session), who: Login = Depends(signed_in)) -> FeedItem:
     """For a player: a text post, a title and a body with no photo, put on the feed for every team to see
-    under their name, the team they are on, and the day and time of the world. It counts as one of the
-    player's posts for today, as a photo does, and goes on counting if it is deleted."""
+    under their name, the team they are on, and the day and time of the world. The body may be left
+    empty: the title alone is a post. It counts as one of the player's posts for today, as a photo does,
+    and goes on counting if it is deleted."""
     player_only(who)
     title = " ".join(words.title.split())
     body = "\n".join(line for line in (" ".join(each.split()) for each in words.body.splitlines()) if line)
-    if not title or not body:
-        raise HTTPException(status_code=422, detail="A post has a title and says something.")
+    if not title:
+        raise HTTPException(status_code=422, detail="A post has a title.")
     try:
         link = link_of(db)
         if not link.world_id:

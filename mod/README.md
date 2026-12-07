@@ -276,6 +276,15 @@ gave an operator, is off in the pack's `config/naturescompass-common.toml`. `Mor
 lines are hidden and what is told of a compass's state; Nature's Compass is not in the test server, so a
 real compass in a real hand has not been tried.
 
+Since 2.74.0 JourneyMap's minimap names no biome. The line under it, the fourth of the lines JourneyMap can
+put beside the minimap (`info4Label`, `jm.theme.labelsource.biome`, in each player's own
+`journeymap/config/6.0/journeymap.minimap.config` and `minimap2`), is empty whatever that file says
+(`mixin/JourneyMapLabelMixin`, where the location's line was emptied already: JourneyMap draws no slot
+whose line is empty). So it is gone for a new instance and for one that has its settings already, and a
+player cannot put it back from JourneyMap's options. The full map still names the biome under the mouse,
+and the app's View Location window names the one the player stands in (below). JourneyMap is not in the
+test server, so no test covers the line itself.
+
 ## Votes on commands
 
 Since 2.33.0 (`world/CommandVotes`). Where the setup's `commands` is not `off`, a player calls a vote with
@@ -410,6 +419,20 @@ F swapped hands; nearly every letter there is bound to something, so other lette
 well. The keys that would spoil a shot do nothing while it is open: drop, and change the view. The stick
 is set with up and down, where it was shift and scroll, which made the player sneak.
 
+Since 2.74.0 a player taking a selfie is **drawn holding the camera out** where the picture is taken from
+(`client/SelfieStick`): the arm with the camera is raised the way they look (`mixin/SelfieArmMixin`), and in
+the place of a selfie camera's item (`mixin/SelfieStickMixin`) its stick is drawn from the hand to the
+camera, as long as it is held out just now, so it grows and shrinks with up and down. In the selfie itself,
+and so in the photo, the stick leaves by the foot of the picture and the camera is not drawn (before, the
+item in the hand, short stick and camera and all, was in every selfie). A digital camera with no stick is
+not drawn in its own selfie; other players see it in the raised hand. Every player near sees the same: a
+game tells the server how far out its camera is held when that changes, and 0 when the selfie is over
+(`net/SelfiePayload`); the server (`camera/Selfies`) keeps it within what the camera in the player's hand
+reaches, tells each player who sees them and each who comes to later (`net/SelfieShownPayload`), and ends it
+itself once they hold no camera, die or leave. For another player the camera is drawn that far out from
+their eyes, and no further than the first block in the way. `CameraTests` checks what the server allows and
+what it tells; the drawing is a game's window's, which no test here opens.
+
 Since 2.59.0 a photo can be **drawn on** before it is saved, on the same screen: a brush (six colours,
 three sizes, drawn with the mouse held down), text (written in a box, then put where the photo is clicked;
 drawn by the computer's own letters, since the game draws letters to the screen only), stickers (a smile,
@@ -459,6 +482,102 @@ openings and says the count with every heartbeat's answer (`"record_views"`); ea
 when it has gone up since they were last told, those who were offline when they next join (the count a
 player has heard is kept on them, through death). `MoreRulesTests` checks the count and a kill as it waits.
 
+Since 2.74.0 the time a player is away, which the record counts, is counted by the world's Global AFK
+Detection Time (next), no longer after a minute of standing still. How often the app keeps a position and
+writes its snapshots down is the app's own to set (the setup's `system.record_position_seconds` and
+`system.stat_snapshot_minutes`): the game is never told, and says where every player stands with every
+heartbeat as before.
+
+Since 2.74.0 a death at another player's hands says whose: `"killer"`, the killer's Minecraft name, in the
+`"death"` event of a heartbeat's `"events"` (`GameEvents.death`). It is whoever the game itself gives the
+kill to: the player who struck the blow, or who hurt them last before a fall, fire or a mob finished it.
+A death that is no other player's doing has none. `MoreRulesTests` checks it.
+
+## The app's map in JourneyMap
+
+Since 2.43.0 the waypoints set on the app's Map page are shown in each player's JourneyMap
+(`world/AppWaypoints`, `net/WaypointsPayload`, `client/WaypointShower`). Since 2.74.0, by what the app's
+answer to a heartbeat says:
+
+- **Global waypoints** (`scope` `global`) are every player's, beside a player's own and their team's.
+- **Hidden ones**: a waypoint whose `hidden_for` names a player is left out of what that player's game is
+  told, so it is on neither map nor in the world, and is back when the app lists them no longer.
+- **Icons**: each waypoint has the icon the app gave it (pin, house, mine, skull, star, flag, portal, chest),
+  one of eight pictures of our own under `assets/hivecraft/textures/waypoint`, 16 x 16, drawn by
+  `tools/waypoint_icons.py`. JourneyMap is handed the picture by name (its API's `setIconResourceLoctaion`);
+  none of JourneyMap's art is copied. An icon the game does not know is a pin.
+- **Categories** are told to the player's game and not used: a JourneyMap group only shows in its waypoint
+  manager, which this game has switched off, and JourneyMap writes groups to the player's files.
+- **Deaths** (`deaths` in the answer): each is a waypoint with the skull for the players in its `show_to`,
+  named `name`, or `name_stamped` for those in `stamped_for`, at its own height. JourneyMap makes no death
+  points of its own here (`mixin/JourneyMapStateMixin` has had them off since waypoints were), so a death
+  has one mark, the player's own deaths included.
+- **Hidden waystones** (`waystones_hidden`): the Waystones mod puts a waypoint of its own in JourneyMap for
+  each waystone a player has found (its `journeyMap` setting, on in the pack), with the waystone's id in
+  the waypoint's data. Those of the waystones a player has hidden are switched off in that player's
+  JourneyMap, and on again when hidden no longer; looked at every two seconds, since Waystones makes them
+  when it likes.
+
+**Other players on the map** (2.74.0): JourneyMap shows a player their own team mates and nobody else.
+Every player it draws, on the minimap and the full map, as an icon, a name, a line under the mouse or an
+arrow at the edge for one off the map, comes from one list (`EntityHelper.getPlayersNearby`, kept by its
+`PlayersData`, the players the server's own tracking adds among them); `mixin/JourneyMapRadarMixin` hands
+that list on without anyone who is not on the viewer's scoreboard team (`client/TeamRadar`,
+`Teams.sameBoardTeam`: the `hivecraft_<n>` teams the server keeps, which every game is told, so nothing
+more is sent). An ally is another team and is not shown; a viewer on no team (a spectator, a player not
+placed yet, anyone in a world with no teams) is shown no other player. Should JourneyMap change so the
+list is no longer made there, the mixin does nothing and JourneyMap shows everyone again: look for it
+after updating JourneyMap. `TeamTests` checks the rule; the map itself was not looked at in a game.
+
+**Jade** (2.74.0), which says what a player looks at, named any player looked at, team mate or not. It
+goes by the same rule now (`TeamRadar.stranger`, `Teams.sameBoardTeam`): a player who is not on the
+viewer's team is nothing Jade can look at (`mixin/JadeTargetMixin`, on its own check of what may be a
+target, `RayTracing.canBeTarget`), so there is no tooltip for them at all, name, health and armour alike.
+An ally is another team; a viewer on no team gets a tooltip for no player. A team mate is shown as ever.
+The one other place Jade names a player, the owner's line of a tamed animal, is written only where the
+owner is the viewer themself or on the viewer's team (`mixin/JadeOwnerMixin`, `TeamRadar.ownerShown`). What
+the server hands Jade for that line is the owner's name (the last the server knew them by; "???" where it
+knows none), so the name Jade is about to write is looked up on the game's own scoreboard, which has a
+team's players by name whether they are online or not. Another team's owner, an ally's among them, a
+viewer on no team, and a name the scoreboard has on no team are all not written.
+Both are a game's window's alone and do nothing on a server; should Jade change, they do nothing
+and Jade names players again. Written against Jade 15.10.0, and not looked at in a game.
+
+And the game tells the app the world's **waystones** (`waystones` in a heartbeat, `compat/WaystoneReport`),
+when they change and once a minute: every plain waystone that is global or that a player has found, 500 at
+most, each with its id, name, dimension, x, y, z, `global` and `known_by`. Waystones only says what a
+player has found while they are online, so who has found which is kept in the world's
+`hivecraft_waystones.dat` for those who are not. Waystones is asked by name and not compiled against: a
+game without it sends no `waystones`, and one whose Waystones answers otherwise says so once in the log
+and sends an empty list.
+
+`TeamTests` checks what a player is told (global, hidden, icons, deaths, hidden waystones) and how the
+waystones are told and kept. Neither JourneyMap nor Waystones is in the test server, and no game's window
+was opened: the icons, the switching off of a waystone's waypoint, and the asking of Waystones itself are
+written against JourneyMap 6.0.0-beta.50 and Waystones 21.1.19 as their jars have them, and have not been
+seen working in a game.
+
+## Away from the keyboard
+
+Since 2.74.0 (`world/Afk`) the server knows who is away: a player who has neither moved, turned nor used
+anything for the world's **Global AFK Detection Time**, the setup's `afk_seconds` under `hivecraft` (10 to
+3600 seconds, set on the Mod page of the app's Set up game page; 90 where the setup says nothing, as one
+from before the setting). It is read and kept as `afk_starves` below is (`HostSettings.afkSeconds`,
+`HiveWorldData.afkSeconds`), so a time changed in the app is a running world's as soon as it takes the
+setup. The mod's own settings file has nothing of it. Using is what the server hears of: a click on a
+block, with an item or on a mob, a hit, a container opened, a line of chat. A player carried along (a
+cart, running water) counts as moving. They are back the moment they do any of them.
+
+A world's setup says whether the away starve: `afk_starves` under `world`, beside `starving_to_death`, off
+unless it says otherwise, and off for a world set up before there was the setting. It is read where
+`starving_to_death` is (the Host Game screen's `AppSetup`, `ServerSetup`, and `SetupSync` each time the
+world starts or the app hands it a changed setup) and kept in the world (`HiveWorldData.afkStarves`). With
+it off, a player who is away gets no hungrier: through each of their ticks their food and saturation go no
+lower, the exhaustion they had is let go, and hunger's damage is turned away (`WorldRules.starving`). They
+come back as hungry as they went. With it on the game is as it was. `gametest/AfkTests` checks all of it
+on a mock player but the damage itself and a real click, which need a real player.
+
+## Pocket computers
 ## Pocket computers
 
 Since 2.54.0 (`world/PocketLimit`, kept as `hivecraft_pocket_owners.dat`) pocket computers are in the game
@@ -498,8 +617,13 @@ screen included, the same ingredients make nothing. The recipe is its own type, 
 whether it matches, so a crafter, a turtle and any mod's machine are held to it as a crafting table is.
 A recipe viewer still lists it.
 
-The effect is only a mark so far: the rule that keeps enemies out of a colony is not built, and will read
-what is here.
+The switch does not hang on the entry rule (since 2026-12-07 the app shows it whatever "Entering a
+non-allied team's colony" says): with it on, the potion is crafted where entering is allowed, when it has
+nothing to do, as well as where it is drained or refused. Both settings, the drain's two and the number a
+team may hold can be changed in the app once the world exists; the world takes them when it restarts.
+
+The effect is a mark: the rule that drains or keeps out enemies (Entering another team's colony, above)
+leaves alone a player who has it.
 
 Since 2.27.0 a team may hold only so many (`potion/TrespassLimit`): `trespass_potions_per_team` in the
 setup, all the team's players together; `unlimited`, or a setup with the potion off, is no limit, and a
@@ -787,6 +911,11 @@ names who is still watched, so it stops by itself. Nothing is sent while nobody 
 checks the names are read from an answer, and that a player's place and the block under their eyes are
 told; a player looking at no block, and the sending itself, are not covered.
 
+Since 2.74.0 a place there also has `yaw`, the way the player faces in degrees as the game counts them,
+wrapped to -180..180 and to a tenth (0 south, 90 west, 180 or -180 north, -90 east), and `biome`, the id of
+the biome they stand in (`"minecraft:cherry_grove"`), which the minimap no longer names. `MoreRulesTests`
+checks both.
+
 `gametest/TeamTests` has a fifth since 2.30.0, for the leader: a team with no players has none; the leader
 the setup names leads, however the name is typed; when they leave another of the team's players leads and
 goes on leading until the host names another; a leader drawn at random stays the leader; and who leads
@@ -848,6 +977,26 @@ colour; one who leaves, or joins another team's party, is put back; a party of a
 disbanded; an ally is taken off, and a renamed, recoloured party is the team's again; an owner moved to
 another team leaves the same party behind, handed to a player who stayed; a party whose last player goes
 is gone, and the team gets a new one when it has a player again.
+
+Since 2.74.0 a player's name is over their head for their own team only: every scoreboard team this makes
+has the game's own `nameTagVisibility` at `hideForOtherTeams` (`world/TeamBoard`, put back every second
+like the rest, so it holds for a world that had its teams already, for a team made later and for one
+changed by hand with `/team`). The server says so and the game's own client obeys it, so no mod is needed
+on the player's side. Allied teams stay teams of their own on the scoreboard, so an ally reads no name
+either. A spectator, who is in no scoreboard team, reads every name, as the game has it. The name is still
+told elsewhere: the player list (Tab), chat and death messages, all in the team's colour. `TeamTests`
+(`onlyTeamMatesReadAName`) checks the teams' setting, that it is put back, and that allies are two teams.
+
+Since 2.74.0 the app can rename a team: the order `rename` (`team`, `name`) in a heartbeat's answer
+(`AppOrders`, `Teams.rename`). The team must be one of the setup's own (1 to 5, not the team of the
+defeated), the name 1 to 40 characters once trimmed, and no other team's, however it is typed; a refusal
+says why in the order's result. The name is then the team's wherever the game says it, all of which read
+it from the one place: the scoreboard team's display name (and so chat and the player list), its FTB
+Teams party within a second, its team chests' label when one is next opened, the game's own lines about
+the team, and `teams[].name` of every heartbeat from then on. It is kept in the world's
+`hivecraft_teams.dat` beside the name the setup had for the team then, so a restart does not bring the
+setup's name back; when the setup itself names the team anew, the setup is followed again and the kept
+name is let go. `TeamTests` (`theAppRenamesATeam`) checks all of that but the party and a placed chest.
 
 `gametest/TeamTests` has two, which passed on 2026-12-04 with the others. The scoreboard: a team is there
 in its colour and under its name with its players, a player moved by hand is put back, a spectator has no

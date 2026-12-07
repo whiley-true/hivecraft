@@ -29,8 +29,11 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * the potion on ({@code hivecraft.colony.potion_of_trespass}): in any other world, one with no setup
  * included, the ingredients make nothing, by hand or in a machine ({@link TrespassRecipe}).
  *
- * The effect is only a mark so far: the rule that keeps enemies out of a colony is not built yet, and it is
- * that rule that will look for the mark. How many potions a team may hold is {@link TrespassLimit}'s.
+ * The potion's switch does not depend on the entry rule: with it on the potion is crafted whether entering
+ * is allowed (when it has nothing to do) or not, and the host can change either once the world exists.
+ *
+ * The effect is a mark: the rule that drains or keeps out enemies (colony/ColonyRules) leaves alone a player
+ * who has it. How many potions a team may hold is {@link TrespassLimit}'s.
  */
 public final class Trespass {
     private Trespass() {}

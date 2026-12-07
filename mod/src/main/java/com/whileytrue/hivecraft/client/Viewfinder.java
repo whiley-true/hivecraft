@@ -6,7 +6,9 @@ import com.whileytrue.hivecraft.HiveCraft;
 import com.whileytrue.hivecraft.camera.Cameras;
 import com.whileytrue.hivecraft.camera.Clips;
 import com.whileytrue.hivecraft.camera.Photos;
+import com.whileytrue.hivecraft.camera.Selfies;
 import com.whileytrue.hivecraft.net.PhotoPayload;
+import com.whileytrue.hivecraft.net.SelfiePayload;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Queue;
@@ -68,6 +70,9 @@ import org.lwjgl.glfw.GLFW;
  *
  * The viewfinder closes when the camera leaves the hand, and when any other screen opens.
  *
+ * While a selfie is being taken the server is told how far out the camera is held (net/SelfiePayload), and
+ * the player is drawn holding it there: client/SelfieStick.
+ *
  * The keys are the viewfinder's own while it is open: R, F, V, up and down do nothing else then, whatever
  * else has them (mixin/ViewfinderKeysMixin takes each where the game first hears of it), and nor do the
  * keys that would spoil a shot: the one that drops what is held, and the one that changes the view (Q and
@@ -96,6 +101,7 @@ public final class Viewfinder {
     private static java.util.List<NativeImage> takenClip; // a clip just taken, to be shown on the next tick
     private static long clipBegan, nextFrame; // by the computer's own clock, in nanoseconds
     private static int flash;
+    private static float told; // how far out the server was last told the camera is held for a selfie; 0 = no selfie
     private static final Queue<PhotoPayload> sending = new ArrayDeque<>();
 
     private Viewfinder() {
@@ -121,9 +127,12 @@ public final class Viewfinder {
         NeoForge.EVENT_BUS.addListener(Viewfinder::pressed);
         NeoForge.EVENT_BUS.addListener(Viewfinder::screenOpening);
         NeoForge.EVENT_BUS.addListener(Viewfinder::drawn);
+        SelfieStick.register();
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             close();
             sending.clear();
+            told = 0;
+            Selfies.forget();
             if (taken != null) taken.close();
             taken = null;
             if (takenClip != null) takenClip.forEach(NativeImage::close);
@@ -133,6 +142,16 @@ public final class Viewfinder {
 
     public static boolean isOpen() {
         return open;
+    }
+
+    /** How far out this game's own player holds their camera for a selfie just now, in blocks; 0 = they take none. */
+    public static float selfieHeld() {
+        return open && selfie ? (float) within(held) : 0;
+    }
+
+    /** The hand this game's own player's camera is in. */
+    public static InteractionHand hand() {
+        return hand;
     }
 
     private static ItemStack camera() {
@@ -223,6 +242,13 @@ public final class Viewfinder {
         Minecraft minecraft = Minecraft.getInstance();
         for (int sent = 0; sent < PIECES_A_TICK && !sending.isEmpty() && minecraft.getConnection() != null; sent++) PacketDistributor.sendToServer(sending.poll());
         if (flash > 0) flash--;
+        // the server hears how far out the camera is held for a selfie, to show the players near (camera/Selfies)
+        if (minecraft.getConnection() == null) {
+            told = 0;
+        } else if (selfieHeld() != told) {
+            told = selfieHeld();
+            PacketDistributor.sendToServer(new SelfiePayload(told));
+        }
         if (takenClip != null && minecraft.screen == null) {
             java.util.List<NativeImage> frames = takenClip;
             takenClip = null;

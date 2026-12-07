@@ -26,6 +26,8 @@ import org.slf4j.Logger;
  *   ally_set    team, alliance      as /hivecraft ally set; no alliance = none
  *   defeat      team                as /hivecraft team defeat
  *   restore     team                as /hivecraft team restore
+ *   rename      team, name          gives a team (1 to 5) another name, of 1 to 40 characters and no other
+ *                                   team's (Teams.rename); the app writes the event from the next roster
  *   claim, unclaim, load, unload    team, dimension, chunks: a team's chunks claimed, given up, kept loaded
  *                                   or no longer, from the app's Map page (compat/AppClaims)
  *   setting     setting, value      one of the System settings the host may change while the world runs
@@ -90,6 +92,7 @@ public final class AppOrders {
             case "ally_withdraw" -> withdraw(server, order.get("team").getAsInt(), order.get("to").getAsInt());
             case "ally_leave" -> leave(server, order.get("team").getAsInt());
             case "ally_set" -> ally(server, order.get("team").getAsInt(), text(order, "alliance"));
+            case "rename" -> rename(server, order.get("team").getAsInt(), text(order, "name").trim());
             case "defeat", "restore" -> defeat(server, order.get("team").getAsInt(), kind.equals("defeat"));
             case "claim", "unclaim", "load", "unload" -> claims(server, kind, order);
             default -> new Outcome(false, "This game knows no order \"" + kind + "\".");
@@ -208,6 +211,14 @@ public final class AppOrders {
         if (!TeamAlliances.setting(server, team, none ? null : alliance.trim())) return Outcome.refused(Component.translatable("hivecraft.ally.off"));
         return Outcome.done(none ? Component.translatable("hivecraft.ally.set_none", Teams.named(team))
                 : Component.translatable("hivecraft.ally.set", Teams.named(team), alliance.trim()));
+    }
+
+    private static Outcome rename(MinecraftServer server, int number, String name) {
+        String refusal = Teams.renameRefusal(number, name);
+        if (refusal != null) return Outcome.refused(Component.translatable(refusal, refusal.endsWith(".unknown") ? number : name));
+        String was = Teams.byNumber(number).name();
+        Teams.rename(server, number, name);
+        return Outcome.done(Component.translatable("hivecraft.team.renamed", was, name));
     }
 
     private static Outcome defeat(MinecraftServer server, int number, boolean out) {

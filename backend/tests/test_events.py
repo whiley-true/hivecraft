@@ -30,6 +30,8 @@ def test_a_teams_score_is_its_players_experience_its_hive_and_its_combat(client)
     assert {part["id"]: part["points"] for part in reds["parts"]} == {"experience": 150, "hive": 350, "combat": 48} and reds["total"] == 548
     assert reds["parts"][2]["lines"] == [{"name": "Mob kills", "count": 43, "points": 43}, {"name": "Player kills", "count": 1, "points": 25}, {"name": "Deaths", "count": 2, "points": -20}]
     assert blues["total"] == 5 and client.get("/api/game/scores").json()["teams"][0]["total"] == 548  # the host sees them too
+    # each player with what they have brought their team, the most first: their experience and their combat, not the hive's
+    assert [(one["name"], one["points"]) for one in reds["players"]] == [("Alex", 184), ("Blaze", 13)] and blues["players"] == [{"id": CASEY, "name": "Casey", "points": 5}]
     # what scores is what was earned, not what is held: spending levels and dying cost nothing, and a
     # game older than mod 2.51.0, which says only what is held, scores none
     beat(client, headers, stats=[said(ALEX, "Alex", xp=1395, held=0, mob_kills=40, player_kills=1, deaths=3), {"id": CASEY, "name": "Casey", "xp": 5000}])
@@ -68,7 +70,7 @@ def test_the_timeline_keeps_what_the_game_says_once_and_what_the_app_sees_change
     beat(client, headers, holdings=[hold(1), hold(2)], clock={"day": 3, "time": 200, "difficulty": 1.9}, events=[death, again, {"id": "bad"}])  # sent again: taken once
     seen = casey.get("/api/game/events").json()["events"]
     assert [(event["kind"], event["text"], event["team"], event["day"], event["time"]) for event in reversed(seen)] == [
-        ("death", "Alex was slain by Zombie", 1, 3, 100), ("travel", "Reds reached the Nether: Alex was the first of them through", 1, 3, 100)]
+        ("death", "A Player died", None, 3, 100), ("travel", "Reds reached the Nether: Alex was the first of them through", 1, 3, 100)]
 
     # what the app sees for itself: a hive, modules, an alliance, a team out, the difficulty
     allied = [team | ({"alliance": "North"} if team["team"] == 1 else {}) | ({"defeated": True} if team["team"] == 2 else {}) for team in TEAMS]
@@ -94,6 +96,41 @@ def test_the_stats_are_the_bests_among_the_players(client):
     assert {record["id"]: (record["player"], record["team"], record["value"]) for record in answer["records"]} == {
         "mob_kills": ("Alex", 1, 40), "player_kills": ("Casey", 2, 1), "deaths": ("Alex", 1, 3), "xp": ("Casey", 2, 900), "life": ("Alex", 1, 1200)}
     assert [(line["name"], line["team"], line["longest_life"]) for line in answer["players"]] == [("Alex", 1, 1200), ("Casey", 2, 20)]
+    # every player's counts are for everyone: a player of another team, and the host, are told the same
+    assert player(client, "Casey").get("/api/game/events/stats").json() == answer and client.get("/api/game/events/stats").json() == answer
+
+
+def test_a_death_names_nobody_but_to_the_team_that_may_know(client):
+    headers = key(client)
+    alex, blaze, casey = player(client, "Alex"), player(client, "Blaze"), player(client, "Casey")
+    place = {"dimension": "minecraft:overworld", "x": 10, "y": 64, "z": -4}
+    pvp = {"id": "k1", "player": "Alex", "victim": "minecraft:player", "victim_player": "Casey"} | place
+
+    def told(who, team=None):
+        events_ = who.get("/api/game/events", params={} if team is None else {"team": team}).json()["events"]
+        return [(event["kind"], event["text"], event["player"], event["team"]) for event in reversed(events_)]
+
+    # Alex of the Reds kills Casey of the Blues: the kill of the same heartbeat says who killed
+    beat(client, headers, clock={"day": 2, "time": 500}, events=[{"id": "e1", "kind": "death", "text": "Casey was slain by Alex", "player": "Casey"}],
+         kills=[pvp, {"id": "k2", "player": "Alex", "victim": "minecraft:zombie"} | place, {"id": "k3", "victim_player": "Casey"}])
+    beat(client, headers, clock={"day": 2, "time": 600}, kills=[pvp])  # said again: nothing more is written
+    nameless = [("kill", "A Player died at the hands of another Player", None, None)]
+    assert told(alex) == told(casey) == told(client) == nameless  # to everyone: no names, no team
+    theirs, ours = [("kill", "Casey was killed by a player of another team", "Casey", 2)], [("kill", "Alex killed a player of another team", "Alex", 1)]
+    assert told(casey, 2) == theirs and told(casey, 1) == nameless  # the Blues are told who died, never who killed
+    assert told(alex, 1) == told(blaze, 1) == ours and told(alex, 2) == nameless  # the Reds who killed, never whom
+    assert told(client, 2) == theirs and told(client, 1) == ours  # the host is told both, each in its team's
+    assert not any(name in str(casey.get("/api/game/events", params=asked).json()) for name, asked in (("Alex", {}), ("Alex", {"team": 1}), ("Alex", {"team": 2})))
+    assert casey.get("/api/game/events", params={"team": 9}).json() == {"events": [], "more": False}
+
+    # the game says who killed ("killer"), or only the line does; one of a player's own team is named to that team
+    beat(client, headers, clock={"day": 3, "time": 0}, events=[{"id": "e2", "kind": "death", "text": "Blaze was blown up", "player": "Blaze", "killer": "Casey"},
+                                                               {"id": "e3", "kind": "death", "text": "Alex was doomed to fall by Blaze", "player": "Alex"},
+                                                               {"id": "e4", "kind": "death", "text": "Casey fell from a high place", "player": "Casey"}])
+    assert told(casey)[1:] == [nameless[0], nameless[0], ("death", "A Player died", None, None)]
+    assert told(casey, 2)[1:] == [("kill", "Casey killed a player of another team", "Casey", 2), ("death", "Casey fell from a high place", "Casey", 2)]
+    assert told(alex, 1)[1:] == [("kill", "Blaze was killed by a player of another team", "Blaze", 1), ("kill", "Alex was killed by Blaze", "Alex", 1)]
+    assert told(alex, 2)[1:] == [nameless[0], ("death", "A Player died", None, None)]  # another team's: as everyone is told it
 
 
 def test_a_declaration_takes_two_thirds_of_its_team(client):
@@ -203,3 +240,17 @@ def test_a_world_met_late_in_its_game_has_no_beginning_written(client):
     beat(client, headers, clock={"day": 9, "time": 500, "played_ticks": 200000})
     beat(client, headers, clock={"day": 9, "time": 600, "played_ticks": 200100})
     assert casey.get("/api/game/events").json()["events"] == []
+
+
+def test_a_team_renamed_is_an_event_once(client):
+    headers = key(client)
+    casey = player(client, "Casey")
+    beat(client, headers)
+    renamed = [TEAMS[0], TEAMS[1] | {"name": "Crimson"}, TEAMS[2]]
+    beat(client, headers, teams_=renamed, clock={"day": 2, "time": 500, "difficulty": 1.0})
+    beat(client, headers, teams_=renamed, clock={"day": 2, "time": 600, "difficulty": 1.0})  # nothing new
+    seen = casey.get("/api/game/events").json()["events"]
+    assert [(event["kind"], event["text"], event["team"], event["day"], event["time"]) for event in seen if event["kind"] == "rename"] == [("rename", "Reds are now called Crimson", 1, 2, 500)]
+    # and again when it is named back, whoever did it
+    beat(client, headers, clock={"day": 2, "time": 700, "difficulty": 1.0})
+    assert [event["text"] for event in casey.get("/api/game/events").json()["events"] if event["kind"] == "rename"] == ["Crimson are now called Reds", "Reds are now called Crimson"]

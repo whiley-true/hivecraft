@@ -93,10 +93,10 @@ public final class WorldRules {
     }
 
     /** Starving to death off: hunger takes a player down to half a heart and no further, as the game
-     *  itself does on Normal. */
+     *  itself does on Normal. AFK starves off: hunger does not hurt a player who is away at all (Afk). */
     public static void starving(LivingIncomingDamageEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !event.getSource().is(DamageTypes.STARVE)) return;
-        if (player.getHealth() <= 1.0F && !HiveWorldData.get(player.server).starvingKills()) {
+        if (Afk.spared(player) || player.getHealth() <= 1.0F && !HiveWorldData.get(player.server).starvingKills()) {
             event.setCanceled(true);
         }
     }

@@ -1,12 +1,13 @@
 from fastapi.testclient import TestClient
 
-from app import setup
+from app import setup, wool
 from app.main import app
 from test_game import client, key  # noqa: F401  (client is the fixture: it is logged in as the host, Hosty)
 from test_teams import TEAMS, beat, player  # Reds: Alex (leader) and Blaze; Blues: Casey
 
-FLAG = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (20).to_bytes(4, "big") + (40).to_bytes(4, "big") + b"rest of a picture"
-WIDE = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (64).to_bytes(4, "big") + (64).to_bytes(4, "big") + b"rest"
+FLAG = wool.encoded(20, 40, [(0xA1, 0x27, 0x22, 255)] * 800)  # a banner's face, of red wool
+NEWER = wool.encoded(20, 40, [(0x35, 0x39, 0x9D, 255)] * 800)  # and one of blue
+WIDE = wool.encoded(64, 64, [(0xA1, 0x27, 0x22, 255)] * 4096)
 SOUND = b"OggS" + b"a sound"
 
 
@@ -49,9 +50,12 @@ def test_every_team_has_the_setups_files_until_its_leader_changes_them(client):
     assert alex.put("/api/game/teams/0/files/flag?name=x.png", content=FLAG).status_code == 404  # the team of the defeated is nobody's
     changed = alex.put("/api/game/teams/1/files/war_cry?name=cry.ogg", content=SOUND + b"!")
     assert changed.status_code == 200 and changed.json()["war_cry"]["changed_by"] == "Alex" and changed.json()["flag"]["id"] == flag["id"]
-    newer = alex.put("/api/game/teams/1/files/flag?name=newer.png", content=FLAG + b"newer").json()
+    newer = alex.put("/api/game/teams/1/files/flag?name=newer.png", content=NEWER).json()
     assert newer["flag"]["name"] == "newer.png" and newer["flag"]["id"] != flag["id"]
-    assert casey.get("/api/game/teams/1/files/flag").content == FLAG + b"newer" and casey.get("/api/game/teams/1/files/war_cry").content == SOUND + b"!"
+    assert casey.get("/api/game/teams/1/files/flag").content == NEWER and casey.get("/api/game/teams/1/files/war_cry").content == SOUND + b"!"
+    # a flag in any colours is kept in wool's: nearly red is red wool
+    nearly = alex.put("/api/game/teams/1/files/flag?name=nearly.png", content=wool.encoded(20, 40, [(200, 30, 30, 255)] * 800))
+    assert nearly.status_code == 200 and casey.get("/api/game/teams/1/files/flag").content == FLAG
     # the host may too; and the setup is as it was, so nothing holds the game for a restart
     assert client.put("/api/game/teams/2/files/flag?name=blues.png", content=FLAG).json()["flag"]["changed_by"] == "Hosty"
     assert client.get("/api/game/setup").json()["choices"]["teams"][0]["flag"]["id"] == flag["id"]

@@ -248,3 +248,31 @@ def test_the_modules_components_are_the_mods_recipes():
     for id_, _name, _what, said in teams.HIVE_PARTS:
         assert Counter({item: count for count, item, _ in said}) == takes(f"hivemind_{id_}_component"), id_
     assert Counter({item: count for count, item, _ in teams.HIVEMIND}) == takes("hivemind")
+
+
+def test_a_leader_renames_their_team(client):
+    submit(client)
+    headers = key(client)
+    alex, blaze, casey = player(client, "Alex"), player(client, "Blaze"), player(client, "Casey")
+    assert alex.put("/api/game/teams/1/name", json={"name": "Crimson"}).status_code == 409  # no game is running
+    beat(client, headers)
+    assert blaze.put("/api/game/teams/1/name", json={"name": "Crimson"}).status_code == 403  # on the team, and not its leader
+    assert casey.put("/api/game/teams/1/name", json={"name": "Crimson"}).status_code == 403  # another team's leader
+    assert alex.put("/api/game/teams/9/name", json={"name": "Crimson"}).status_code == 404
+    assert client.put("/api/game/teams/0/name", json={"name": "Fallen"}).status_code == 409  # the team of the defeated is nobody's
+    # a name by the setup's rule, and no other team's
+    for wrong in ("", "   ", "x" * 41, "two\nlines"):
+        assert alex.put("/api/game/teams/1/name", json={"name": wrong}).status_code == 422
+    assert alex.put("/api/game/teams/1/name", json={"name": "blues "}).json()["detail"] == "Another team is called blues."
+    assert alex.put("/api/game/teams/1/name", json={"name": "Reds"}).status_code == 409  # its name already
+    asked = alex.put("/api/game/teams/1/name", json={"name": "  Crimson "})
+    assert asked.status_code == 200 and asked.json()["kind"] == "rename" and asked.json()["status"] == "waiting"
+    assert client.put("/api/game/teams/2/name", json={"name": "Navy"}).status_code == 200  # the host renames any
+    assert [order | {"id": 0} for order in beat(client, headers)] == [{"id": 0, "kind": "rename", "team": 1, "name": "Crimson"}, {"id": 0, "kind": "rename", "team": 2, "name": "Navy"}]
+    # the game says it is done, and sends the team under its new name: the setup keeps the one it was given
+    renamed = [TEAMS[0], TEAMS[1] | {"name": "Crimson"}, TEAMS[2]]
+    beat(client, headers, renamed, results=[{"id": asked.json()["id"], "ok": True, "message": "Reds are now called Crimson."}])
+    assert alex.get(f'/api/game/teams/orders/{asked.json()["id"]}').json()["status"] == "done"
+    assert [team["name"] for team in alex.get("/api/game/teams").json()["teams"]] == ["Defeated", "Crimson", "Blues"]
+    # Game Config gives the team by its name now, and the setup's beside it
+    assert [(team["name"], team["was"]) for team in alex.get("/api/game/setup/summary").json()["teams"]] == [("Crimson", "Reds"), ("Blues", None)]

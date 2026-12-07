@@ -1,12 +1,16 @@
 <script setup lang="ts">
-// Makes a team's flag from a picture the host picked: a Minecraft banner's face is 20 pixels across and 40
-// down, and a flag is exactly that (backend/app/teamfiles.py refuses any other size). The host sees the
-// picture under a frame the shape of a banner, drags it, sizes it (both ways together, or each alone) and
-// sees the banner the game will show beside it, pixel for pixel. "Use this flag" hands back that banner as
-// a PNG; nothing is uploaded here.
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+// Makes a team's flag: a Minecraft banner's face is 20 pixels across and 40 down, and a flag is exactly
+// that (backend/app/teamfiles.py refuses any other size), in the colours of wool (wool.ts). In two steps.
+// First, where a picture was picked ("file"): it is seen under a frame the shape of a banner, dragged and
+// sized (both ways together, or each alone), with the banner it makes beside it, pixel for pixel, already
+// in wool colours. Then the flag itself, to approve: it can be touched up by hand, or painted from nothing
+// (FlagPaint). With no picture the second step is all there is: on the flag the team has ("start", its
+// address), or on a clear one. The last button hands back the flag as a PNG; nothing is uploaded here.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { CLEAR, pixelsOf, woolsOf } from "../wool";
+import FlagPaint from "./FlagPaint.vue";
 
-const props = defineProps<{ file: File; owner: string }>();
+const props = defineProps<{ file?: File | null; start?: string | null; owner: string; label?: string }>();
 const emit = defineEmits<{ done: [flag: Blob]; cancel: [] }>();
 
 const ACROSS = 20; // a banner's face, in pixels
@@ -18,6 +22,9 @@ const FINE = 8; // the picture is drawn this many times too big, then each banne
 const MOST = { width: ACROSS * 10, height: DOWN * 10 };
 
 const dialog = ref<HTMLDialogElement | null>(null);
+const step = ref<"cut" | "paint">(props.file ? "cut" : "paint");
+const cells = ref<number[]>(Array(ACROSS * DOWN).fill(CLEAR)); // the flag being painted: a wool, or clear, for each pixel
+const blank = computed(() => cells.value.every((cell) => cell === CLEAR));
 const stage = ref<HTMLCanvasElement | null>(null);
 const preview = ref<HTMLCanvasElement | null>(null);
 const problem = ref("");
@@ -31,7 +38,7 @@ const proportions = ref(true); // width and height change together
 const smooth = ref(true); // off: each banner pixel is one of the picture's own, for pixel art
 
 const picture = new Image();
-const address = URL.createObjectURL(props.file);
+const address = props.file ? URL.createObjectURL(props.file) : "";
 let shape = 1; // the picture's own width over its height
 
 function centre() {
@@ -142,11 +149,17 @@ function draw() {
   pen.strokeRect(EDGE.x - 1, EDGE.y - 1, ACROSS * ZOOM + 2, DOWN * ZOOM + 2);
 
   const small = preview.value.getContext("2d")!;
-  small.clearRect(0, 0, ACROSS, DOWN);
-  small.drawImage(banner(), 0, 0);
+  const made = small.createImageData(ACROSS, DOWN);
+  made.data.set(pixelsOf(wools(banner())));
+  small.putImageData(made, 0, 0);
 }
 
-watch([width, height, left, top, smooth, ready], draw, { flush: "post" });
+/** A banner's pixels as wools: each the wool nearest its colour, or clear. */
+function wools(from: HTMLCanvasElement): number[] {
+  return woolsOf(from.getContext("2d")!.getImageData(0, 0, ACROSS, DOWN).data);
+}
+
+watch([width, height, left, top, smooth, ready, step], draw, { flush: "post" });
 
 // dragging the picture
 let held: { x: number; y: number } | null = null;
@@ -179,32 +192,61 @@ function key(event: KeyboardEvent) {
   event.preventDefault();
 }
 
+/** On to the flag itself, as the picture makes it. */
+function next() {
+  cells.value = wools(banner());
+  step.value = "paint";
+}
+
 function use() {
-  banner().toBlob((flag) => (flag ? emit("done", flag) : (problem.value = "The flag could not be made here. Try another picture.")), "image/png");
+  const out = document.createElement("canvas");
+  out.width = ACROSS;
+  out.height = DOWN;
+  const pen = out.getContext("2d")!;
+  const made = pen.createImageData(ACROSS, DOWN);
+  made.data.set(pixelsOf(cells.value));
+  pen.putImageData(made, 0, 0);
+  out.toBlob((flag) => (flag ? emit("done", flag) : (problem.value = "The flag could not be made here. Try again.")), "image/png");
 }
 
 onMounted(() => {
   dialog.value?.showModal();
-  picture.onload = () => {
-    shape = picture.naturalWidth / picture.naturalHeight;
-    place("fill");
-    ready.value = true;
-  };
-  picture.onerror = () => (problem.value = "This file could not be read as a picture.");
-  picture.src = address;
+  if (props.file) {
+    picture.onload = () => {
+      shape = picture.naturalWidth / picture.naturalHeight;
+      place("fill");
+      ready.value = true;
+    };
+    picture.onerror = () => (problem.value = "This file could not be read as a picture.");
+    picture.src = address;
+  } else if (props.start) {
+    // the flag the team has, to paint on
+    const has = new Image();
+    has.onload = () => {
+      const out = document.createElement("canvas");
+      out.width = ACROSS;
+      out.height = DOWN;
+      out.getContext("2d")!.drawImage(has, 0, 0, ACROSS, DOWN);
+      cells.value = wools(out);
+    };
+    has.onerror = () => (problem.value = "The flag could not be loaded: this one starts clear.");
+    has.src = props.start;
+  }
 });
-onBeforeUnmount(() => URL.revokeObjectURL(address));
+onBeforeUnmount(() => address && URL.revokeObjectURL(address));
 </script>
 
 <template>
   <dialog ref="dialog" class="banner" aria-labelledby="banner-title" @cancel.prevent="emit('cancel')">
     <h3 id="banner-title">Flag of {{ owner }}</h3>
-    <p class="hint">
-      A flag is shown on a banner: {{ ACROSS }} pixels across and {{ DOWN }} down. Drag the picture under the frame and size it; what is outside the frame is cut off, and what the
-      picture leaves uncovered stays clear.
+    <p v-if="step === 'cut'" class="hint">
+      A flag is shown on a banner: {{ ACROSS }} pixels across and {{ DOWN }} down, in the colours of wool. Drag the picture under the frame and size it; what is outside the frame is
+      cut off, and what the picture leaves uncovered stays clear.
     </p>
+    <p v-else class="hint">{{ file ? "The flag in the colours of wool, as a banner has them. Touch it up if you like." : "A banner is made of wool: paint with its sixteen colours." }}</p>
     <p v-if="problem" class="err" role="alert">{{ problem }}</p>
-    <div class="work">
+    <FlagPaint v-if="step === 'paint'" v-model="cells" :across="ACROSS" :down="DOWN" />
+    <div v-else class="work">
       <canvas
         ref="stage"
         class="stage"
@@ -221,8 +263,8 @@ onBeforeUnmount(() => URL.revokeObjectURL(address));
       />
       <div class="side">
         <div class="shown">
-          <canvas ref="preview" class="preview" :width="ACROSS" :height="DOWN" aria-label="The flag as the game will show it" />
-          <span class="hint">As the game shows it</span>
+          <canvas ref="preview" class="preview" :width="ACROSS" :height="DOWN" aria-label="The flag this makes, in the colours of wool" />
+          <span class="hint">In wool colours</span>
         </div>
         <div class="places">
           <button type="button" class="secondary" title="The banner covered by the picture, its edges cut off" :disabled="!ready" @click="place('fill')">Fill</button>
@@ -248,7 +290,13 @@ onBeforeUnmount(() => URL.revokeObjectURL(address));
     </div>
     <div class="ends">
       <button type="button" class="secondary" @click="emit('cancel')">Cancel</button>
-      <button type="button" class="primary" :disabled="!ready" @click="use">Use this flag</button>
+      <template v-if="step === 'cut'">
+        <button type="button" class="primary" :disabled="!ready" title="See the flag this makes, and touch it up" @click="next">Next</button>
+      </template>
+      <template v-else>
+        <button v-if="file" type="button" class="secondary" title="Place the picture again: what was painted since is lost" @click="step = 'cut'">Back</button>
+        <button type="button" class="primary" :disabled="blank" :title="blank ? 'Paint something first' : undefined" @click="use">{{ label ?? "Use this flag" }}</button>
+      </template>
     </div>
   </dialog>
 </template>

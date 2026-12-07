@@ -1,0 +1,190 @@
+# What we said we would come back to
+
+Everything the repo notes as to build, finish, decide, measure or check later, gathered on 2026-12-07 from
+the docs (`v2.md`, `multiplayer.md`, `record-later.md`, `module-ideas.txt`, `benchmarking.md`,
+`upgrading-minecraft.md`), the three READMEs, and the comments in the app, the mod and the pack. Each line
+names where it is written, so the detail is one click away. Nothing here is new: when one of these is done,
+strike it here and in its source.
+
+Contents: [the HiveMind and its modules](#1-the-hivemind-and-its-modules) · [winning and losing](#2-winning-losing-and-scores) ·
+[teams, alliances, diplomacy](#3-teams-alliances-and-diplomacy) · [coordinates, maps, waypoints](#4-coordinates-maps-and-waypoints) ·
+[setup settings nothing acts on](#5-setup-settings-that-nothing-acts-on-yet) · [the record](#6-the-games-record-and-wrap-up) ·
+[social and cameras](#7-social-and-cameras) · [app and hosting](#8-the-app-logins-and-hosting) ·
+[performance](#9-performance-and-measuring) · [mod and pack](#10-the-mod-and-the-pack) ·
+[open design questions](#11-open-design-questions) · [built but never seen in a game](#12-built-but-never-seen-in-a-running-game)
+
+## 1. The HiveMind and its modules
+
+The blocks, items, recipes, waking, power and fitting exist (mod 2.24.0). The rules do not.
+
+| To do | Where it is noted |
+| --- | --- |
+| One HiveMind to a team, and whose a HiveMind is (anyone can wake one "for now") | `mod/README.md` The HiveMind; `docs/v2.md` |
+| Confirming a HiveMind with a right click: from then it cannot be moved or broken, except in the game modes that let an enemy break it | `docs/v2.md` |
+| The hive's origin and boundary, set at confirming; how the land grows; the land shown to players | `docs/v2.md`; `mod/README.md` Hive land |
+| The HiveMind's health, for an enemy to beat down | `docs/v2.md`; `docs/module-ideas.txt` |
+| The HiveMind's own screen; the team's colour on the block; fitted modules shown on it | `mod/README.md` |
+| A use for its nine item slots (nothing reads them) | `mod/README.md`; `hive/HiveMindBlockEntity.java` |
+| A peripheral so computers can read the HiveMind | `mod/README.md` |
+| **What every module unlocks.** All 21 can be made and fitted and do nothing; the app's Modules page only says what each will be for | `hive/HiveModule.java`; `frontend/src/pages/Modules.vue`; `docs/v2.md` |
+| The app holding a team to its modules in the API, not only in the UI | `docs/v2.md` |
+| The module tree (which module needs which): a proposal only. The game knows just Automation's RC and Crafting | `docs/module-tree.html`; `docs/module-ideas.txt`; `HiveModule.requires()` |
+| Keeping the advanced turtle behind the RC module (why RC's recipe was changed) | `docs/v2.md` 2026-12-05 |
+| Recipe unlocks by tier or by module; synergies; either/or pairs; upgrades. Talked through and "left out for now" | `docs/module-ideas.txt`; `docs/v2.md` |
+| A Backpack module of its own (undecided) | `docs/module-ideas.txt` |
+| The Presence module and the powered mannequin (keeps mobs spawning in chunks nobody is in). Scoped, nothing built, recipes not designed | `docs/module-ideas.txt` |
+| Magic module: automated enchanting and brewing "will need" it | `docs/v2.md` |
+| Which of v1's services the HiveMind replaces (status, inventories, force-loaded chunks, backpack settings, item icons were left behind) | `docs/v2.md` |
+| The hive tier in the sidebar is 0 or 1 "of 6 for now" | `frontend/src/status.ts`; `docs/v2.md` |
+| The AR Controller is a place holder: it knows who placed it and cannot draw on glasses | `mod/.../ar/ArControllerPeripheral.java`; `mod/README.md` |
+
+## 2. Winning, losing and scores
+
+| To do | Where it is noted |
+| --- | --- |
+| **Every way to win.** Regicide, deathmatch, exodus, score, wonder and the time limit are settings only: "nothing in the game acts on it yet". Each way's own settings, and how alliances count, are to be designed | `docs/v2.md` Win; 2026-12-05 Exodus |
+| Exodus: what the ship is and how it is generated, how a colonist boards, whether boarding can be fought over | `docs/v2.md` |
+| What defeats a team (a regent killed, no hive in time). Only the host's command does so far | `mod/.../world/Teams.java`; `Countdowns.java` |
+| The forfeit for a team with no hive after so many days: counted and shown, not carried out | `docs/v2.md`; `Countdowns.java` |
+| The game has no end of its own: the host ends it on the Record page | `docs/record-later.md` |
+| Switching to a losing team "waits for a score" | `docs/v2.md` |
+| Host-set score weights (constants in `scores.py` today) | `docs/v2.md` 2.50.0 |
+| Lives: buying lives ("to come") | `docs/v2.md` World |
+
+## 3. Teams, alliances and diplomacy
+
+| To do | Where it is noted |
+| --- | --- |
+| What an alliance is for beyond FTB allies: colony entry, allied victory, shared waypoints | `docs/v2.md`; `world/TeamAlliances.java` |
+| The Diplomacy module: waypoints for allies and for everyone wait for it; so do sharing maps between allied teams | `backend/app/waypoints.py`; `docs/v2.md`; memory of 2026-12-05 |
+| What a team shares of itself by diplomacy or intel, to be told on the Events timeline | `backend/app/events.py`; `frontend/src/pages/Events.vue` |
+| Whether another team may see a team's chest and modules ("settles for now that no other team sees them") | `docs/v2.md` 2026-12-05 |
+| Hive Officers: officers per team and enchantable equipment are settings only; the game knows no officer | `docs/v2.md` 2026-12-04 |
+| Entering a non-allied team's colony, its drain and the Potion of Trespass are changeable in the app since 2026-12-07, but the world takes them only when it restarts: handing them to a running game at once (as `LIVE` settings are) is not built | `backend/app/setup.py` `CHANGEABLE`; `colony/ColonyRules.java` |
+| A chunk-loading turtle over the team's number that already stands is left to load | `mod/README.md` Whose a turtle is |
+| An explosion still breaks a raid-protected block where explosions are allowed | `mod/README.md` The setup's raids |
+| **Player detectors and team filtering** (noted 2026-12-07): Advanced Peripherals' player detector hands any team's computer the names (and with them the positions) of every player in range, and the setup leaves player detectors unlimited. Since 2.74.0 a player's name tag and JourneyMap radar show their own team mates only, so a detector undoes that. To decide: filter what it returns to the computer's own team (and allies?), give other teams' players as "a player of another team" with no name, or limit or price detectors like geo scanners | `mod/README.md` name tags; `docs/v2.md` 2026-12-07 |
+| Other places a player's name still reaches other teams: the Tab list, chat and its death messages, join and leave messages, the spectator teleport menu, FTB Chunks' large map (depending on its setting) | `docs/v2.md` 2026-12-07 |
+
+## 4. Coordinates, maps and waypoints
+
+| To do | Where it is noted |
+| --- | --- |
+| Hive-relative coordinates: one origin per hive, translated at the API edge, for players, the UI and in-game Lua | `docs/multiplayer.md` |
+| How v1 gives turtles their position, and making that relative | `docs/multiplayer.md` Still open |
+| A streamer mask in the main UI; what players see before their hive is placed; cross-hive interactions with no shared coordinates | `docs/multiplayer.md` Still open |
+| Other mods that print positions, not looked at: MineColonies' screens, Waystones, Jade, ComputerCraft's `gps`, chat and death messages, our own packages | `docs/multiplayer.md` |
+| Checking in game exactly what `reducedDebugInfo` still shows | `docs/multiplayer.md` |
+| The position popout as designed: linked by a one-time in-game code, pushed over a websocket, with a "do not stream" warning (today it polls ten times a second) | `docs/multiplayer.md` |
+| Alliance and global waypoints (after Diplomacy) | `docs/v2.md`; `backend/app/waypoints.py` |
+| The Nether and the End on the Map page: only the overworld is sent, so only it can be claimed in | `docs/v2.md` 2.66.0, 2.67.0 |
+| View timelapse (the game played back over the map): a disabled button, "Coming later" | `frontend/src/pages/Events.vue` |
+| FTB Chunks' own screen shows its config's numbers, not the setup's (noticed and left alone) | `docs/v2.md` 2.66.0 |
+
+## 5. Setup settings that nothing acts on yet
+
+The Set up game page records these; the game does not read them, or reads only part.
+
+| Setting | Where it is noted |
+| --- | --- |
+| Seed biases: a disabled **Use Bias** button, "Coming later" | `frontend/src/pages/Setup.vue`; `docs/v2.md` |
+| Starting resources: the lists for Minimal, Standard, Generous, Quickstart are "to come" | `docs/v2.md` World |
+| Changeable settings: the mod applies eleven to a running world (`LIVE`); "the rest reach no running world yet" | `README.md` Setting up a game |
+| Colony page: suggested MineColonies settings, none changeable and none in the setup's JSON | `docs/v2.md` Colony |
+| `hivecraft.officers` (see Hive Officers above) | `docs/v2.md` 2.48.0 |
+| Max hives is "an estimate for now: what a hive costs is still being measured" | `mod/.../lang/en_us.json`; `docs/v2.md` |
+| The Network page's app limits per team (requests, stored data, websockets): written to the setup with "?" for impact, enforced by nothing until team keys exist | `docs/v2.md` Network |
+
+## 6. The game's record and wrap-up
+
+To add **once the first hive is founded** (`docs/record-later.md`):
+
+- **Hive growth**: citizens, buildings and levels, happiness, and the day each was reached, per team.
+- **Raids**: each raid as a record (day, kind, raiders, length, deaths, repelled or not).
+- **Automation**: computers and turtles per team over time; blocks mined by turtle against by hand, and fuel
+  burned; Mekanism power generated and stored, with "first to a megawatt"; scans and app requests per team.
+
+Known gaps kept on purpose or still open: MekaSuit flight by gravitational modulator is not counted as a
+jetpack; who a photo shows is worked out from a view cone, not the picture. Decided against (do not ask
+again): team chest contents over time, chat statistics, items picked up and dropped, beds slept in.
+
+## 7. Social and cameras
+
+| To do | Where it is noted |
+| --- | --- |
+| The drawing tools, clip recording, viewfinder and photo screen are compiled only: no test opens a game's window | `docs/v2.md` 2.56.0, 2.59.0 |
+| Game tests not covering: a spawner making a mob, an orb being picked up | `gametest/EventTests.java` |
+| Capping experience where teams farm (partly answered by "earned" experience in 2.51.0); a limit on how often a team may declare (answered by Daily Declarations) | `docs/v2.md` 2.50.0 Open |
+
+## 8. The app, logins and hosting
+
+| To do | Where it is noted |
+| --- | --- |
+| **Team keys**: players' tools using the app's API with a key of their team | `README.md` Not there yet; `docs/v2.md` |
+| Opening the app beyond the host's machine safely (a second port; keys over plain HTTP) | `docs/v2.md`; `README.md` |
+| The player's own home page: "empty until their own pages are built" | `frontend/src/pages/Home.vue`; `README.md` |
+| The website: the wiki is written to be built into it, and nothing builds it. The wiki itself is one stub page | `README.md`; `wiki/index.md` |
+| A published image, so `run_cli start` downloads instead of building | `README.md` |
+| The latest-version check is a stub: nothing publishes a version | `tools/common.py`; `README.md` |
+| **Configure world** in the CLI menu: "not built yet" | `cli.py`; `README.md` |
+| Backups do not cover a dedicated server's world (they follow `GAME_DIR/saves`) | `README.md` |
+| The game's data: the mod is to send it over HTTP so the app never reads the instance's folder | `README.md`; `docs/v2.md` |
+| Changing a game under way from the app for flags and anthems at setup (carried over only on the Team page) | `docs/v2.md` 2.19.0, 2.20.0 |
+| The app assumes one process (positions held in memory) | `docs/v2.md` View Location |
+| Nothing has been run on a real Linux or macOS machine | `README.md` Other systems |
+
+## 9. Performance and measuring
+
+| To do | Where it is noted |
+| --- | --- |
+| **A stress-test session** (noted 2026-12-01): simulated games under load, so the recommendations cover every setting | `docs/v2.md` System |
+| Measuring the running game with spark: agreed, not built | `docs/v2.md` |
+| Still not measured: citizens (max active citizens is a first guess), scanners' free radius, real players, environment scans in a world full of entities, settings in combination, energy bookkeeping, what computers add to the tick, `computer_threads` | `docs/benchmarking.md` |
+| A fake-player command in our own mod, to benchmark players | `docs/benchmarking.md` |
+| A second machine to measure on | `docs/benchmarking.md` |
+| Settings whose impact shows "?" or "first guess" | `backend/app/performance.py`; `README.md` |
+
+## 10. The mod and the pack
+
+| To do | Where it is noted |
+| --- | --- |
+| **Upgrading Minecraft** past 1.21.1: waiting on Mekanism, Create, MineColonies and Advanced Peripherals. Look again when one publishes a 26.x build; then port the mod, the KubeJS scripts and the configs | `docs/upgrading-minecraft.md` |
+| MFFS energy is "not tuned yet"; the force-field numbers are first values never played | `pack/README.md`; `docs/v2.md` |
+| `mccustomraids-raids.json` is "a draft to tune" | `pack/README.md` |
+| Railcraft's villager trades still name its own steel, bronze, brass, tin and zinc ingots (in code, not covered) | `pack/kubejs/server_scripts/hive_setup.js` point 16 |
+| Creative items and RS fluid storage are only hidden: "until the mod takes them out of the game" | `hive_setup.js` points 17, 18 |
+| The module list is written out twice more (`MODULES` in `backend/app/teams.py`, `mod/tools/hivemind_assets.py`): a new module needs each | `docs/v2.md` |
+| The world itself: v2's seed can still be changed until a world matters | `docs/v2.md` The world |
+
+## 11. Open design questions
+
+From `docs/module-ideas.txt`, `docs/v2.md` and `docs/multiplayer.md`:
+
+- What the hive's boundary is, and how big.
+- The HiveMind's health, and whether an enemy can read a team's modules off the block.
+- What the HiveMind's item slots are for.
+- Whether Backpack is its own module; whether Diplomacy at tier 5 is too late for alliances.
+- Crafting has no synergy; Storage has one.
+- Where Presence sits in the tree, what it needs, and its recipes (22 modules breaks the 6-5-4-3-2-1 shape).
+- Whether synergies show as expandable points on the tree, and whether costs are paid in the app or at the block.
+- Scoring: 100 a module, "maybe about 25 a synergy".
+- Known catch: autocrafters fire no crafting event, so recipe locks on items leak (module locks are safe).
+
+## 12. Built but never seen in a running game
+
+The docs mark these "not yet seen in a running game", "not played" or "not tried". They pass tests or
+compile; someone has to play them.
+
+- The one-page Host Game screen; a world frozen and unfrozen from the app; both restarts for a changed setup.
+- Coordinate hiding (the mixins and `reducedDebugInfo`) and both HUD counters (difficulty, forfeit).
+- Map: Refresh pulling every team mate's map (2.65.0), claims and the chunk grid (2.66.0), waypoints put back
+  after JourneyMap resets (2.66.1), topography tiles (2.67.0).
+- JourneyMap's teleport removed (2.63.0); Nature's Compass in a real hand (2.64.0).
+- Recipes: the HiveMind's components with advanced circuits (2.68.0), the soul lantern and sculk catalyst
+  (2.69.0), the pocket computers with a diamond battery, osmium needing an iron pickaxe.
+- The record and wrap-up (2.70.0, 2.71.0), and no advancements (2.73.0).
+- One pocket computer a player (2.54.0); votes with a real player's game answering.
+- The cameras' viewfinder, photo screen, drawing tools and clips.
+- The HiveMind's look (no client has drawn the models), cables and pipes on its sides, and its wired network.
+- Force fields: game tests pass on a test server; none of it has been played.
+- Colony-driven difficulty: the read works on a trial server; a change of difficulty has not been seen.

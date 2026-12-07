@@ -13,36 +13,48 @@
 // The map is dragged about and zoomed with the wheel (or the buttons), about where the pointer is. It
 // shows no coordinates, as the game shows none, unless Coordinates is switched on, which it never is when
 // the page loads: then the block under the pointer is named in the corner, and each waypoint's place in
-// the list.
+// the list. Chunk grid, joined to it, draws the lines between chunks, 16 blocks apart, once the map is
+// zoomed in far enough to tell them apart.
 //
-// Waypoints (backend/app/waypoints.py): a player marks a place on the map, for themself or for their team;
-// they are drawn on the map and listed beside it. The host sees the picked team's and may delete them.
+// Under the title: when a tile of the map last came in, about when the game fetches next (it asks a player
+// of each team a minute), and Refresh, which has the game fetch every player's now. Refresh is locked for a
+// minute once pressed, here (the browser remembers until when) and in the app, which refuses a team asked
+// sooner (429).
 //
-// Chunks (backend/app/claims.py): Chunk grid draws the lines between chunks, 16 blocks apart, once the map is
-// zoomed in far enough to tell them apart. Claims draws the chunks the team has claimed in the game, in the
-// team's colour, and marks those it keeps loaded. Both are off until switched on, and the browser remembers.
-// The team's leader, and the host, can Manage claims: chunks are picked on the map (a click picks or drops
-// one, a shift-click the block of them from the last one picked), then claimed, given up, kept loaded or
-// no longer. Each is an order the game carries out within a few seconds and answers in a line.
+// Beside the map is a box of tabs (the parts are in components/map):
+//   Waypoints  (backend/app/waypoints.py) a player marks a place on the map, for themself, their team or
+//              everyone; they are drawn on the map and listed under their categories, with the waystones
+//              the team has found. Each is hidden with its eye, and changed with its pencil.
+//   Claims     (backend/app/claims.py) the chunks the team has claimed in the game, drawn in the team's
+//              colour, those it keeps loaded marked. The team's leader, and the host, change them: Pan /
+//              Select says what the mouse does on the map, and in Select chunks are picked (a click picks
+//              or drops one, a drag the block it crosses, a shift-click the block from the last one
+//              picked), then claimed, given up, kept loaded or no longer. Each is an order the game
+//              carries out within a few seconds and answers in a line.
+//   Deaths     where the team's players died: whose are shown, and whether with when.
+// What a player hides is hidden in their own JourneyMap in the game as well: the app keeps it, and tells
+// the game. Preview opens a window of its own with the map as it is shown here, to look over and save
+// (pages/MapPreview.vue).
 //
 // The page keeps itself up to date: it asks again every quarter of a minute while it is in view, and a
 // tile that came in newer is drawn over the one shown once its picture has loaded, so nothing blinks.
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { auth } from "../auth";
+import ClaimsTab from "../components/map/ClaimsTab.vue";
+import DeathsTab from "../components/map/DeathsTab.vue";
+import { BLOCKS, CHUNK, CHUNKS, COLOURS, NO_MARKS, handPreview, keep, kept, pointsSeen, send, type Claims, type Kind, type Marks, type Point, type View, type Waypoint } from "../components/map/shared";
+import WaypointEditor from "../components/map/WaypointEditor.vue";
+import WaypointIcon from "../components/map/WaypointIcon.vue";
+import WaypointsTab, { type Draft } from "../components/map/WaypointsTab.vue";
 import TeamPick from "../components/TeamPick.vue";
 import { get, HEX, useMyTeam } from "../myteam";
+import { prefs } from "../prefs";
+import { status } from "../status";
 
 type Layer = { player: string; updated_at: string };
-type Kind = "day" | "topo";
 type Tile = { dimension: string; kind: Kind; x: number; z: number; layers: Layer[] };
 type Mapper = { player: string; tiles: number; left?: boolean };
-type Claimed = { dimension: string; x: number; z: number; loaded: boolean };
-type Claims = { known: boolean; colour: string; claimed: number; claim_limit: number; loaded: number; load_limit: number; may_manage: boolean; chunks: Claimed[] };
-type Waypoint = { id: number; name: string; scope: "personal" | "team"; team: number | null; made_by: string; colour: string; dimension: string; x: number; z: number };
 
-const BLOCKS = 512; // blocks across a tile
-const CHUNK = 16; // blocks across a chunk
-const CHUNKS = BLOCKS / CHUNK; // chunks across a tile
 const GRID_FROM = 4; // pixels a chunk must be drawn at for the grid to be told apart
 const MOST_PICKED = 200; // chunks one order takes
 const SMALLEST = 32; // pixels a tile is drawn at, zoomed all the way out
@@ -50,85 +62,84 @@ const LARGEST = 2048; // and all the way in: four pixels a block
 const STEP = 1.25;
 const EVERYONE = "";
 const AGAIN_EVERY = 15000; // milliseconds between askings for what is new
-const COLOURS: Record<string, string> = { red: "#e5484d", orange: "#f08c2e", yellow: "#e9c62b", green: "#3fb265", aqua: "#2fb9c9", blue: "#3f7fe8", purple: "#9b59d0", white: "#f4f5f7" };
+const LOCKED_FOR = 60; // seconds Refresh is locked for once pressed
+const FETCHED_EVERY = 60; // seconds between the game's own fetchings of a team's map
+
+const user = auth.me?.username ?? "";
+const mine = kept(user); // how this player left the page, in this browser
 
 const { teams, team, number, picked, isHost, loaded, down, load: loadTeam } = useMyTeam();
 const players = ref<Mapper[]>([]);
 const tiles = ref<Tile[]>([]);
-const marks = ref<Waypoint[]>([]);
+const marks = ref<Marks>(NO_MARKS); // the waypoints, their categories, the waystones and the deaths, and what is hidden
 const got = ref(false); // the map has been asked for and answered
 const whose = ref(EVERYONE); // whose map is shown: the whole team's, or one player's
 const dimension = ref("overworld");
-const kind = ref<Kind>("day"); // which map is shown: the day map, or the topography map
+const kind = ref<Kind>(mine.topo ? "topo" : "day"); // which map is shown: the day map, or the topography map
 const size = ref(256); // pixels a tile is drawn at
 const problem = ref("");
-const fetched = ref(""); // what Refresh did, in a line
-const asking = ref(false); // Refresh is asking the game
 const coords = ref(false); // whether coordinates are shown: never when the page loads
 const pointer = ref<{ x: number; z: number } | null>(null); // the block under the pointer
 const warning = ref<HTMLDialogElement | null>(null); // asked before coordinates are shown, until the player says not to be
 const noMore = ref(false); // the tick in it: do not show this again
+// "Don't show this again" is kept with the player's other choices (prefs.ts), so the Settings page can bring
+// the warning back; a tick given before then, in this browser's own key, still counts once
 const WARNED = "hc.map.coords.warned";
+try {
+  if (localStorage.getItem(WARNED) === "1") {
+    prefs.quiet = { ...prefs.quiet, "map-coords": true };
+    localStorage.removeItem(WARNED);
+  }
+} catch {
+  /* a browser that keeps nothing */
+}
 
 function toggleCoords() {
   if (coords.value) {
     coords.value = false;
     return;
   }
-  let warned = false;
-  try {
-    warned = localStorage.getItem(WARNED) === "1";
-  } catch {
-    /* a browser that keeps nothing: it is asked every time */
-  }
-  if (warned) coords.value = true;
+  if (prefs.quiet["map-coords"]) coords.value = true;
   else {
     noMore.value = false;
     warning.value?.showModal();
   }
 }
 function showCoords() {
-  if (noMore.value) {
-    try {
-      localStorage.setItem(WARNED, "1");
-    } catch {
-      /* ignore */
-    }
-  }
+  if (noMore.value) prefs.quiet = { ...prefs.quiet, "map-coords": true };
   warning.value?.close();
   coords.value = true;
 }
 
+// --- the tabs beside the map ---
+
+const tab = ref(mine.tab); // the tab last opened
+const claims = ref<Claims | null>(null); // what the team has claimed; null on no team, or while not known
+const tabs = computed(() => [{ id: "waypoints", name: "Waypoints" }, ...(claims.value ? [{ id: "claims", name: "Claims" }] : []), ...(isHost.value ? [] : [{ id: "deaths", name: "Deaths" }])]);
+const open = computed(() => (tabs.value.some((each) => each.id === tab.value) ? tab.value : "waypoints"));
+function openTab(id: string) {
+  tab.value = id;
+  keep(user, { tab: id });
+}
+
 // --- the chunk grid, and the team's claims ---
 
-function kept(name: string) {
-  try {
-    return localStorage.getItem(name) === "1";
-  } catch {
-    return false;
-  }
-}
-function keep(name: string, on: boolean) {
-  try {
-    localStorage.setItem(name, on ? "1" : "0");
-  } catch {
-    /* a browser that keeps nothing: it is off the next time */
-  }
-}
-const grid = ref(kept("hc.map.grid")); // whether the lines between chunks are drawn
-const claimsOn = ref(kept("hc.map.claims")); // whether the team's claimed chunks are drawn
-kind.value = kept("hc.map.topo") ? "topo" : "day";
-watch(grid, (on) => keep("hc.map.grid", on));
-watch(claimsOn, (on) => keep("hc.map.claims", on));
-const claims = ref<Claims | null>(null); // what the team has claimed; null on no team, or while not known
-const managing = ref(false); // chunks are being picked, to change the team's claims
+const grid = ref(mine.grid); // whether the lines between chunks are drawn
+const claimsAlways = ref(mine.claims); // whether the team's claimed chunks are drawn while another tab is open
+watch(grid, (on) => keep(user, { grid: on }));
+watch(claimsAlways, (on) => keep(user, { claims: on }));
+const selecting = ref(false); // Pan / Select: whether the mouse picks chunks while the Claims tab is open
 const pickedChunks = ref<string[]>([]); // the chunks picked, each "x,z"
+const band = ref<{ x: number; z: number; wide: number; deep: number } | null>(null); // the block of chunks a drag is crossing
 const working = ref(false); // an order is with the game
 const claimSaid = ref<{ ok: boolean; text: string } | null>(null); // how the last change went
 let lastPick: { x: number; z: number } | null = null;
 
 const chunkPixels = computed(() => size.value / CHUNKS);
 const teamColour = computed(() => HEX[claims.value?.colour ?? ""] ?? "#ffffff");
+const claimsShown = computed(() => !!claims.value && (open.value === "claims" || claimsAlways.value));
+const picking = computed(() => open.value === "claims" && selecting.value && !!claims.value?.may_manage); // the mouse picks chunks
+const gridShown = computed(() => grid.value || picking.value);
 // the team's claims in the dimension shown, by "x,z"
 const claimed = computed(() => new Map((claims.value?.chunks ?? []).filter((chunk) => chunk.dimension === dimension.value).map((chunk) => [`${chunk.x},${chunk.z}`, chunk])));
 const selection = computed(() => pickedChunks.value.map((at) => ({ at, x: Number(at.split(",")[0]), z: Number(at.split(",")[1]), held: claimed.value.get(at) })));
@@ -139,19 +150,23 @@ const can = computed(() => ({
   load: selection.value.filter((chunk) => chunk.held && !chunk.held.loaded),
   unload: selection.value.filter((chunk) => chunk.held?.loaded),
 }));
+const canCount = computed(() => ({ claim: can.value.claim.length, unclaim: can.value.unclaim.length, load: can.value.load.length, unload: can.value.unload.length }));
 
-function manage() {
-  managing.value = !managing.value;
+function unpick() {
   pickedChunks.value = [];
+  band.value = null;
   lastPick = null;
-  claimSaid.value = null;
-  if (managing.value) {
-    grid.value = claimsOn.value = true;
-    placing.value = false;
-    draft.value = null;
-  }
 }
-/** A click on the map while managing: picks the chunk there, or drops it; with shift, the block of chunks from the last one picked. */
+/** Takes these chunks as what is picked, unless they are more than one order takes. */
+function take(now: Set<string>) {
+  if (now.size > MOST_PICKED) {
+    claimSaid.value = { ok: false, text: `${MOST_PICKED} chunks at most are changed at once.` };
+    return false;
+  }
+  pickedChunks.value = [...now];
+  return true;
+}
+/** A click on the map in Select: picks the chunk there, or drops it; with shift, the block of chunks from the last one picked. */
 function pick(event: PointerEvent) {
   const at = blockAt(event.clientX, event.clientY);
   if (!at.on || working.value) return;
@@ -162,12 +177,17 @@ function pick(event: PointerEvent) {
   if (event.shiftKey && lastPick) {
     for (let cz = Math.min(z, lastPick.z); cz <= Math.max(z, lastPick.z); cz++) for (let cx = Math.min(x, lastPick.x); cx <= Math.max(x, lastPick.x); cx++) now.add(`${cx},${cz}`);
   } else if (!now.delete(`${x},${z}`)) now.add(`${x},${z}`);
-  if (now.size > MOST_PICKED) {
-    claimSaid.value = { ok: false, text: `${MOST_PICKED} chunks at most are changed at once.` };
-    return;
-  }
-  lastPick = { x, z };
-  pickedChunks.value = [...now];
+  if (take(now)) lastPick = { x, z };
+}
+/** A drag on the map in Select has ended: the block of chunks it crossed is picked too. */
+function pickBand() {
+  const block = band.value;
+  band.value = null;
+  if (!block || working.value) return;
+  const now = new Set(pickedChunks.value);
+  claimSaid.value = null;
+  for (let cz = block.z; cz < block.z + block.deep; cz++) for (let cx = block.x; cx < block.x + block.wide; cx++) now.add(`${cx},${cz}`);
+  take(now);
 }
 /** Asks the game to change the team's claims, and waits for it to say how it went. */
 async function change(action: "claim" | "unclaim" | "load" | "unload") {
@@ -196,7 +216,7 @@ async function change(action: "claim" | "unclaim" | "load" | "unload") {
     }
     if (order?.status === "waiting") claimSaid.value = { ok: false, text: "The game has not answered yet." };
     else claimSaid.value = { ok: order?.status === "done", text: order?.message || (order?.status === "done" ? "Done." : "The game refused.") };
-    if (order?.status === "done") pickedChunks.value = [];
+    if (order?.status === "done") unpick();
     await load(true);
   } catch {
     claimSaid.value = { ok: false, text: "The app is not answering. Try again." };
@@ -209,7 +229,6 @@ const view = ref<HTMLElement | null>(null);
 const sheet = ref<HTMLElement | null>(null); // the map itself, inside the view: in its middle while it is the smaller
 
 const mappers = computed(() => players.value.filter((each) => each.tiles > 0));
-const leavers = computed(() => mappers.value.filter((each) => each.left).length);
 const dimensions = computed(() => [...new Set(tiles.value.map((tile) => tile.dimension))]);
 // whether the dimension shown has a topography map to switch to
 const hasTopo = computed(() => tiles.value.some((tile) => tile.dimension === dimension.value && tile.kind === "topo"));
@@ -217,7 +236,7 @@ const hasTopo = computed(() => tiles.value.some((tile) => tile.dimension === dim
 const showKind = computed<Kind>(() => (kind.value === "topo" && hasTopo.value ? "topo" : "day"));
 function pickKind(to: Kind) {
   kind.value = to;
-  keep("hc.map.topo", to === "topo");
+  keep(user, { topo: to === "topo" });
 }
 // how many tiles of the map shown each player brought
 const brought = computed(() => {
@@ -242,13 +261,19 @@ const bounds = computed(() => {
   if (!xs.length) return { x: 0, z: 0, wide: 0, deep: 0 };
   return { x: Math.min(...xs), z: Math.min(...zs), wide: Math.max(...xs) - Math.min(...xs) + 1, deep: Math.max(...zs) - Math.min(...zs) + 1 };
 });
-const latest = computed(() => {
-  const times = shown.value.flatMap((tile) => tile.layers.map((layer) => layer.updated_at)).sort();
-  return times.length ? new Date(times[times.length - 1]).toLocaleString() : "";
-});
 const title = computed(() => (team.value ? "Team map" : isHost.value ? "Map" : "My map"));
-// the waypoints of the dimension shown: a player's own and their team's; for the host, the picked team's
-const waypoints = computed(() => marks.value.filter((mark) => mark.dimension === dimension.value && (!isHost.value || mark.team === number.value)));
+// what is drawn on the map: the waypoints, waystones and deaths of the dimension shown that are not hidden and lie on it
+const points = computed(() =>
+  pointsSeen(marks.value, dimension.value, isHost.value ? number.value : null).filter((point) => {
+    const x = point.x / BLOCKS - bounds.value.x;
+    const z = point.z / BLOCKS - bounds.value.z;
+    return x >= 0 && z >= 0 && x < bounds.value.wide && z < bounds.value.deep;
+  }),
+);
+// the team's players, for the Deaths tab
+const names = computed(() => players.value.filter((each) => !each.left).map((each) => each.player));
+
+let choosing = 0; // changes to what is hidden that the app has not answered yet
 
 /** @param quiet asked by the page itself: a miss says nothing, and what is shown stays */
 async function load(quiet = false) {
@@ -262,7 +287,8 @@ async function load(quiet = false) {
     const own = await get<{ player: string; tiles: { dimension: string; kind: Kind; x: number; z: number; updated_at: string }[] }>(`/api/game/maps/${auth.me.username}`);
     answer = own && { players: [{ player: own.player, tiles: own.tiles.length }], tiles: own.tiles.map((tile) => ({ ...tile, layers: [{ player: own.player, updated_at: tile.updated_at }] })) };
   } else answer = { players: [], tiles: [] };
-  const marked = await get<{ waypoints: Waypoint[] }>("/api/game/waypoints");
+  const before = choosing;
+  const marked = await get<Marks>("/api/game/waypoints");
   const held = of === null ? null : await get<Claims>(`/api/game/teams/${of}/claims`);
   if (of !== number.value) return; // another team was picked meanwhile
   if (!answer) {
@@ -273,31 +299,52 @@ async function load(quiet = false) {
   const first = !got.value;
   players.value = answer.players;
   tiles.value = answer.tiles;
-  if (marked) marks.value = marked.waypoints;
+  // what was hidden while this was asked for stays as the player left it
+  if (marked) marks.value = before === choosing ? marked : { ...marked, view: marks.value.view };
   if (held || of === null) claims.value = held;
-  if (!claims.value?.may_manage && managing.value) manage();
+  if (!claims.value?.may_manage) selecting.value = false;
   got.value = true;
   if (!mappers.value.some((each) => each.player === whose.value)) whose.value = EVERYONE;
   if (!dimensions.value.includes(dimension.value)) dimension.value = dimensions.value[0] ?? "overworld";
   if (first) nextTick(middle);
 }
 
+// --- when the map was fetched, and Refresh ---
+
 // Refresh: has the game fetch the map of every player of the team now (it would ask one of them a minute),
 // then shows what the app holds. What their games send comes in over the next quarter of a minute, and the
-// page shows it as it asks again by itself.
+// page shows it as it asks again by itself. It is locked for a minute once pressed, here and in the app.
+const clock = ref(Date.now()); // the time, for what counts down
+const lockedUntil = ref(mine.locked);
+const asking = ref(false); // Refresh is asking the game
+const lockLeft = computed(() => Math.max(0, Math.ceil((lockedUntil.value - clock.value) / 1000)));
+const latest = computed(() => {
+  const times = tiles.value.flatMap((tile) => tile.layers.map((layer) => layer.updated_at)).sort();
+  return times.length ? new Date(times[times.length - 1]) : null;
+});
+// The game asks a player of each team for their changed tiles once a minute while it runs, and the app is
+// not told when: counted from when a tile last came in, so it is about right, not to the second.
+const nextFetch = computed(() => {
+  if (status.game && !status.game.world?.online) return "when the game is running";
+  if (!latest.value) return "within a minute";
+  const since = Math.max(0, Math.floor((clock.value - latest.value.getTime()) / 1000));
+  return `in about ${FETCHED_EVERY - (since % FETCHED_EVERY)}s`;
+});
+function lock(seconds: number) {
+  lockedUntil.value = Date.now() + seconds * 1000;
+  keep(user, { locked: lockedUntil.value });
+}
 async function refresh() {
-  if (asking.value) return;
+  if (asking.value || lockLeft.value) return;
   asking.value = true;
-  fetched.value = "";
+  lock(LOCKED_FOR);
   try {
     const of = number.value;
     if (of !== null) {
       try {
         const response = await fetch(`/api/game/teams/${of}/map/pull`, { method: "POST" });
-        const answer = await response.json().catch(() => null);
-        if (response.ok && answer?.asked) fetched.value = `Asked the game for ${answer.players.length === 1 ? "1 player's map" : `all ${answer.players.length} players' maps`}. What is new shows here within a minute.`;
-        else if (response.ok && answer) fetched.value = `The game was asked for every player's map a moment ago. It can be asked again in ${answer.again_in} ${answer.again_in === 1 ? "second" : "seconds"}.`;
-        else if (response.status === 409) fetched.value = "The game is not running, so no new map can be fetched. This is what the app holds.";
+        // asked for less than a minute ago, by anyone on the team: the app says how long is left
+        if (response.status === 429) lock(Number(response.headers.get("Retry-After")) || LOCKED_FOR);
       } catch {
         /* the app did not answer: load says so */
       }
@@ -408,25 +455,31 @@ function middle() {
   el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
 }
 
-function centre(mark: Waypoint) {
+const lit = ref(""); // the point just gone to: its mark is drawn larger for a moment
+function centre(point: Point) {
   const el = view.value;
   if (!el || !sheet.value) return;
   const frame = el.getBoundingClientRect();
   const box = sheet.value.getBoundingClientRect();
-  const left = box.left + (mark.x / BLOCKS - bounds.value.x) * size.value - (frame.left + el.clientWidth / 2);
-  const top = box.top + (mark.z / BLOCKS - bounds.value.z) * size.value - (frame.top + el.clientHeight / 2);
+  const left = box.left + (point.x / BLOCKS - bounds.value.x) * size.value - (frame.left + el.clientWidth / 2);
+  const top = box.top + (point.z / BLOCKS - bounds.value.z) * size.value - (frame.top + el.clientHeight / 2);
   el.scrollBy({ left, top, behavior: "smooth" });
-  lit.value = mark.id;
-  window.setTimeout(() => (lit.value = lit.value === mark.id ? 0 : lit.value), 1600);
+  lit.value = point.key;
+  window.setTimeout(() => (lit.value = lit.value === point.key ? "" : lit.value), 1600);
 }
-const lit = ref(0); // the waypoint just gone to: its mark is drawn larger for a moment
 
-// dragging: the map follows the pointer; a press that does not move is a click (which places a waypoint)
-let drag: { x: number; y: number; left: number; top: number; moved: boolean } | null = null;
+// The mouse on the map. A press that does not move is a click: it places a waypoint that is being added,
+// or, in the Claims tab's Select, picks a chunk. A drag moves the map, but in Select, where it picks the
+// block of chunks it crosses.
+let drag: { x: number; y: number; left: number; top: number; moved: boolean; from: { x: number; z: number } | null } | null = null;
 const dragging = ref(false);
+function chunkAt(event: PointerEvent) {
+  const at = blockAt(event.clientX, event.clientY);
+  return at.on ? { x: Math.floor(at.x / CHUNK), z: Math.floor(at.z / CHUNK) } : null;
+}
 function press(event: PointerEvent) {
   if (event.button !== 0 || !view.value) return;
-  drag = { x: event.clientX, y: event.clientY, left: view.value.scrollLeft, top: view.value.scrollTop, moved: false };
+  drag = { x: event.clientX, y: event.clientY, left: view.value.scrollLeft, top: view.value.scrollTop, moved: false, from: picking.value && !event.shiftKey ? chunkAt(event) : null };
   view.value.setPointerCapture(event.pointerId);
 }
 function move(event: PointerEvent) {
@@ -438,7 +491,13 @@ function move(event: PointerEvent) {
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
   if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
-  drag.moved = dragging.value = true;
+  drag.moved = true;
+  if (picking.value) {
+    const to = chunkAt(event);
+    if (drag.from && to) band.value = { x: Math.min(drag.from.x, to.x), z: Math.min(drag.from.z, to.z), wide: Math.abs(drag.from.x - to.x) + 1, deep: Math.abs(drag.from.z - to.z) + 1 };
+    return;
+  }
+  dragging.value = true;
   view.value.scrollLeft = drag.left - dx;
   view.value.scrollTop = drag.top - dy;
 }
@@ -446,62 +505,54 @@ function release(event: PointerEvent) {
   const was = drag;
   drag = null;
   dragging.value = false;
-  if (was && !was.moved && placing.value) place(event);
-  else if (was && !was.moved && managing.value) pick(event);
+  if (!was) return;
+  if (was.moved) pickBand();
+  else if (placing.value) place(event);
+  else if (picking.value) pick(event);
 }
 
 // --- waypoints ---
 
 const placing = ref(false); // the next click on the map is where a waypoint goes
-const draft = ref<{ x: number; z: number; name: string; scope: "personal" | "team"; colour: string } | null>(null);
-const saving = ref(false);
-const said = ref(""); // why a waypoint could not be set or deleted
+const draft = ref<Draft | null>(null);
+const editing = ref<Waypoint | null>(null); // the waypoint whose pencil was pressed
+const said = ref(""); // why what is hidden could not be changed
 
 function begin() {
-  said.value = "";
   draft.value = null;
   placing.value = !placing.value;
-  if (placing.value && managing.value) manage();
 }
 function place(event: PointerEvent) {
   const at = blockAt(event.clientX, event.clientY);
   if (!at.on) return;
-  draft.value = { x: at.x, z: at.z, name: draft.value?.name ?? "", scope: draft.value?.scope ?? "personal", colour: draft.value?.colour ?? "red" };
+  draft.value = { name: "", scope: "personal", colour: "red", icon: "pin", category: null, ...draft.value, x: at.x, z: at.z };
   nextTick(() => document.getElementById("waypoint-name")?.focus());
 }
 function cancel() {
   draft.value = null;
   placing.value = false;
-  said.value = "";
 }
-async function save() {
-  if (!draft.value || saving.value) return;
-  saving.value = true;
-  said.value = "";
-  try {
-    const response = await fetch("/api/game/waypoints", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...draft.value, dimension: dimension.value }) });
-    if (response.ok) {
-      marks.value = [...marks.value, await response.json()];
-      draft.value = null;
-      placing.value = false;
-    } else {
-      const detail = (await response.json().catch(() => null))?.detail;
-      said.value = typeof detail === "string" ? detail : "A waypoint needs a name, of 40 letters at most.";
-    }
-  } catch {
-    said.value = "The app is not answering. Try again.";
-  }
-  saving.value = false;
+function added(mark: Waypoint) {
+  marks.value = { ...marks.value, waypoints: [...marks.value.waypoints, mark] };
+  cancel();
 }
-async function unmark(mark: Waypoint) {
-  if (!confirm(`Delete the waypoint "${mark.name}"${mark.scope === "team" ? " for the whole team" : ""}?`)) return;
+function saved(mark: Waypoint) {
+  marks.value = { ...marks.value, waypoints: marks.value.waypoints.map((each) => (each.id === mark.id ? mark : each)) };
+  editing.value = null;
+}
+function deleted(id: number) {
+  marks.value = { ...marks.value, waypoints: marks.value.waypoints.filter((each) => each.id !== id) };
+  editing.value = null;
+}
+/** What the player sees is changed: shown so at once, and kept by the app, which tells the game. */
+async function choose(next: View) {
+  marks.value = { ...marks.value, view: next };
   said.value = "";
-  try {
-    const response = await fetch(`/api/game/waypoints/${mark.id}`, { method: "DELETE" });
-    if (response.ok || response.status === 404) marks.value = marks.value.filter((each) => each.id !== mark.id);
-    else said.value = "That waypoint could not be deleted.";
-  } catch {
-    said.value = "The app is not answering. Try again.";
+  choosing++;
+  const sent = await send<View>("PUT", "/api/game/waypoints/view", next);
+  if (!sent.ok) {
+    said.value = sent.why;
+    await load(true);
   }
 }
 /** Where a block is drawn on the sheet. */
@@ -509,17 +560,32 @@ function spot(at: { x: number; z: number }) {
   return { left: (at.x / BLOCKS - bounds.value.x) * size.value + "px", top: (at.z / BLOCKS - bounds.value.z) * size.value + "px" };
 }
 
+/** Opens the Preview window on the map as it is shown here. */
+function preview() {
+  handPreview(user, { team: number.value, dimension: dimension.value, kind: showKind.value, whose: whose.value, claims: claimsShown.value, grid: grid.value });
+  window.open("/map-preview", "hc-map-preview", "popup,width=1280,height=860")?.focus();
+}
+
+// the tab that is open says what the mouse does: one left takes its picking, or its placing, with it
+watch(open, (now) => {
+  if (now !== "claims") unpick();
+  if (now !== "waypoints") cancel();
+  claimSaid.value = null;
+});
+
 let timer = 0;
+let ticker = 0;
 watch(picked, () => {
   got.value = false; // another team's map: it starts from its middle
   claims.value = null;
-  if (managing.value) manage();
+  unpick();
   load();
 });
 onMounted(() => {
   load();
   // a page nobody is looking at asks nothing; it asks at once when it is looked at again
   timer = window.setInterval(() => document.hidden || load(true), AGAIN_EVERY);
+  ticker = window.setInterval(() => (clock.value = Date.now()), 1000);
   document.addEventListener("visibilitychange", seen);
 });
 function seen() {
@@ -527,6 +593,7 @@ function seen() {
 }
 onUnmounted(() => {
   window.clearInterval(timer);
+  window.clearInterval(ticker);
   document.removeEventListener("visibilitychange", seen);
 });
 </script>
@@ -536,9 +603,26 @@ onUnmounted(() => {
     <section class="card whole">
       <div class="card-head row-between">
         <div class="head">
-          <h2>{{ title }}</h2>
-          <TeamPick v-if="isHost || !loaded" v-model="picked" :teams="teams" :team="team" :is-host="isHost" :loaded="loaded" :down="down" />
-          <strong v-else-if="team">{{ team.name }}</strong>
+          <div class="title">
+            <h2>{{ title }}</h2>
+            <TeamPick v-if="isHost || !loaded" v-model="picked" :teams="teams" :team="team" :is-host="isHost" :loaded="loaded" :down="down" />
+            <strong v-else-if="team">{{ team.name }}</strong>
+          </div>
+          <div class="fetch">
+            <button
+              type="button"
+              class="secondary"
+              :disabled="asking || lockLeft > 0"
+              :aria-label="lockLeft ? `Refresh, locked for ${lockLeft} more seconds` : 'Refresh'"
+              :title="lockLeft ? `Refresh can be pressed again in ${lockLeft}s` : 'Fetches every team member\'s map from the game now, where it would fetch one of them a minute. Then locked for a minute.'"
+              @click="refresh"
+            >
+              <span v-if="lockLeft">{{ lockLeft }}s</span>
+              <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6" /><path d="M20 4v5h-5" /></svg>
+            </button>
+            <p>Last Fetched: <span>{{ latest ? latest.toLocaleString() : "not yet" }}</span></p>
+            <p title="The game fetches a player of each team a minute while it runs: this is about when.">Next Fetch: <span>{{ nextFetch }}</span></p>
+          </div>
         </div>
         <div class="btns">
           <label v-if="mappers.length > 1"
@@ -563,23 +647,22 @@ onUnmounted(() => {
             <button type="button" class="secondary" title="The whole map in view" @click="fit">Fit</button>
             <button type="button" class="secondary" title="Zoom in" aria-label="Zoom in" :disabled="size >= LARGEST" @click="zoom(size * STEP)">+</button>
           </div>
-          <button
-            v-if="shown.length"
-            type="button"
-            class="secondary eye"
-            :class="{ on: coords }"
-            :aria-pressed="coords"
-            :title="coords ? 'Hide coordinates' : 'Show the block under the pointer and each waypoint\'s place. Hidden whenever the page loads.'"
-            @click="toggleCoords"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z" />
-              <circle cx="12" cy="12" r="3.2" />
-              <path v-if="!coords" class="strike" d="M4 3.5l16 17" />
-            </svg>
-            Coordinates
-          </button>
-          <div v-if="shown.length" class="zoom" role="group" aria-label="Chunks">
+          <div v-if="shown.length" class="zoom" role="group" aria-label="What is drawn over the map">
+            <button
+              type="button"
+              class="secondary eye"
+              :class="{ on: coords }"
+              :aria-pressed="coords"
+              :title="coords ? 'Hide coordinates' : 'Show the block under the pointer and each waypoint\'s place. Hidden whenever the page loads.'"
+              @click="toggleCoords"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z" />
+                <circle cx="12" cy="12" r="3.2" />
+                <path v-if="!coords" class="strike" d="M4 3.5l16 17" />
+              </svg>
+              Coordinates
+            </button>
             <button
               type="button"
               class="secondary"
@@ -590,26 +673,19 @@ onUnmounted(() => {
             >
               Chunk grid
             </button>
-            <button v-if="claims" type="button" class="secondary" :class="{ on: claimsOn }" :aria-pressed="claimsOn" title="The chunks the team has claimed, and those it keeps loaded" @click="claimsOn = !claimsOn">Claims</button>
           </div>
-          <button v-if="shown.length && !isHost" type="button" class="secondary" :class="{ on: placing }" :aria-pressed="placing" @click="begin">{{ placing ? "Cancel waypoint" : "Add waypoint" }}</button>
-          <button type="button" class="secondary" :disabled="asking" title="Fetches every team member's map from the game now, where it would fetch one of them a minute" @click="refresh">Refresh</button>
+          <button v-if="shown.length" type="button" class="secondary" title="Opens the map as it is shown here in a window of its own, to look over and save" @click="preview">Preview</button>
           <button v-if="isHost && whose" type="button" class="secondary danger" @click="remove">Delete {{ whose }}'s map</button>
         </div>
       </div>
-      <p v-if="problem" class="err" role="alert">{{ problem }}</p>
-      <p v-else-if="fetched" class="hint facts-line" role="status">{{ fetched }}</p>
-      <p v-if="shown.length" class="hint facts-line">
-        <template v-if="players.length > 1">From {{ mappers.length }} of {{ players.length }} players{{ leavers ? `, ${leavers} of whom left the team` : "" }}. </template>
-        {{ shown.length }} {{ shown.length === 1 ? "tile" : "tiles" }}. Last fetched {{ latest }}. North is at the top. Drag to move, scroll to zoom.
-      </p>
+      <p v-if="problem" class="err facts-line" role="alert">{{ problem }}</p>
 
       <div v-if="shown.length" class="body">
         <div class="frame">
           <div
             ref="view"
             class="view"
-            :class="{ dragging, placing: placing || managing }"
+            :class="{ dragging, placing: placing || picking }"
             @wheel.prevent="wheel"
             @pointerdown="press"
             @pointermove="move"
@@ -632,119 +708,88 @@ onUnmounted(() => {
                   @error="again"
                 />
               </template>
-              <div v-if="grid && chunkPixels >= GRID_FROM" class="grid" :style="{ backgroundSize: `${chunkPixels}px ${chunkPixels}px` }" />
+              <div v-if="gridShown && chunkPixels >= GRID_FROM" class="grid" :style="{ backgroundSize: `${chunkPixels}px ${chunkPixels}px` }" />
               <svg
-                v-if="(claimsOn && claims) || managing"
+                v-if="claimsShown || picking"
                 class="claims"
                 :viewBox="`${bounds.x * CHUNKS} ${bounds.z * CHUNKS} ${bounds.wide * CHUNKS} ${bounds.deep * CHUNKS}`"
                 preserveAspectRatio="none"
                 :style="{ '--team': teamColour }"
                 aria-hidden="true"
               >
-                <template v-if="claimsOn">
+                <template v-if="claimsShown">
                   <rect v-for="[at, chunk] in claimed" :key="at" :x="chunk.x" :y="chunk.z" width="1" height="1" :class="{ loaded: chunk.loaded }" />
                   <template v-for="[at, chunk] in claimed" :key="`l${at}`">
                     <rect v-if="chunk.loaded" class="core" :x="chunk.x + 0.3" :y="chunk.z + 0.3" width="0.4" height="0.4" />
                   </template>
                 </template>
                 <rect v-for="chunk in selection" :key="`p${chunk.at}`" class="picked" :x="chunk.x" :y="chunk.z" width="1" height="1" />
+                <rect v-if="band" class="band" :x="band.x" :y="band.z" :width="band.wide" :height="band.deep" />
               </svg>
               <button
-                v-for="mark in waypoints"
-                :key="mark.id"
+                v-for="point in points"
+                :key="point.key"
                 type="button"
                 class="mark"
-                :class="{ lit: lit === mark.id, team: mark.scope === 'team' }"
-                :style="{ ...spot(mark), '--mark': COLOURS[mark.colour] ?? COLOURS.red }"
-                :title="mark.name"
+                :class="{ lit: lit === point.key }"
+                :style="spot(point)"
+                :title="point.name"
                 @pointerdown.stop
-                @click="centre(mark)"
+                @click="centre(point)"
               >
-                <i /><span>{{ mark.name }}</span>
+                <WaypointIcon :icon="point.icon" :hex="point.hex" :shape="point.shape" /><span>{{ point.name }}</span>
               </button>
-              <div v-if="draft" class="mark draft" :style="{ ...spot(draft), '--mark': COLOURS[draft.colour] }"><i /><span>{{ draft.name || "New waypoint" }}</span></div>
+              <div v-if="draft" class="mark draft" :style="spot(draft)">
+                <WaypointIcon :icon="draft.icon" :hex="COLOURS[draft.colour] ?? COLOURS.red" :shape="draft.scope" /><span>{{ draft.name || "New waypoint" }}</span>
+              </div>
             </div>
           </div>
           <output v-if="coords" class="readout">{{ pointer ? `X ${pointer.x}   Z ${pointer.z}` : "X —   Z —" }}</output>
           <p v-if="placing && !draft" class="readout prompt">Click the map where the waypoint goes</p>
-          <p v-else-if="managing && !pickedChunks.length" class="readout prompt">Click chunks to pick them. Shift-click picks a block of them.</p>
-          <p v-else-if="grid && chunkPixels < GRID_FROM" class="readout prompt">Zoom in to see the chunk grid</p>
+          <p v-else-if="picking && !pickedChunks.length && !band" class="readout prompt">Click or drag to pick chunks. Shift-click picks a block of them.</p>
+          <p v-else-if="gridShown && chunkPixels < GRID_FROM" class="readout prompt">Zoom in to see the chunk grid</p>
         </div>
 
         <aside class="side">
-          <form v-if="draft" class="new" @submit.prevent="save">
-            <h3>New waypoint</h3>
-            <label
-              >Name
-              <input id="waypoint-name" v-model="draft.name" type="text" maxlength="40" required placeholder="Iron mine" />
-            </label>
-            <label
-              >For
-              <select v-model="draft.scope">
-                <option value="personal">Only me</option>
-                <option v-if="team" value="team">My team: {{ team.name }}</option>
-              </select>
-            </label>
-            <div class="swatches" role="radiogroup" aria-label="Colour">
-              <button v-for="(hex, name) in COLOURS" :key="name" type="button" role="radio" :aria-checked="draft.colour === name" :title="name" :style="{ background: hex }" @click="draft.colour = name" />
-            </div>
-            <p v-if="coords" class="where">X {{ draft.x }} &nbsp; Z {{ draft.z }}</p>
-            <p v-if="said" class="err" role="alert">{{ said }}</p>
-            <div class="btns">
-              <button type="submit" class="primary" :disabled="saving">Save</button>
-              <button type="button" class="secondary" @click="cancel">Cancel</button>
-            </div>
-          </form>
-          <section v-if="claims && (claimsOn || managing)" class="claimed">
-            <h3>Claims</h3>
-            <template v-if="claims.known">
-              <dl>
-                <div>
-                  <dt><i class="key" :style="{ '--team': teamColour }" />Claimed</dt>
-                  <dd>{{ claims.claimed }}<template v-if="claims.claim_limit"> of {{ claims.claim_limit }}</template></dd>
-                </div>
-                <div>
-                  <dt><i class="key loaded" :style="{ '--team': teamColour }" />Kept loaded</dt>
-                  <dd>{{ claims.loaded }}<template v-if="claims.load_limit"> of {{ claims.load_limit }}</template></dd>
-                </div>
-              </dl>
-              <template v-if="claims.may_manage">
-                <template v-if="managing">
-                  <p class="picked-line">{{ pickedChunks.length ? `${pickedChunks.length} ${pickedChunks.length === 1 ? "chunk" : "chunks"} picked` : "No chunks picked" }}</p>
-                  <div class="acts">
-                    <button type="button" class="primary" :disabled="working || !can.claim.length" @click="change('claim')">Claim{{ can.claim.length ? ` ${can.claim.length}` : "" }}</button>
-                    <button type="button" class="secondary danger" :disabled="working || !can.unclaim.length" @click="change('unclaim')">Give up{{ can.unclaim.length ? ` ${can.unclaim.length}` : "" }}</button>
-                    <button type="button" class="secondary" :disabled="working || !can.load.length" title="A claimed chunk kept loaded runs while none of the team is near" @click="change('load')">
-                      Keep loaded{{ can.load.length ? ` ${can.load.length}` : "" }}
-                    </button>
-                    <button type="button" class="secondary" :disabled="working || !can.unload.length" @click="change('unload')">Stop loading{{ can.unload.length ? ` ${can.unload.length}` : "" }}</button>
-                  </div>
-                  <p v-if="working" class="muted none" role="status">Waiting for the game…</p>
-                  <p v-else-if="claimSaid" :class="claimSaid.ok ? 'muted none' : 'err'" role="status">{{ claimSaid.text }}</p>
-                  <div class="acts">
-                    <button type="button" class="secondary" :disabled="working || !pickedChunks.length" @click="pickedChunks = []">Clear</button>
-                    <button type="button" class="secondary" :disabled="working" @click="manage">Done</button>
-                  </div>
-                </template>
-                <button v-else type="button" class="secondary" @click="manage">Manage claims</button>
-              </template>
-              <p v-else class="muted none">Only the team's leader claims chunks and has them kept loaded.</p>
-            </template>
-            <p v-else class="muted none">The game has not said what the team has claimed yet. It does while it is running.</p>
-          </section>
-          <h3>Waypoints <span class="muted">{{ waypoints.length }}</span></h3>
-          <p v-if="said && !draft" class="err" role="alert">{{ said }}</p>
-          <ul v-if="waypoints.length" class="list">
-            <li v-for="mark in waypoints" :key="mark.id">
-              <button type="button" class="go" :title="`Go to ${mark.name}`" @click="centre(mark)">
-                <i :style="{ background: COLOURS[mark.colour] ?? COLOURS.red }" />
-                <span class="name">{{ mark.name }}</span>
-                <span class="sub">{{ mark.scope === "team" ? `Team · ${mark.made_by}` : "Only me" }}<template v-if="coords"> · {{ mark.x }}, {{ mark.z }}</template></span>
-              </button>
-              <button type="button" class="del" :title="`Delete ${mark.name}`" :aria-label="`Delete ${mark.name}`" @click="unmark(mark)">×</button>
-            </li>
-          </ul>
-          <p v-else class="muted none">{{ isHost ? "This team has set none." : "None yet. Add waypoint marks a place for you, or for your team." }}</p>
+          <nav class="tabs" role="tablist" aria-label="Beside the map">
+            <button v-for="each in tabs" :key="each.id" type="button" role="tab" :aria-selected="open === each.id" :class="{ on: open === each.id }" @click="openTab(each.id)">{{ each.name }}</button>
+          </nav>
+          <div class="pane" role="tabpanel">
+            <p v-if="said" class="err said" role="alert">{{ said }}</p>
+            <ClaimsTab
+              v-if="open === 'claims' && claims"
+              v-model:selecting="selecting"
+              v-model:always="claimsAlways"
+              :claims="claims"
+              :team-colour="teamColour"
+              :picked="pickedChunks.length"
+              :can="canCount"
+              :working="working"
+              :said="claimSaid"
+              @change="change"
+              @clear="unpick"
+            />
+            <DeathsTab v-else-if="open === 'deaths'" :marks="marks" :dimension="dimension" :names="names" :coords="coords" @view="choose" @go="centre" />
+            <WaypointsTab
+              v-else
+              v-model:draft="draft"
+              :marks="marks"
+              :dimension="dimension"
+              :coords="coords"
+              :team="team"
+              :is-host="isHost"
+              :can-add="!isHost"
+              :placing="placing"
+              @begin="begin"
+              @cancel="cancel"
+              @added="added"
+              @go="centre"
+              @edit="editing = $event"
+              @view="choose"
+              @changed="load(true)"
+              @tab="openTab"
+            />
+          </div>
         </aside>
       </div>
       <p v-else-if="got" class="empty">
@@ -757,6 +802,8 @@ onUnmounted(() => {
       </p>
       <p v-else-if="!problem" class="muted">Loading…</p>
     </section>
+
+    <WaypointEditor :mark="editing" :categories="marks.categories" :team="team?.name ?? null" @close="editing = null" @saved="saved" @deleted="deleted" />
 
     <dialog ref="warning" class="warn" aria-labelledby="coords-title">
       <h2 id="coords-title">Show coordinates?</h2>
@@ -782,14 +829,66 @@ onUnmounted(() => {
   flex-direction: column;
   min-height: 0;
 }
+.card-head {
+  align-items: flex-start;
+}
 .head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.title {
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
 }
-.head :deep(p) {
+.title :deep(p) {
   margin: 0;
+}
+/* Refresh, as tall as the two lines beside it: when the map was fetched, and when it is next */
+.fetch {
+  display: grid;
+  grid-template-columns: 36px auto;
+  grid-template-rows: 18px 18px;
+  column-gap: 10px;
+  align-items: center;
+  justify-content: start;
+}
+.fetch button {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.fetch button:disabled {
+  cursor: default;
+  color: var(--muted);
+}
+.fetch svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fetch p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.fetch p span {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 .btns label {
   display: inline-flex;
@@ -844,6 +943,7 @@ onUnmounted(() => {
   width: auto;
   margin: 0;
 }
+/* buttons joined into one: the zoom, which map, and what is drawn over it */
 .zoom {
   display: inline-flex;
 }
@@ -860,6 +960,7 @@ onUnmounted(() => {
   border-radius: 0 6px 6px 0;
 }
 .btns .on {
+  position: relative; /* its own line over its neighbour's */
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -947,70 +1048,13 @@ onUnmounted(() => {
   stroke-width: 2;
   stroke-dasharray: 4 3;
 }
-/* the claims, beside the map */
-.claimed {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
+/* the block of chunks a drag is crossing */
+.claims rect.band {
+  fill: rgba(255, 255, 255, 0.12);
+  stroke: #fff;
+  stroke-width: 1.5;
 }
-.claimed dl {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-}
-.claimed dl div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.claimed dt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-}
-.claimed dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-.key {
-  position: relative;
-  flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
-  border: 1.5px solid var(--team);
-  background: color-mix(in srgb, var(--team) 32%, transparent);
-}
-.key.loaded {
-  background: color-mix(in srgb, var(--team) 52%, transparent);
-}
-.key.loaded::after {
-  content: "";
-  position: absolute;
-  inset: 3px;
-  background: #fff;
-  outline: 1px solid rgba(0, 0, 0, 0.7);
-}
-.acts {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-.acts button,
-.claimed > button {
-  width: 100%;
-  white-space: nowrap;
-}
-.picked-line {
-  margin: 0;
-  font-size: 12px;
-}
-/* a waypoint: a dot on its block with its name beside it */
+/* a waypoint: its badge on its block with its name beside it */
 .mark {
   position: absolute;
   display: flex;
@@ -1024,35 +1068,23 @@ onUnmounted(() => {
   font-weight: 600;
   color: #fff;
   cursor: pointer;
-  transform: translate(-7px, -50%);
+  transform: translate(-10px, -50%);
   white-space: nowrap;
 }
-.mark i {
-  flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--mark);
-  border: 2px solid #fff;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 1px 4px rgba(0, 0, 0, 0.5);
+.mark :deep(.pip) {
   transition: transform 0.15s ease;
-}
-.mark.team i {
-  border-radius: 3px;
 }
 .mark span {
   padding: 1px 6px;
   border-radius: 4px;
   background: rgba(15, 17, 21, 0.78);
 }
-.mark.lit i {
-  transform: scale(1.7);
+.mark.lit :deep(.pip) {
+  transform: scale(1.6);
 }
 .mark.draft {
   pointer-events: none;
-}
-.mark.draft i {
-  border-style: dashed;
+  opacity: 0.85;
 }
 .readout {
   position: absolute;
@@ -1075,131 +1107,59 @@ onUnmounted(() => {
   transform: translateX(-50%);
   font-family: inherit;
 }
-/* the waypoints, beside the map */
+/* the box beside the map: its tabs, three across, and the one that is open under them */
 .side {
-  flex: 0 0 240px;
+  flex: 0 0 290px;
   min-height: 0;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--panel-2);
-}
-.side h3 {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-}
-.side .none,
-.side .err,
-.side .where {
-  margin: 0;
-  font-size: 12px;
-}
-.side .where {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-}
-.new {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
-}
-.new label {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.new input,
-.new select {
-  width: 100%;
-}
-.swatches {
-  display: flex;
-  gap: 6px;
-}
-.swatches button {
-  flex: 1 1 0;
-  height: 20px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  cursor: pointer;
-}
-.swatches button[aria-checked="true"] {
-  outline: 2px solid var(--text);
-  outline-offset: 1px;
-}
-.list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.list li {
-  display: flex;
-  align-items: stretch;
-  border-radius: 6px;
-}
-.list li:hover {
-  background: var(--panel);
-}
-.list button {
-  font: inherit;
-  border: 0;
-  background: none;
-  color: var(--text);
-  cursor: pointer;
-}
-.list .go {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr);
-  column-gap: 8px;
-  align-items: center;
-  padding: 5px 6px;
-  text-align: left;
-}
-.list .go i {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-}
-.list .name {
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.list .sub {
-  grid-column: 2;
-  font-size: 11px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.list .del {
+.tabs {
   flex: 0 0 auto;
-  width: 28px;
-  color: var(--muted);
-  font-size: 16px;
-  border-radius: 6px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  margin-bottom: 1px;
 }
-.list .del:hover {
-  color: var(--danger);
+.tabs button {
+  padding: 8px 4px;
+  border: 0;
+  outline: 1px solid var(--border); /* the line between two tabs, and under a row of them */
+  background: var(--panel-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tabs button:hover {
+  color: var(--text);
+}
+.tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.tabs button.on {
+  background: var(--panel);
+  color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+}
+.said {
+  margin: 0 0 8px;
+  font-size: 12px;
 }
 .empty code {
   font-size: 12px;
@@ -1208,14 +1168,14 @@ onUnmounted(() => {
   border-color: var(--danger);
   color: var(--danger);
 }
-/* a narrow window: the waypoints go under the map */
+/* a narrow window: the tabs go under the map */
 @media (max-width: 900px) {
   .body {
     flex-direction: column;
   }
   .side {
     flex: 0 0 auto;
-    max-height: 40%;
+    max-height: 45%;
   }
 }
 </style>
