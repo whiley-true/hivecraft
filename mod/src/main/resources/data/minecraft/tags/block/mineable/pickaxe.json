@@ -7,7 +7,6 @@
     "hivecraft:hivemind_computer_component",
     "hivecraft:hivemind_storage_component",
     "hivecraft:hivemind_peripheral_component",
-    "hivecraft:reinforced_glass",
     {
       "id": "hivecraft:backpack_manager",
       "required": false

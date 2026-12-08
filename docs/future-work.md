@@ -3,8 +3,8 @@
 Everything the repo notes as to build, finish, decide, measure or check later, gathered on 2026-12-07 from
 the docs (`v2.md`, `multiplayer.md`, `record-later.md`, `module-ideas.txt`, `benchmarking.md`,
 `upgrading-minecraft.md`), the three READMEs, and the comments in the app, the mod and the pack. Each line
-names where it is written, so the detail is one click away. Nothing here is new: when one of these is done,
-strike it here and in its source.
+names where it is written, so the detail is one click away. Lines marked "Added" were raised later and may be
+noted only here. When one of these is done, strike it here and in its source.
 
 Contents: [the HiveMind and its modules](#1-the-hivemind-and-its-modules) · [winning and losing](#2-winning-losing-and-scores) ·
 [teams, alliances, diplomacy](#3-teams-alliances-and-diplomacy) · [coordinates, maps, waypoints](#4-coordinates-maps-and-waypoints) ·
@@ -37,6 +37,11 @@ The blocks, items, recipes, waking, power and fitting exist (mod 2.24.0). The ru
 | Which of v1's services the HiveMind replaces (status, inventories, force-loaded chunks, backpack settings, item icons were left behind) | `docs/v2.md` |
 | The hive tier in the sidebar is 0 or 1 "of 6 for now" | `frontend/src/status.ts`; `docs/v2.md` |
 | The AR Controller is a place holder: it knows who placed it and cannot draw on glasses | `mod/.../ar/ArControllerPeripheral.java`; `mod/README.md` |
+| **Hive autocrafting in the app.** Since mod 2.78.0 a player cannot order a craft in Refined Storage (grids refuse it; the wireless grids, autocrafting monitors and autocrafting upgrade are out of the game), so the app is the only way to. Nothing in it does yet: a page (behind the Crafting module) listing the patterns the hive's autocrafters know and what each would take, ordering through the team's RS Bridge (`craftItem`, `craftFluid`, `craftChemical`), and showing, and cancelling, the jobs running. Added 2026-12-08 | `mod/README.md` Blocks out of play; `hive_setup.js` point 22; `backend/app/teams.py` (Crafting's parts) |
+| **The RS Bridge's craft methods tied to a HiveMind.** Any computer with an RS Bridge can order crafts today: Advanced Peripherals 0.8.2a's `craftItem`, `craftFluid` and `craftChemical` start Refined Storage jobs directly, past the grid refusal. To refuse them unless the bridge's network is the team's, with a HiveMind that has the Crafting module, so only the hive (and the app through it) orders crafts. Added 2026-12-08 | `mod/README.md` Blocks out of play (2.78.0); `mixin/RsGridAutocraftingMixin.java` |
+| **The Colony Bridge's place in the game.** It is built and ported from v1 (a peripheral that changes a colony: hiring, settings, work orders, minimum stock; Advanced Peripherals' Colony Integrator only reads one), but anyone can craft it. Still to set: which module or pair unlocks it (Tier 3, or Colony + Crafting, in the proposals), whether its owner rule should be the team's HiveMind rather than colony standing, and whether the app drives it. Never seen in a running game. Added 2026-12-08 | `mod/README.md` The Colony Bridge; `docs/module-ideas.txt` recipe unlocks |
+| **Mekanism's Antiprotonic Nucleosynthesizer as an unlock.** Its antimatter transmutation is late-game: to lock it behind a module, by refusing its placing or use (not its recipe: autocrafters fire no crafting event, so recipe locks leak) until the team's HiveMind has the module. Which module is to be decided. Added 2026-12-08 | this list |
+| **Teleportation rules.** What may move a player, and where to: Mekanism's teleporter and portable teleporter (a public frequency lets any team use it; private and trusted ones do not), Waystones (any discovered stone, across dimensions), and the Recall module ("return to the HiveMind, paid for in experience", not built). To decide: the teleporter as an unlock (Tier 5, or Recall + Energy, in the proposals), public frequencies off, no arriving in another team's land or colony, a cost, and cross-dimension travel. JourneyMap's and Nature's Compass's teleports are already off. Added 2026-12-08 | `docs/module-ideas.txt`; `backend/app/teams.py` (Recall); `mod/README.md` (JourneyMap) |
 
 ## 2. Winning, losing and scores
 
@@ -57,6 +62,7 @@ The blocks, items, recipes, waking, power and fitting exist (mod 2.24.0). The ru
 | --- | --- |
 | What an alliance is for beyond FTB allies: colony entry, allied victory, shared waypoints | `docs/v2.md`; `world/TeamAlliances.java` |
 | The Diplomacy module: waypoints for allies and for everyone wait for it; so do sharing maps between allied teams | `backend/app/waypoints.py`; `docs/v2.md`; memory of 2026-12-05 |
+| **One grave style a team.** Corail Tombstone has six grave styles (simple, normal, cross, tombstone, Subaraki's, original) in five marbles (dark, white, blue, green, carmine), and each player picks their own (`favorite_grave` and `favorite_grave_marble` in their own `tombstone-client.toml`). To set one style (and marble) per team instead, so a grave shows whose team died there: the game would choose it when the team is made (or the host or leader in the app), and the mod would make every grave of a team's player in that style, whatever the player's own setting. Added 2026-12-08 | `server/config/tombstone-client.toml`; `pack/mod_blocks.xlsx` (the six grave blocks) |
 | What a team shares of itself by diplomacy or intel, to be told on the Events timeline | `backend/app/events.py`; `frontend/src/pages/Events.vue` |
 | Whether another team may see a team's chest and modules ("settles for now that no other team sees them") | `docs/v2.md` 2026-12-05 |
 | Hive Officers: officers per team and enchantable equipment are settings only; the game knows no officer | `docs/v2.md` 2026-12-04 |
@@ -151,8 +157,7 @@ again): team chest contents over time, chat statistics, items picked up and drop
 | **Upgrading Minecraft** past 1.21.1: waiting on Mekanism, Create, MineColonies and Advanced Peripherals. Look again when one publishes a 26.x build; then port the mod, the KubeJS scripts and the configs | `docs/upgrading-minecraft.md` |
 | MFFS energy is "not tuned yet"; the force-field numbers are first values never played | `pack/README.md`; `docs/v2.md` |
 | `mccustomraids-raids.json` is "a draft to tune" | `pack/README.md` |
-| Railcraft's villager trades still name its own steel, bronze, brass, tin and zinc ingots (in code, not covered) | `pack/kubejs/server_scripts/hive_setup.js` point 16 |
-| Creative items and RS fluid storage are only hidden: "until the mod takes them out of the game" | `hive_setup.js` points 17, 18 |
+| ~~Creative items~~ (every one taken out by the mod, 2.77.0 to 2.82.0) and RS fluid storage are only hidden: "until the mod takes them out of the game". RS fluid storage is still only hidden; so is a blaze burner already fed a creative cake (it keeps its heat) | `hive_setup.js` points 17, 18; `world/RemovedBlocks.java` |
 | The module list is written out twice more (`MODULES` in `backend/app/teams.py`, `mod/tools/hivemind_assets.py`): a new module needs each | `docs/v2.md` |
 | The world itself: v2's seed can still be changed until a world matters | `docs/v2.md` The world |
 

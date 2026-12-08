@@ -734,13 +734,80 @@ and pipes of the pack's mods on its sides, and the wired network, which no test 
 server has no CC: Tweaked. The recipes' items and tags, the names and the pictures the models name were
 checked against the pack's game-data dump.
 
+## Blocks out of play
+
+`world/RemovedBlocks` stops blocks of other mods that the pack has taken out (their recipes removed and
+hidden from JEI in `pack/kubejs`) from being placed or used, so one from creative mode or `/give` does
+nothing either. Placing is refused for players and for machines that place as one (deployers, turtles),
+with a line on the action bar for a player.
+
+Since 2.76.0, Mekanism's QIO storage network (`hive_setup.js` header point 21): the drive array, the
+dashboard, the importer, the exporter and the redstone adapter cannot be placed, and the portable QIO
+dashboard does not open. The four drives need no rule: they are of use only in a drive array. Refined
+Storage is the pack's storage network.
+
+Since 2.77.0, Mekanism's creative bin, chemical tank, energy cube and fluid tank (endless items, chemicals,
+power and fluid) cannot be placed. They were already hidden and without a recipe (`HIVE_CREATIVE_ITEMS`).
+
+Since 2.78.0, Refined Storage goes through the app (`hive_setup.js` header point 22): players reach the
+hive's storage and order its crafts from the HiveCraft app. The autocrafting monitor and the wireless
+transmitter, in every colour, cannot be placed; the wireless grid, the wireless autocrafting monitor and
+Quartz Arsenal's wireless crafting grid (and their creative versions) do not open from the hand. A player's own
+craft order is refused (`mixin/RsGridAutocraftingMixin`, on Refined Storage 2.0.9's `AutocraftingRequestPacket`:
+a grid's preview screen and JEI's craft button both end there). The preview still shows what a craft would
+take, the order comes back failed, and the player is told to order from the app. Autocrafting itself stays:
+the pattern grid and the autocrafter are the Crafting module's parts, and Advanced Peripherals' RS Bridge
+(`craftItem`, `craftFluid`, `craftChemical`) calls Refined Storage's API directly, so a computer can order
+crafts, the app's through one. Any computer with an RS Bridge can, so far. The network transmitter and
+receiver stay. Refined Storage is a compile-only dependency for the mixin, not in the development runs.
+
+Since 2.79.0 these are taken out entirely. Every item of a block that cannot be placed, every held item that
+does not open, and the autocrafting upgrade is deleted wherever a player has it: their inventory, offhand and
+armour, the stack on their cursor, the container they have open (a chest, a backpack, a machine's upgrade
+slots) and their Curios slots, checked each tick, with a line on the action bar. None lands as a dropped item
+(thrown, spilled from a broken chest or a death). So a wireless grid can no longer be worn in a Curios slot
+and opened by key. Curios is reached through its item handler capability by name: no build dependency, and
+nothing happens without it. The autocrafting upgrade also fits in no upgrade slot, by hand, shift-click or a
+configuration card, and one fitted before counts as none, so its exporter, constructor or interface never
+orders a craft (`mixin/RsRemovedUpgradesMixin`, on Refined Storage 2.0.9's `UpgradeContainer`). Items in a
+container nobody opens stay until it is opened or broken.
+
+Since 2.80.0 every creative item and block of Refined Storage and its add-ons (any id in a `refinedstorage*`
+namespace with `creative_` in it) is taken out the same way: the controller in every colour, the storage,
+fluid storage and chemical storage blocks and disks, the portable grid, the range upgrade, and the creative
+wireless grids and monitor. They were already hidden and without a recipe (`HIVE_CREATIVE_ITEMS`). The blocks
+cannot be placed; the creative range upgrade, like the autocrafting upgrade, fits no upgrade slot and counts
+as none where it was fitted. A creative storage block placed before stays until broken (it drops nothing),
+and a creative disk in a disk drive until the drive is opened.
+
+Since 2.81.0 Create's creative motor, crate and fluid tank (endless rotation, items and fluid; already hidden
+and without a recipe) cannot be placed and are taken out the same way.
+
+Since 2.82.0 the last creative items go, none of them a block: Create's creative blaze cake (a blaze burner at
+full heat for ever) and handheld worldshaper (builds and clears without cost), and Railcraft's creative
+locomotive (runs without fuel). They are deleted the same way, and no removed item is used on a block either
+(the locomotive set on a rail, the cake fed to a burner) in the tick before it goes. A creative locomotive never
+joins a world: one set down before is gone when its chunk loads. A blaze burner already fed a creative cake
+keeps its heat. Every creative item of the pack's mods (`HIVE_CREATIVE_ITEMS`) is now out of the game.
+
+Since 2.83.0, Advanced Peripherals' ME Bridge (`advancedperipherals:me_bridge`), a bridge to Applied
+Energistics, which is not in the pack: it had no recipe (that needs AE2) and its peripheral was switched off
+in `peripherals.toml`; now it cannot be placed and is taken out the same way (`hive_setup.js` header point 23).
+
+Since 2.75.0, CC: Tweaked's own lectern (`computercraft:lectern`), which it
+makes when a player uses a pocket computer or a printout on a vanilla lectern, is never made: that click is
+refused before CC: Tweaked sees it, with a line on the action bar, and the vanilla lectern stays and still
+takes books. The command computer (`computercraft:computer_command`) cannot be placed, even in creative;
+it has no recipe and the pack hides it from JEI.
+
 ## Reinforced glass
 
 Since 2.24.0 (`hive/ReinforcedGlass`), as it was in v1: glass in a steel frame, which the HiveMind's parts
 are glazed with. Steel ingots (`#c:ingots/steel`) at the four corners and five glass panes in a plus make
 four. Plain glass goes with any explosion; this has bedrock's blast resistance, and the `wither_immune`
 and `dragon_immune` tags keep those two off it. It joins up like glass, lets light through, is no place
-for mobs to spawn, is taken down with a pickaxe and drops itself.
+for mobs to spawn and drops itself. Since 2.75.0 it breaks in twice the time glass does (hardness 0.6,
+glass's 0.3 doubled) with any tool or none; before, it was hardness 3 and a pickaxe's block.
 
 ## The Backpack Manager
 

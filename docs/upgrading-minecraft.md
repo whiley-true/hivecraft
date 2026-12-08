@@ -8,7 +8,8 @@ newest Minecraft version it has a NeoForge build for, and for its licence.
 
 We are waiting on other people's mods. About 20 jars have no build past 1.21.1, among them Mekanism,
 Create, MineColonies and Advanced Peripherals. The best target today would be 26.1.2, not 26.3, because
-KubeJS, Refined Storage, Apotheosis and Railcraft Reborn stop there.
+KubeJS, Refined Storage and Apotheosis stop there. (Railcraft Reborn did too; it left the pack on
+2026-12-08.)
 
 Most of the big blockers are open source, so the wait is for the porting work, not for licences. Only a
 few small mods are closed, and two of those matter to the pack.
@@ -50,7 +51,7 @@ either.
 | --- | --- |
 | 26.3 | About 50 jars: JEI, CC: Tweaked, Sophisticated Backpacks and Core, JourneyMap, Waystones, Balm, Crafting Tweaks, Sodium, Iris, Lithium, Curios, Jade, Architectury, Cloth Config, Chunky, Trash Cans, and most of the libraries and village or structure mods |
 | 26.2 | Comforts, Corail Tombstone |
-| 26.1.2 | KubeJS and Rhino, Refined Storage and its Curios, JEI and Quartz Arsenal add-ons, Apotheosis and the Apothic mods, Placebo, Railcraft Reborn, Patchouli, ModernFix, YUNG's API, Utilitarian, Inventory Tweaks, Director's Camera, FTB Backups 3 |
+| 26.1.2 | KubeJS and Rhino, Refined Storage and its Curios, JEI and Quartz Arsenal add-ons, Apotheosis and the Apothic mods, Placebo, Patchouli, ModernFix, YUNG's API, Utilitarian, Inventory Tweaks, Director's Camera, FTB Backups 3 |
 
 Added after the check: Modular Force Field System (2026-12-01, 5.4.44 on 1.21.1) has a NeoForge build for
 26.1.2, so it does not hold the pack back. Its code is MIT and its assets are all rights reserved.
@@ -61,8 +62,7 @@ Added after the check: Modular Force Field System (2026-12-01, 5.4.44 on 1.21.1)
   Peripherals, Modular Force Field System, CC: Battery, Apotheosis, Sophisticated Backpacks and MineColonies, so it cannot move before
   Advanced Peripherals and MineColonies do.
 - **KubeJS scripts** (`pack/kubejs/`): port `hive_setup.js` and `hive_chunk_analysis.js` to the new
-  KubeJS, and recheck every recipe removal and the Railcraft, Enhanced Celestials and Improved Mobs
-  overrides.
+  KubeJS, and recheck every recipe removal and the Enhanced Celestials and Improved Mobs overrides.
 - **Configs** (`pack/config/`): redo the shipped configs against the new mod versions, then run
   `pack/tools/depcheck.py` on the new mods folder.
 - **The world**: an existing modded world would have to be carried across. Upgrading before a world

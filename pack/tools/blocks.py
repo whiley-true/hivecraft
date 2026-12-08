@@ -6,6 +6,10 @@ The blocks and their names come from the game's own registry, as hive_setup.js d
 load, so run it again after a jar changes and the world has been loaded once. The descriptions are
 written here, by family of block: a block no rule knows is listed with "?" and named on the way out,
 so a mod update that adds blocks shows up as work to do here. Needs openpyxl. Reads only.
+
+Sheets: Mods (each mod, with how many of its blocks are in play and how many removed); Blocks (every block in
+play); Removed (every block the pack takes out of play: a NOTES rule that starts "Removed from play", with how
+it is taken out). Both block sheets have a Creative column, TRUE for a creative-only block.
 """
 from __future__ import annotations
 
@@ -28,12 +32,11 @@ MODS = [
     ("cc_battery", "CC: Battery", "FE batteries and chargers, and the dock that recharges a turtle."),
     ("toms_peripherals", "Tom's Peripherals", "A pixel-addressed monitor with GPU, a keyboard and a watchdog for computers."),
     ("cccbridge", "CC:C Bridge", "Peripherals that join CC: Tweaked computers to Create's displays and contraptions."),
-    ("mekanism", "Mekanism", "Tech: ore processing, power, pipes and cables, chemicals, QIO storage."),
+    ("mekanism", "Mekanism", "Tech: ore processing, power, pipes and cables, chemicals. (Its QIO storage is out of the pack.)"),
     ("mekanismgenerators", "Mekanism Generators", "Mekanism's power plants: generators, turbine, fission and fusion reactors."),
     ("refinedstorage", "Refined Storage", "Networked item storage with grids, import/export and autocrafting."),
     ("refinedstorage_mekanism_integration", "Refined Storage Mekanism Integration", "Stores Mekanism chemicals in a Refined Storage network."),
     ("create", "Create", "Rotational power, contraptions, logistics and trains, and a large set of decorative blocks."),
-    ("railcraft", "Railcraft Reborn", "Railways: track kinds, signals, loaders and detectors, plus steam, tanks and multiblocks."),
     ("minecolonies", "MineColonies", "Colonies of citizens: a hut block for every building and worker, crops and colony tools."),
     ("structurize", "Structurize", "MineColonies' building library: placeholder blocks used inside schematics."),
     ("domum_ornamentum", "Domum Ornamentum", "MineColonies' decorative blocks, cut from any material at the Architect's Cutter."),
@@ -54,7 +57,7 @@ MODS = [
 
 # A name for the few blocks that have no item and no name in the game's own list
 NAMES = {
-    "railcraft:ritual": "Firestone Ritual", "minecolonies:colony_wall_banner": "Colony Banner (on a wall)",
+    "minecolonies:colony_wall_banner": "Colony Banner (on a wall)",
     "tombstone:grave_cross": "Grave (cross)", "tombstone:grave_normal": "Grave (normal)", "tombstone:grave_original": "Grave (original)",
     "tombstone:grave_simple": "Grave (simple)", "tombstone:subaraki_grave": "Grave (Subaraki)", "tombstone:tombstone": "Grave (tombstone)",
     "computercraft:lectern": "Lectern (holding a pocket computer)", "mob_grinding_utils:fluid_xp": "Fluid XP",
@@ -72,20 +75,20 @@ RULES: dict[str, list[tuple[str, str, str]]] = {
         ("hivemind_storage_component", "Hive", "One of the HiveMind's four components (storage). Crafted by hand only; used up in the HiveMind's recipe."),
         ("hivemind_peripheral_component", "Hive", "One of the HiveMind's four components (peripheral). Crafted by hand only; used up in the HiveMind's recipe."),
         ("team_chest", S, "Every Team Chest of a team opens the same shared store, and only its members can open it. The app's Team page shows its contents."),
-        ("small_crate", S, "A wooden box holding a single stack. Cheap early storage that pipes and computers can read."),
-        ("crate", S, "A wooden box of four slots (the small crate's bigger brother). Cheap early storage."),
-        ("reinforced_glass", D, "Clear glass in a steel frame with the blast resistance of bedrock; a wither and the dragon leave it standing. For hive walls and windows."),
+        ("small_crate", S, "A wooden box of four slots (2x2). Cheap early storage that pipes and computers can read."),
+        ("crate", S, "A wooden box of nine slots (3x3), the small crate's bigger brother. Cheap early storage that pipes and computers can read."),
+        ("reinforced_glass", D, "Clear glass in a steel frame with the blast resistance of bedrock; a wither and the dragon leave it standing. Takes twice as long as glass to break, with any tool or none. For hive walls and windows."),
         ("energized_anvil", M, "An anvil a computer works: repairs, renames and applies books, paid in FE and liquid experience."),
         ("energized_enchanting_table", M, "An enchanting table a computer works, paid in FE and liquid experience. One per team, placed only at home."),
         ("energized_brewing_stand", M, "A brewing stand a computer works: brew() brews every bottle, for FE and blaze powder. One per team, placed only at home."),
         ("backpack_manager", C, "Works a linked Sophisticated Backpack for a computer (needs a Backpack Link upgrade in the backpack and a memory card)."),
-        ("colony_bridge", C, "Peripheral onto the team's MineColonies colony: reads it and can ask for building upgrades."),
+        ("colony_bridge", C, "The write half of the Colony Integrator: a computer presses MineColonies' buttons through it (hire and fire, hut settings, upgrades and repairs, work-order priority, minimum stock, pause citizens). Works only in the colony it stands in, placed by its owner or an officer."),
         ("ar_controller", C, "Peripheral meant to draw on its owner's smart glasses. A place holder today: it only knows who placed it."),
     ],
     "computercraft": [
         ("computer_normal", "Computer", "A Lua computer. Runs programs, reads peripherals and redstone on its sides. Limited per team."),
         ("computer_advanced", "Computer", "A computer with a colour screen, mouse support and more disk space. Limited per team."),
-        ("computer_command", "Computer", "Operator-only computer that can run game commands. Creative only."),
+        ("computer_command", "Computer", "Operator-only computer that can run game commands. Removed from play by the pack: hidden, and cannot be placed."),
         ("turtle_normal", "Turtle", "A computer that moves, digs, places and carries items, burning fuel. Limited per team."),
         ("turtle_advanced", "Turtle", "A turtle with a colour screen. Our silk mining and recharging turtles are advanced turtles. Limited per team."),
         ("monitor_normal", C, "A screen for a computer; several placed together make one large display."),
@@ -98,7 +101,7 @@ RULES: dict[str, list[tuple[str, str, str]]] = {
         ("wireless_modem_normal", C, "Sends and receives rednet messages over the air, short range."),
         ("wireless_modem_advanced", C, "The ender modem: wireless messages at any range and across dimensions."),
         ("cable", C, "Networking cable that links computers and wired modems. The pack turns off item and fluid moving over it."),
-        ("lectern", T, "A lectern with a pocket computer on it. Made by placing one on a lectern, not an item."),
+        ("lectern", T, "A lectern with a pocket computer or printout on it. Removed from play by the pack: computer items can't be put on a lectern (vanilla lecterns still take books)."),
     ],
     "advancedperipherals": [
         ("block_reader", C, "Reads the data (NBT) of the block in front of it."),
@@ -111,7 +114,7 @@ RULES: dict[str, list[tuple[str, str, str]]] = {
         ("environment_detector", C, "Reads biome, weather, light, time and scans for nearby entities. Limited per team, with its own scans a minute."),
         ("geo_scanner", C, "Scans the blocks around it for ores, and analyses a chunk. Limited per team, with its own scans a minute."),
         ("inventory_manager", C, "Reads and moves items in its owner's inventory (with a memory card). The pack allows moves only to a side of the block or to the player."),
-        ("me_bridge", C, "Bridge to an Applied Energistics network. No use in this pack: AE2 is not in it."),
+        ("me_bridge", C, "Bridge to an Applied Energistics network. No use in this pack: AE2 is not in it, so it has no recipe and its peripheral is switched off."),
         ("rs_bridge", C, "Bridge to a Refined Storage network: list, import, export and craft from a computer. Moves only to a side of the block or to the player."),
         ("nbt_storage", C, "A block a computer wrote data into. Taken out of play by the pack: no recipe, hidden, no longer a peripheral."),
         ("peripheral_casing", "Crafting part", "The casing most peripherals are crafted from, ours included."),
@@ -140,7 +143,7 @@ RULES: dict[str, list[tuple[str, str, str]]] = {
     ],
     "mekanism": [
         (r"(basic|advanced|elite|ultimate)_(\w+)_factory", M, "A factory: several of one processing machine in a single block (3, 5, 7 or 9 at once by tier). Upgrade a machine with a tier installer."),
-        (r"creative_", S, "Creative-only endless version. Hidden from JEI by the pack."),
+        (r"creative_", S, "Creative-only endless version. Removed from play: hidden, no recipe, and the mod refuses placing it."),
         (r"_bin$", S, "Holds a very large amount of one item (more by tier). Click to take out or put in; works with pipes."),
         (r"_chemical_tank$", S, "Holds one Mekanism chemical (gas, infusion, pigment or slurry), more by tier."),
         (r"_energy_cube$", P, "A battery block: stores FE and charges items, with each side set to in or out. More by tier."),
@@ -209,11 +212,11 @@ RULES: dict[str, list[tuple[str, str, str]]] = {
         ("precision_sawmill", M, "Saws logs into six planks with sawdust, and takes wooden items apart."),
         ("pressurized_reaction_chamber", M, "Reacts an item, a fluid and a gas: makes substrate, polonium and plastic."),
         ("purification_chamber", M, "Purifies ore with oxygen into clumps: a step of 3x ore processing."),
-        ("qio_drive_array", S, "Holds QIO drives: the storage of a QIO frequency, reached from anywhere."),
-        ("qio_dashboard", S, "A terminal to a QIO frequency, with a crafting grid."),
-        ("qio_exporter", L, "Sends items out of a QIO frequency by filter."),
-        ("qio_importer", L, "Pulls items into a QIO frequency by filter."),
-        ("qio_redstone_adapter", R, "Emits redstone on how much of an item a QIO frequency holds."),
+        ("qio_drive_array", S, "Holds QIO drives: the storage of a QIO frequency, reached from anywhere. Removed from play by the pack."),
+        ("qio_dashboard", S, "A terminal to a QIO frequency, with a crafting grid. Removed from play by the pack."),
+        ("qio_exporter", L, "Sends items out of a QIO frequency by filter. Removed from play by the pack."),
+        ("qio_importer", L, "Pulls items into a QIO frequency by filter. Removed from play by the pack."),
+        ("qio_redstone_adapter", R, "Emits redstone on how much of an item a QIO frequency holds. Removed from play by the pack."),
         ("quantum_entangloporter", L, "Shares items, fluids, chemicals, energy and heat with every other one on its frequency, at any distance."),
         ("radioactive_waste_barrel", S, "Stores nuclear waste safely and lets it slowly decay."),
         ("rotary_condensentrator", M, "Turns a gas into its liquid and back."),
@@ -258,13 +261,13 @@ RULES: dict[str, list[tuple[str, str, str]]] = {
         ("superheating_element", "Multiblock part", "Heating element (registered by Generators as well as Mekanism)."),
     ],
     "refinedstorage": [
-        ("creative_controller", P, "Creative-only controller that needs no power. Hidden from JEI by the pack."),
-        ("creative_", S, "Creative-only endless version. Hidden from JEI by the pack."),
+        ("creative_controller", P, "Creative-only controller that needs no power. Removed from play: hidden, no recipe, the mod refuses placing it and deletes the item wherever it turns up."),
+        ("creative_", S, "Creative-only endless version. Removed from play: hidden, no recipe, the mod refuses placing it and deletes the item wherever it turns up."),
         (r"fluid_storage_block", S, "A storage block for fluids. Taken out of play by the pack: no recipe, hidden (no Refined Storage fluid storage)."),
         (r"\dk_storage_block", S, "Item storage as a block on the network, with no disk drive needed (1k, 4k, 16k or 64k items)."),
         ("autocrafter_manager", "Autocrafting", "One screen onto the patterns of every autocrafter on the network."),
-        ("autocrafting_monitor", "Autocrafting", "Shows the autocrafting jobs running and lets them be cancelled."),
-        ("autocrafter", "Autocrafting", "Holds patterns and crafts them on request, or pushes ingredients into the machine it faces."),
+        ("autocrafting_monitor", "Autocrafting", "Shows the autocrafting jobs running and lets them be cancelled. Taken out of play by the pack (crafts go through the app)."),
+        ("autocrafter", "Autocrafting", "Holds patterns and crafts them on request, or pushes ingredients into the machine it faces. Crafts are ordered from the HiveCraft app (through an RS Bridge), not from a grid."),
         ("controller", P, "The heart of a network: every device connects to it and it takes the network's FE."),
         ("cable", L, "Connects network devices."),
         ("constructor", L, "Places blocks or drops items from the network into the world."),
@@ -285,11 +288,11 @@ RULES: dict[str, list[tuple[str, str, str]]] = {
         ("network_transmitter", L, "Sends its network to a Network Receiver far away or in another dimension."),
         ("relay", L, "A switch on a cable: passes the network on or cuts it by redstone."),
         ("security_manager", R, "Sets what each player may do on the network, with security cards."),
-        ("wireless_transmitter", L, "Gives wireless grids range around it."),
+        ("wireless_transmitter", L, "Gives wireless grids range around it. Taken out of play by the pack (storage is reached through the app)."),
         ("machine_casing", "Crafting part", "The casing most Refined Storage devices are crafted from."),
     ],
     "refinedstorage_mekanism_integration": [
-        ("creative_", S, "Creative-only endless chemical storage. Hidden from JEI by the pack."),
+        ("creative_", S, "Creative-only endless chemical storage. Removed from play: hidden, no recipe, the mod refuses placing it and deletes the item wherever it turns up."),
         ("chemical_storage_block", S, "Stores Mekanism chemicals on a Refined Storage network, as a block (64 to 8192 buckets)."),
     ],
     "create": [
@@ -348,7 +351,7 @@ RULES: dict[str, list[tuple[str, str, str]]] = {
         ("copper_backtank|netherite_backtank", "Tool", "A tank of pressurised air worn on the back, filled by rotation when placed. Feeds diving gear and the potato cannon. Never dropped by mobs in this pack."),
         ("copper_valve_handle", "Kinetic", "A hand wheel: turns a shaft slowly by a precise angle."),
         ("copycat_", D, "A copycat block: takes the look of whatever block is clicked onto it, as a panel, step or bars."),
-        ("creative_", S, "Creative-only endless source (crate, tank, motor). Hidden from JEI by the pack."),
+        ("creative_", S, "Creative-only endless source (crate, tank, motor). Removed from play: hidden, no recipe, the mod refuses placing it and deletes the item wherever it turns up."),
         ("crushing_wheel_controller", T, "The space between two crushing wheels where items are crushed. Never held."),
         ("crushing_wheel", M, "A pair of these turning into each other crushes ores and blocks, giving more than a millstone."),
         ("mysterious_cuckoo_clock|cuckoo_clock", D, "A clock that strikes at noon and dusk."),
@@ -443,85 +446,6 @@ RULES: dict[str, list[tuple[str, str, str]]] = {
         ("train_door|train_trapdoor", "Trains", "A door and trapdoor in train livery; the door opens at stations."),
         ("turntable", "Kinetic", "A turning plate that spins whatever stands on it."),
         ("weighted_ejector", L, "Throws items (and players) through the air to a set target."),
-    ],
-    "railcraft": [
-        (r"_iron_tank_(gauge|valve|wall)", "Multiblock part", "Part of the Iron Tank, a large fluid tank built from walls, glass gauges to see in, and valves for pipes. Dyed in sixteen colours."),
-        (r"_steel_tank_(gauge|valve|wall)", "Multiblock part", "Part of the Steel Tank, the iron tank's larger version: walls, glass gauges and valves. Dyed in sixteen colours."),
-        (r"_post$", D, "A coloured metal post: a fence that signals and signs sit on."),
-        (r"strengthened_glass", D, "Blast-resistant glass, dyed; connects to its neighbours."),
-        (r"transition_track", "Track", "Joins high speed track to ordinary track, slowing or speeding carts safely."),
-        (r"activator_track", "Track", "{tier}Activator kit: like an activator rail, triggers the cart on it when powered."),
-        (r"booster_track", "Track", "{tier}Booster kit: speeds carts up when powered, as a powered rail does."),
-        (r"buffer_stop_track", "Track", "{tier}Buffer stop: the end of a line; carts stop against it."),
-        (r"control_track", "Track", "{tier}Control kit: nudges a cart one way, or the other when powered."),
-        (r"coupler_track", "Track", "{tier}Coupler kit: links carts into a train, or uncouples them."),
-        (r"detector_track", "Track", "{tier}Detector kit: gives redstone while a cart is on it."),
-        (r"disembarking_track", "Track", "{tier}Disembarking kit: puts riders off the cart to one side when powered."),
-        (r"dumping_track", "Track", "{tier}Dumping kit: empties a cart's riders and items below the track."),
-        (r"embarking_track", "Track", "{tier}Embarking kit: pulls nearby mobs and players into the cart."),
-        (r"gated_track", "Track", "{tier}Gated kit: a gate across the track that opens on redstone."),
-        (r"junction_track", "Track", "{tier}Junction: a level crossing of two lines."),
-        (r"launcher_track", "Track", "{tier}Launcher kit: throws a cart into the air when powered."),
-        (r"locking_track", "Track", "{tier}Locking kit: holds a cart or train until powered, then sends it on; the heart of a station."),
-        (r"locomotive_track", "Track", "{tier}Locomotive kit: sets a locomotive's mode (run, idle, shut down) as it passes."),
-        (r"one_way_track", "Track", "{tier}One-way kit: lets carts through in one direction only."),
-        (r"routing_track", "Track", "{tier}Routing kit: writes a destination onto the locomotive that passes, from a ticket."),
-        (r"throttle_track", "Track", "{tier}Throttle kit: sets a locomotive's speed as it passes."),
-        (r"turnout_track", "Track", "{tier}Turnout: a switch where one line splits in two, set by a switch lever or motor."),
-        (r"whistle_track", "Track", "{tier}Whistle kit: sounds a locomotive's whistle as it passes."),
-        (r"wye_track", "Track", "{tier}Wye: a three-way switch."),
-        (r"^force_track_emitter", "Track", "Projects a line of temporary force track across a gap while powered with FE."),
-        (r"^force_track", T, "Track projected by a force track emitter. Never held."),
-        (r"^elevator_track", "Track", "A track up a wall: lifts carts vertically when powered."),
-        (r"^(abandoned|strap_iron|reinforced|electric|high_speed|high_speed_electric)_track$", "Track", "{tier}Plain track of this kind."),
-        (r"(abyssal|quarried)", D, "Decorative stone (abyssal is dark, quarried is pale): stone, cobble, bricks, pavers, polished, chiseled and etched, with slabs and stairs. Found as geodes and deposits."),
-        (r"^(tin|lead|zinc)_ore|^deepslate_(tin|lead|zinc)_ore", O, "Railcraft's own tin, lead and zinc ore. Switched off in this pack: no generation, hidden (Mekanism's and Create's are used)."),
-        (r"^(tin|lead|zinc|steel|bronze|brass)_block", O, "Railcraft's storage block of the metal. Unobtainable and hidden in this pack: one item per material (Mekanism's or Create's wins)."),
-        (r"(nickel|silver|invar)_block|coal_coke_block", O, "Storage block of the material. Coal coke is a long-burning fuel from the coke oven."),
-        (r"_ore$", O, "Railcraft's own ore, kept in the pack: nickel, silver, sulfur, saltpeter, and firestone (in the Nether, by lava)."),
-        ("crushed_obsidian", O, "Obsidian put through the crusher. For reinforced track beds and decoration."),
-        (r"dual_(block|distant|token)_signal", "Signal", "Two signal lamps on one post: the main aspect above a second one."),
-        ("block_signal", "Signal", "Watches the track to the next block signal and shows red while a cart is on it."),
-        ("distant_signal", "Signal", "A repeater lamp: shows whatever aspect a controller box sends it."),
-        ("token_signal_box", "Signal", "The box form of a token signal."),
-        ("token_signal", "Signal", "Guards a stretch of single track with several ways in: one train inside at a time."),
-        ("analog_signal_controller_box", "Signal", "Controller box that sends an aspect chosen by redstone strength."),
-        ("signal_controller_box", "Signal", "Turns redstone into a signal aspect and sends it to paired signals and receivers."),
-        ("signal_receiver_box", "Signal", "Receives a signal's aspect and turns it into redstone."),
-        ("signal_capacitor_box", "Signal", "Holds a redstone signal on for a set time after it ends."),
-        ("signal_interlock_box", "Signal", "Lets only one of several joined routes show green: for junctions."),
-        ("signal_sequencer_box", "Signal", "Passes a pulse to each neighbour in turn."),
-        ("signal_block_relay_box", "Signal", "A block signal with no lamp: extends or bends a signal block."),
-        ("switch_track_lever", "Track", "Sets a turnout or wye by hand."),
-        ("switch_track_motor", "Track", "Sets a turnout or wye by redstone or a signal aspect."),
-        ("switch_track_router", "Track", "Sets a turnout by the destination on a locomotive's routing ticket."),
-        (r"(age|animal|any|empty|item|locomotive|mob|player|routing|sheep|tank|train|villager|advanced)_detector", R, "A detector: gives redstone when a cart passes next to it that matches its kind (any cart, empty, carrying a player, mob, animal, villager or sheep, a tank or item cart with given contents, a locomotive, a train of a length, a routing rule)."),
-        ("advanced_item_loader|advanced_item_unloader", L, "Loads or unloads items to and from a cart on any side."),
-        ("item_loader|item_unloader", L, "Loads items into the cart below it, or unloads the cart above it, by filter; holds the cart until done."),
-        ("fluid_loader|fluid_unloader", L, "Fills the tank cart below it, or drains the one above it."),
-        ("cart_dispenser", L, "Places a cart on the track in front of it on redstone, and takes carts back in."),
-        ("train_dispenser", L, "Places a whole coupled train from a pattern."),
-        ("feed_station", M, "Feeds the animals around it so they breed."),
-        ("blast_furnace_bricks", "Multiblock part", "Builds the Blast Furnace, which turns iron into steel. In this pack it gives Mekanism's steel."),
-        ("coke_oven_bricks", "Multiblock part", "Builds the Coke Oven, which turns coal into coal coke and creosote."),
-        ("creosote", "Fluid", "Creosote oil as it lies in the world: from the coke oven, for wooden ties and torches."),
-        ("crusher", "Multiblock part", "Builds the Crusher, a powered multiblock that crushes ores and stone. In this pack it gives Mekanism's dusts."),
-        ("steam_oven", "Multiblock part", "Builds the Steam Oven, a furnace run on steam that smelts nine at a time."),
-        ("water_tank_siding", "Multiblock part", "Builds the Water Tank, which collects rain and humidity for boilers."),
-        ("solid_fueled_firebox|fluid_fueled_firebox", "Multiblock part", "The firebox under a steam boiler: burns solid fuel or fluid fuel to heat it."),
-        ("high_pressure_steam_boiler_tank|low_pressure_steam_boiler_tank", "Multiblock part", "The tank of a steam boiler, stacked on a firebox. High pressure makes more steam and is slower to heat. Boilers can explode."),
-        ("steam_turbine", "Multiblock part", "Builds the Steam Turbine, which turns steam into FE."),
-        ("chimney", D, "Gives off smoke; decorative."),
-        ("chipped_steel_anvil|damaged_steel_anvil|steel_anvil", M, "An anvil of steel: lasts longer than iron. Chipped and damaged are its worn states."),
-        ("manual_rolling_machine", M, "Hand-cranked machine that rolls rails, plates and rebar. In this pack its plates are Create's sheets."),
-        ("powered_rolling_machine", M, "The rolling machine run on FE."),
-        ("frame", "Crafting part", "A metal frame: a climbable scaffold and a crafting part."),
-        ("logbook", D, "A book on a stand that records who visited."),
-        ("nickel_iron_battery|nickel_zinc_battery|zinc_carbon_battery|zinc_silver_battery", P, "A battery block: stores charge for electric track and locomotives. Each chemistry has its own capacity and loss; the 'empty' ones are spent disposables."),
-        ("personal_world_spike", M, "Keeps chunks loaded only while its owner is online."),
-        ("world_spike", M, "Keeps the chunks around it loaded."),
-        ("ritual", T, "The block of the firestone ritual in progress. Never held."),
-        ("void_chest", S, "A chest that destroys what is put in it."),
     ],
     "minecolonies": [
         ("blockhuttownhall", "Colony hut", "The Town Hall: founds the colony and manages it. Its level drives the pack's mob difficulty."),
@@ -688,11 +612,31 @@ NOTES = [  # (pattern on the whole id, the pack's own rule about it)
     (r"^hivecraft:team_chest", "Counted against the team's limit of team chests."),
     (r"^mffs:projector", "One per team."),
     (r"^(toms_peripherals:redstone_port|cccbridge:redrouter_block|advancedperipherals:nbt_storage)", "Removed from play by hive_setup.js."),
+    (r"^refinedstorage\w*:\w*creative_", "Removed from play: hidden by hive_setup.js, and the mod refuses placing it and deletes the item (world/RemovedBlocks)."),
     (r"^refinedstorage:.*fluid_storage_block", "Removed from play by hive_setup.js."),
-    (r"^railcraft:(deepslate_)?(tin|lead|zinc)_ore|^railcraft:(tin|lead|zinc|steel|bronze|brass)_block", "Switched off or hidden by hive_setup.js."),
-    (r":creative_|^mekanism:creative|_creative_controller|^computercraft:computer_command", "Creative only."),
+    (r"^mekanism:creative_(bin|chemical_tank|energy_cube|fluid_tank)$", "Removed from play: hidden by hive_setup.js (point 17), and the mod refuses placing it and deletes the item (world/RemovedBlocks)."),
+    (r"^create:creative_(motor|crate|fluid_tank)$", "Removed from play: hidden by hive_setup.js (point 17), and the mod refuses placing it and deletes the item (world/RemovedBlocks)."),
+    (r":creative_|^mekanism:creative|_creative_controller", "Creative only: hidden, and no recipe makes it (hive_setup.js, point 17). The mod does not take it out."),
+    (r"^refinedstorage:(\w+_)?(autocrafting_monitor|wireless_transmitter)$", "Removed from play: no recipe, hidden by hive_setup.js (point 22), and the mod refuses placing it and deletes the item (world/RemovedBlocks)."),
+    (r"^mekanism:qio_", "Removed from play: no recipe, hidden by hive_setup.js (point 21), and the mod refuses placing it and deletes the item (world/RemovedBlocks)."),
+    (r"^advancedperipherals:me_bridge$", "Removed from play: hidden by hive_setup.js (point 23), and the mod refuses placing it and deletes the item (world/RemovedBlocks)."),
+    (r"^computercraft:(computer_command|lectern)$", "Removed from play by the mod (world/RemovedBlocks: not placed, and the item deleted) and hidden by hive_setup.js."),
     (r"^mekanism:(deepslate_)?osmium_ore", "Needs an iron pickaxe (hive_setup.js, point 20)."),
 ]
+
+
+REMOVED = "Removed from play"
+
+
+def removed(note: str) -> bool:
+    """Whether a block's NOTES rule takes it out of play: it goes on the Removed sheet, not on Blocks."""
+    return note.startswith(REMOVED)
+
+
+def how_removed(note: str) -> str:
+    """The note without its "Removed from play" opening: "by the mod ...", "hidden by hive_setup.js ..."."""
+    rest = note[len(REMOVED):].lstrip(": ")
+    return rest[:1].upper() + rest[1:]
 
 
 def describe(mod: str, path: str) -> tuple[str, str]:
@@ -728,11 +672,13 @@ def main(dump: str, out: str) -> None:
         if kind == "?":
             unknown.append(block["id"])
         note = next((words for pattern, words in NOTES if re.search(pattern, block["id"])), "")
-        rows.append((mod, name, block["id"], kind, text, "Yes" if held else "No", note))
+        rows.append((mod, name, block["id"], kind, text, "Yes" if held else "No", note, "creative" in path))
     order = {mod: at for at, (mod, _, _) in enumerate(MODS)}
     rows.sort(key=lambda row: (order[row[0]], row[3], row[1], row[2]))
     title = {mod: name for mod, name, _ in MODS}
-    counts = Counter(row[0] for row in rows)
+    in_play = [row for row in rows if not removed(row[6])]
+    taken_out = [row for row in rows if removed(row[6])]
+    counts, gone = Counter(row[0] for row in in_play), Counter(row[0] for row in taken_out)
 
     book = Workbook()
     head, fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="2F4F4F")
@@ -748,28 +694,34 @@ def main(dump: str, out: str) -> None:
         page.freeze_panes = "A2"
         return page
 
-    mods = sheet("Mods", [("Mod", 36), ("Mod id", 34), ("Version", 18), ("Blocks", 9), ("What it is", 100)], first=True)
+    mods = sheet("Mods", [("Mod", 36), ("Mod id", 34), ("Version", 18), ("Blocks", 9), ("Removed", 10), ("What it is", 100)], first=True)
     for mod, name, what in MODS:
-        if counts[mod]:
-            mods.append([name, mod, data["mods"].get(mod, ""), counts[mod], what])
-    mods.append(["Total", "", "", len(rows), f"From the game's registry as dumped {data['at'][:10]} (Minecraft {data['minecraft']}). Mods of the pack not listed add no blocks."])
+        if counts[mod] or gone[mod]:
+            mods.append([name, mod, data["mods"].get(mod, ""), counts[mod], gone[mod], what])
+    mods.append(["Total", "", "", len(in_play), len(taken_out), f"From the game's registry as dumped {data['at'][:10]} (Minecraft {data['minecraft']}). Mods of the pack not listed add no blocks. Removed blocks are on the Removed sheet, not on Blocks."])
     for cell in mods[mods.max_row]:
         cell.font = Font(bold=True)
 
-    blocks = sheet("Blocks", [("Mod", 26), ("Block", 38), ("Id", 50), ("Type", 20), ("What it is, and what it is used for", 110), ("Has an item", 11), ("In this pack", 52)])
-    shade, last = False, None
-    for row in rows:
-        blocks.append([title[row[0]], *row[1:]])
-        if row[0] != last:
-            shade, last = not shade, row[0]
-        for cell in blocks[blocks.max_row]:
-            cell.alignment = Alignment(vertical="top", wrap_text=cell.column in (5, 7))
-            if shade:
-                cell.fill = band
-    blocks.auto_filter.ref = blocks.dimensions
+    def fill_in(page, chosen, last_columns):
+        shade, last = False, None
+        for row in chosen:
+            page.append([title[row[0]], *row[1:6], *last_columns(row)])
+            if row[0] != last:
+                shade, last = not shade, row[0]
+            for cell in page[page.max_row]:
+                cell.alignment = Alignment(vertical="top", wrap_text=cell.column in (5, 7))
+                if shade:
+                    cell.fill = band
+        page.auto_filter.ref = page.dimensions
+
+    common = [("Mod", 26), ("Block", 38), ("Id", 50), ("Type", 20), ("What it is, and what it is used for", 110), ("Has an item", 11)]
+    blocks = sheet("Blocks", common + [("In this pack", 52), ("Creative", 10)])
+    fill_in(blocks, in_play, lambda row: [row[6], row[7]])
+    gone_sheet = sheet("Removed", common + [("How it is taken out", 60), ("Creative", 10)])
+    fill_in(gone_sheet, taken_out, lambda row: [how_removed(row[6]), row[7]])
     book.save(out)
 
-    print(f"{len(rows)} blocks of {len(counts)} mods written to {out}")
+    print(f"{len(in_play)} blocks in play and {len(taken_out)} removed, of {len(counts | gone)} mods, written to {out}")
     if unknown:
         print(f"{len(unknown)} with no description, or of a mod not listed here:")
         for one in unknown:

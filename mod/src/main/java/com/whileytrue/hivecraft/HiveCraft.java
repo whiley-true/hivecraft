@@ -172,6 +172,7 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener(PocketLimit::expired);
         NeoForge.EVENT_BUS.addListener(PocketLimit::leaving);
         NeoForge.EVENT_BUS.addListener(PocketLimit::commands);
+        com.whileytrue.hivecraft.world.RemovedBlocks.register(); // no CC lectern, no command computer, no QIO
         NeoForge.EVENT_BUS.addListener(FirstStart::tick);
         NeoForge.EVENT_BUS.addListener(CommandVotes::tick);
         NeoForge.EVENT_BUS.addListener(CommandVotes::commands);

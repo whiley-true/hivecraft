@@ -14,17 +14,13 @@
 //    changes an event, re-copy its JSON here and keep the NONE types. (A full-screen advert on login
 //    is a different thing: it came with Enhanced Celestials 6.0.2.6 and has no switch, so the pack
 //    pins 6.0.2.5.)
-// 3. Railcraft Reborn: seasonsEnabled=false, christmas=2, halloween=2 through its config API (the
-//    pack also ships railcraft-common.toml with the same values). boilersExplode stays on.
-// 4. Game rules, applied on every world load when they are not set already: snowAccumulationHeight 0;
-//    maxEntityCramming 100 (Railcraft Reborn explodes a pile of carts at or above this rule, 24 by
-//    default, so stacking carts is a trap; 0 would explode every cart, Railcraft has no check for it).
+// 3. (Gone 2026-12-08: Railcraft Reborn left the pack, Create's trains do its work, and its seasons
+//    switch went with it.)
+// 4. Game rules, applied on every world load when they are not set already: snowAccumulationHeight 0.
+//    (maxEntityCramming 100 was set for Railcraft Reborn's carts until 2026-12-08; it is no longer set,
+//    so a world that had it keeps 100 until `/gamerule maxEntityCramming 24` puts vanilla's back.)
 // 5. Recipes: pocket computers take a diamond battery (hive:pocket_computer_normal and _advanced, in
-//    place of CC: Tweaked's own two recipes; see HIVE_RECIPES.pocket_computer). Rails from 6 iron ingots and a stick (hive:rail, 16 rails: the vanilla recipe
-//    Railcraft Reborn takes away) alongside Mekanism's 6 osmium and a stick (mekanism:rails, 24
-//    rails, kept). Bronze: Railcraft Reborn's crafting-grid alloy (1 tin + 3 copper -> 4 bronze) is
-//    removed so bronze comes from Mekanism's metallurgic infuser (tin infusion on copper dust or
-//    ingots); Railcraft's bronze ore, block and nugget conversions stay. Recipe scripts apply at
+//    place of CC: Tweaked's own two recipes; see HIVE_RECIPES.pocket_computer). Recipe scripts apply at
 //    every data load (world start, /reload), so a new world has
 //    them from the first load; /hivesetup checks the recipe manager and, when the recipes are not
 //    in yet (the script was copied in while the world ran), runs /reload itself and writes the
@@ -70,33 +66,23 @@
 //    tiles and the dump under local/, and everything else comes from the computers in the world.
 // 11. (Gone: the Chunky pregeneration. The mod starts it now, out to the radius the host sets on the
 //    Host Game screen, and holds the players still until it is done.)
-// 15. One ore per metal: Railcraft Reborn adds tin, lead and zinc ores next to Mekanism's tin and lead
-//    and Create's zinc, with identical generation for tin and lead (Railcraft copied Mekanism's veins) and
-//    a thinner one for zinc (7 veins of 6 against Create's 8 of 12). Railcraft has no switch for its ores,
-//    so the script overrides its biome modifiers (data/railcraft/neoforge/biome_modifier/add_*.json) with
-//    `neoforge:none` in the generated data pack (HIVE_RAILCRAFT_ORES_OFF), removes every recipe that makes
-//    Railcraft's tin, lead or zinc ingot, nugget or block, and hides those items with the ores and raw
-//    items from JEI. Railcraft's nickel, silver, sulfur, saltpeter and firestone are its alone and stay.
-//    /hivesetup reads the biome modifier registry back and reports which of the four are off.
-// 16. One item per material: where two mods make the same ingot, nugget, block, plate or dust (tags make
-//    recipes accept either, but the items never stack, so storage shows both), one wins and the other is
-//    unobtainable and hidden. Mekanism wins steel, bronze and the coal, charcoal, obsidian and sulfur
-//    dusts; Create wins brass and the iron, copper, gold and brass sheets (Railcraft calls them plates).
-//    HIVE_UNIFY.rewrites is every Railcraft and Create recipe that made a loser, copied from the pack's
-//    recipe dump with the loser swapped for the winner (Railcraft's blast furnace now gives Mekanism steel,
-//    its rolling machine gives Create sheets, its crusher gives Mekanism dusts), re-added under hive:unify/
-//    ids; the originals and Railcraft's own ingot/nugget/block conversions for those metals are removed.
-//    The table is tied to Railcraft Reborn 1.2.16 and Create 6.0.10: after a mod update, run /hivesetup,
-//    which flags a removed id that is back or a hive:unify/ id that failed to load.
-//    Recipes are not the only source: Railcraft fills dungeon, mineshaft, stronghold and village chests
-//    from item tags built on the c: tags (so a chest rolls either mod's steel ingot), and its sulfur ore
-//    drops its own sulfur dust. HIVE_LOOT_TAGS rebuilds those loot tags without the losers and the sulfur
-//    ore loot tables are replaced in the generated data pack (section 5b). Not covered: Railcraft's
-//    villager trades name its steel, bronze, brass, tin and zinc ingots in code.
-// 17. No creative items: the creative-only items of Create, Mekanism, Railcraft and Refined Storage with
+// 15. (Gone 2026-12-08 with Railcraft Reborn: its tin, lead and zinc ores, which doubled Mekanism's and
+//    Create's, were switched off here.)
+// 16. One item per material: where two mods make the same item (tags make recipes accept either, but the
+//    items never stack, so storage shows both), one wins and the other is unobtainable and hidden. Since
+//    Railcraft Reborn left (2026-12-08) one pair is left: Mekanism's obsidian dust wins over Create's
+//    powdered obsidian. HIVE_UNIFY.rewrites holds Create's crushing of obsidian with Mekanism's dust in
+//    place of the powder, re-added under a hive:unify/ id; the original is removed. The table is tied to
+//    Create 6.0.10: after a mod update, run /hivesetup, which flags a removed id that is back or a
+//    hive:unify/ id that failed to load.
+// 17. No creative items: the creative-only items of Create, Mekanism and Refined Storage with
 //    its add-ons (HIVE_CREATIVE_ITEMS) are hidden from JEI, and any recipe that makes one is removed (none
 //    does today). A script can do no more: the items stay registered, so /give and creative mode still
-//    hand them out until the mod takes them out of the game.
+//    hand them out. The mod refuses placing Mekanism's four (bin, chemical tank, energy cube, fluid tank:
+//    world/RemovedBlocks, since 2.77.0), every one of Refined Storage and its add-ons (2.80.0) and Create's
+//    creative motor, crate and fluid tank (2.81.0), and deletes those items wherever a player has them.
+//    Since 2.82.0 the rest go too: Create's creative blaze cake and handheld worldshaper are deleted and
+//    cannot be used.
 // 18. No Refined Storage fluid storage: the fluid storage parts, disks and blocks (HIVE_RS_FLUID_STORAGE)
 //    lose their recipes and are hidden from JEI. Same limit as 17: one already in a world keeps working
 //    until the mod removes the items.
@@ -110,6 +96,29 @@
 //    minecraft:needs_iron_tool, so a stone pickaxe breaks the ore and drops nothing. It is a tag, read
 //    when the world loads: ore in chunks already generated follows it with no change to the world, and
 //    osmium a team already holds stays theirs.
+// 21. No QIO (2026-12-07): Mekanism's QIO storage network duplicates Refined Storage, and a public QIO
+//    frequency would open a team's storage to every other team. Its ten items (HIVE_QIO: five blocks,
+//    the portable dashboard and four drives) lose their recipes and are hidden from JEI
+//    (HIVE_RECIPES.qio); no other recipe takes one. The mod refuses placing the blocks and using the
+//    portable dashboard (world/RemovedBlocks), so one from creative or /give does nothing either.
+// 22. Refined Storage through the app (2026-12-08): players are to reach the hive's storage and order its
+//    crafts through the HiveCraft app, so the ways round it go (HIVE_RS_APP_ONLY): the wireless grid,
+//    Quartz Arsenal's wireless crafting grid, the wireless autocrafting monitor, the wireless transmitter
+//    and the autocrafting monitor in every colour, and the autocrafting upgrade (an exporter or interface
+//    ordering crafts of its own). They lose their recipes, recolouring included, and are hidden; no other
+//    recipe takes one. Autocrafting itself stays: the pattern grid and the autocrafter are the Crafting
+//    module's parts, and the app orders crafts through an RS Bridge. The mod refuses placing the blocks and
+//    opening the wireless items (world/RemovedBlocks) and refuses a player's own craft order from a grid
+//    (mixin/RsGridAutocraftingMixin). The network transmitter and receiver stay. Since the mod's 2.79.0
+//    every one of these items is deleted wherever a player has it (Curios slots included) and never lands
+//    as a dropped item; the autocrafting upgrade fits no upgrade slot and one fitted before does nothing
+//    (mixin/RsRemovedUpgradesMixin). Since 2.80.0 the same goes for every creative item and block of
+//    Refined Storage and its add-ons in HIVE_CREATIVE_ITEMS (controllers, storage blocks and disks,
+//    portable grid, range upgrade), and the blocks cannot be placed.
+// 23. No ME Bridge (2026-12-08): Advanced Peripherals' bridge to Applied Energistics, which is not in the
+//    pack. Its recipe loads only with AE2, so it has none; the pack's peripherals.toml switches the
+//    peripheral off (enableMeBridge = false). It is hidden here (HIVE_HIDDEN_ITEMS), and since the mod's
+//    2.83.0 it cannot be placed and the item is deleted wherever a player has it (world/RemovedBlocks).
 //
 // Install: copy to <instance>/minecraft/kubejs/server_scripts/hive_setup.js, then run /hivesetup
 // once in the world. When the file replaces an older version in a world that is already running,
@@ -988,42 +997,6 @@ ServerEvents.generateData('after_mods', event => {
   console.info(`[hive] Enhanced Celestials: ${n} lunar events with announcements off`)
 })
 
-// ---- 2b. Railcraft Reborn's duplicate ores off --------------------------------------------------
-
-// Railcraft's biome modifiers (data/railcraft/neoforge/biome_modifier/<name>.json) that add its tin, lead
-// and zinc ore features to every overworld biome. Each is replaced by a `neoforge:none` modifier in the
-// generated data pack, which loads after the mods' own, so the feature is never added. Mekanism's tin
-// and lead and Create's zinc generate as before.
-const HIVE_RAILCRAFT_ORES_OFF = ['add_tin_ore_large', 'add_tin_ore_small', 'add_lead_ore', 'add_zinc_ore']
-
-ServerEvents.generateData('after_mods', event => {
-  if (!Platform.isLoaded('railcraft')) return
-  HIVE_RAILCRAFT_ORES_OFF.forEach(name => event.json(`railcraft:neoforge/biome_modifier/${name}`, { type: 'neoforge:none' }))
-  console.info(`[hive] Railcraft: ${HIVE_RAILCRAFT_ORES_OFF.length} ore biome modifiers replaced with none`)
-})
-
-// ---- 3. Railcraft Reborn seasons off ------------------------------------------------------------
-
-function hiveRailcraftSeasonsOff() {
-  if (!Platform.isLoaded('railcraft')) return 'railcraft: not installed, nothing to do'
-  let common
-  try {
-    common = Java.loadClass('mods.railcraft.RailcraftConfig').COMMON
-  } catch (e) {
-    return `railcraft: config not reachable from KubeJS (${e}); the shipped railcraft-common.toml carries the same values`
-  }
-  let changed = []
-  try {
-    if (common.seasonsEnabled.get()) { common.seasonsEnabled.set(false); changed.push('seasonsEnabled=false') }
-    if (common.christmas.get() != 2) { common.christmas.set(2); changed.push('christmas=2') }
-    if (common.halloween.get() != 2) { common.halloween.set(2); changed.push('halloween=2') }
-    if (changed.length) { try { common.seasonsEnabled.save() } catch (e) { /* older NeoForge saves on set() */ } }
-  } catch (e) {
-    return `railcraft: could not change the config (${e}); check railcraft-common.toml by hand`
-  }
-  return changed.length ? `railcraft: seasons off (${changed.join(', ')})` : 'railcraft: seasons already off'
-}
-
 // ---- 3b. CC: Tweaked: computers look, they do not carry --------------------------------------------
 
 // generic methods CC: Tweaked must not offer; the group form (computercraft:inventory) would also take
@@ -1225,9 +1198,6 @@ const $GameRules = Java.loadClass('net.minecraft.world.level.GameRules')
 // name -> [the GameRules key, the value the pack wants]
 const HIVE_GAME_RULES = {
   snowAccumulationHeight: [$GameRules.RULE_SNOW_ACCUMULATION_HEIGHT, 0],
-  // Railcraft Reborn primes an explosion on a cart with at least this many carts around it
-  // (and with 0, on every cart); vanilla cramming damage needs this many mobs in one block
-  maxEntityCramming: [$GameRules.RULE_MAX_ENTITY_CRAMMING, 100],
 }
 
 function hiveGameRule(server, name) {
@@ -1253,66 +1223,15 @@ function hiveGameRules(server) {
 // missing one is flagged) and the ones it removes. HIVE_RECIPES is both the script
 // (ServerEvents.recipes below) and the check (/hivesetup, the loaded event).
 
-// Losers -> winners for the unified materials (header point 16). `conversions` are Railcraft's own
-// crafting-grid ingot <-> nugget <-> block recipes for those metals, which would otherwise keep the
-// losers craftable from each other. `rewrites` are the mod recipes that made a loser, as the recipe
-// manager serialised them for the pack's dump (Railcraft Reborn 1.2.16, Create 6.0.10), with every
-// loser id swapped for the winner; `from` is the recipe they replace, `id` the one they are added under.
+// Losers -> winners for the unified materials (header point 16). `rewrites` are the mod recipes that made
+// a loser, as the recipe manager serialised them for the pack's dump (Create 6.0.10), with every loser id
+// swapped for the winner; `from` is the recipe they replace, `id` the one they are added under.
 const HIVE_UNIFY = {
   losers: {
-    'railcraft:steel_ingot': 'mekanism:ingot_steel', 'railcraft:steel_nugget': 'mekanism:nugget_steel', 'railcraft:steel_block': 'mekanism:block_steel',
-    'railcraft:bronze_ingot': 'mekanism:ingot_bronze', 'railcraft:bronze_nugget': 'mekanism:nugget_bronze', 'railcraft:bronze_block': 'mekanism:block_bronze',
-    'railcraft:brass_ingot': 'create:brass_ingot', 'railcraft:brass_nugget': 'create:brass_nugget', 'railcraft:brass_block': 'create:brass_block',
-    'railcraft:brass_plate': 'create:brass_sheet', 'railcraft:copper_plate': 'create:copper_sheet', 'railcraft:gold_plate': 'create:golden_sheet', 'railcraft:iron_plate': 'create:iron_sheet',
-    'railcraft:coal_dust': 'mekanism:dust_coal', 'railcraft:charcoal_dust': 'mekanism:dust_charcoal', 'railcraft:obsidian_dust': 'mekanism:dust_obsidian', 'railcraft:sulfur_dust': 'mekanism:dust_sulfur',
     'create:powdered_obsidian': 'mekanism:dust_obsidian',
   },
-  conversions: [].concat.apply([], ['steel', 'bronze', 'brass'].map(m => [
-    `railcraft:${m}_ingot`, `railcraft:${m}_ingot_from_${m}_nugget`, `railcraft:${m}_nugget`, `railcraft:${m}_block_from_${m}_ingot`,
-  ])).concat(['railcraft:brass_ingot_crafted_with_ingots']),  // the crafting-grid brass alloy (zinc + 3 copper), like the bronze one: the machine makes brass
   rewrites: [
-  { from: "railcraft:crusher/crushing_charcoal", id: "hive:unify/railcraft/crusher/crushing_charcoal", json: {"ingredient":{"item":"minecraft:charcoal"},"outputs":[{"result":{"item":"mekanism:dust_charcoal"},"probability":1}],"type":"railcraft:crusher"} },
-  { from: "railcraft:blast_furnace/blasting_steel_boots", id: "hive:unify/railcraft/blast_furnace/blasting_steel_boots", json: {"experience":0,"cookingTime":600,"ingredient":{"item":"railcraft:steel_boots"},"result":{"id":"mekanism:ingot_steel","count":3},"type":"railcraft:blasting"} },
-  { from: "railcraft:crusher/crushing_coal", id: "hive:unify/railcraft/crusher/crushing_coal", json: {"ingredient":{"item":"minecraft:coal"},"outputs":[{"result":{"item":"mekanism:dust_coal"},"probability":1}],"type":"railcraft:crusher"} },
-  { from: "railcraft:crusher/crushing_obsidian", id: "hive:unify/railcraft/crusher/crushing_obsidian", json: {"ingredient":{"item":"minecraft:obsidian"},"outputs":[{"result":{"item":"railcraft:crushed_obsidian"},"probability":1},{"result":{"item":"mekanism:dust_obsidian"},"probability":0.25}],"type":"railcraft:crusher"} },
-  { from: "railcraft:rolling/gold_plate", id: "hive:unify/railcraft/rolling/gold_plate", json: {"key":{"a":{"tag":"c:ingots/gold"}},"pattern":["aa","aa"],"result":{"id":"create:golden_sheet","count":4},"type":"railcraft:rolling"} },
-  { from: "railcraft:rolling/brass_plate", id: "hive:unify/railcraft/rolling/brass_plate", json: {"key":{"a":{"tag":"c:ingots/brass"}},"pattern":["aa","aa"],"result":{"id":"create:brass_sheet","count":4},"type":"railcraft:rolling"} },
-  { from: "railcraft:crusher/crushing_coal_block", id: "hive:unify/railcraft/crusher/crushing_coal_block", json: {"ingredient":{"item":"minecraft:coal_block"},"outputs":[{"result":{"item":"mekanism:dust_coal"},"count":9,"probability":1}],"type":"railcraft:crusher"} },
-  { from: "railcraft:blast_furnace/blasting_iron_hoe", id: "hive:unify/railcraft/blast_furnace/blasting_iron_hoe", json: {"experience":0,"cookingTime":800,"slagOutput":2,"ingredient":{"item":"minecraft:iron_hoe"},"result":{"id":"mekanism:ingot_steel","count":2},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_iron_boots", id: "hive:unify/railcraft/blast_furnace/blasting_iron_boots", json: {"experience":0,"cookingTime":1600,"slagOutput":4,"ingredient":{"item":"minecraft:iron_boots"},"result":{"id":"mekanism:ingot_steel","count":4},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_steel_hoe", id: "hive:unify/railcraft/blast_furnace/blasting_steel_hoe", json: {"experience":0,"cookingTime":200,"ingredient":{"item":"railcraft:steel_hoe"},"result":{"id":"mekanism:ingot_steel","count":1},"type":"railcraft:blasting"} },
-  { from: "railcraft:crusher/crushing_tags_ores_lapis", id: "hive:unify/railcraft/crusher/crushing_tags_ores_lapis", json: {"ingredient":{"tag":"c:ores/lapis"},"outputs":[{"result":{"item":"minecraft:lapis_lazuli"},"count":8,"probability":1},{"result":{"item":"minecraft:lapis_lazuli"},"probability":0.85},{"result":{"item":"minecraft:lapis_lazuli"},"probability":0.35},{"result":{"item":"mekanism:dust_sulfur"},"probability":0.2}],"type":"railcraft:crusher"} },
-  { from: "railcraft:crusher/crushing_tags_ores_sulfur", id: "hive:unify/railcraft/crusher/crushing_tags_ores_sulfur", json: {"ingredient":{"tag":"c:ores/sulfur"},"outputs":[{"result":{"item":"mekanism:dust_sulfur"},"count":5,"probability":1},{"result":{"item":"mekanism:dust_sulfur"},"probability":0.85},{"result":{"item":"mekanism:dust_sulfur"},"probability":0.35}],"type":"railcraft:crusher"} },
-  { from: "railcraft:crusher/crushing_tags_ores_quartz", id: "hive:unify/railcraft/crusher/crushing_tags_ores_quartz", json: {"ingredient":{"tag":"c:ores/quartz"},"outputs":[{"result":{"item":"minecraft:quartz"},"count":3,"probability":1},{"result":{"item":"mekanism:dust_sulfur"},"probability":0.25}],"type":"railcraft:crusher"} },
-  { from: "railcraft:blast_furnace/blasting_iron_helmet", id: "hive:unify/railcraft/blast_furnace/blasting_iron_helmet", json: {"experience":0,"cookingTime":2000,"slagOutput":5,"ingredient":{"item":"minecraft:iron_helmet"},"result":{"id":"mekanism:ingot_steel","count":5},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_iron_shovel", id: "hive:unify/railcraft/blast_furnace/blasting_iron_shovel", json: {"experience":0,"slagOutput":1,"ingredient":{"item":"minecraft:iron_shovel"},"result":{"id":"mekanism:ingot_steel","count":1},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_steel_helmet", id: "hive:unify/railcraft/blast_furnace/blasting_steel_helmet", json: {"experience":0,"cookingTime":800,"ingredient":{"item":"railcraft:steel_helmet"},"result":{"id":"mekanism:ingot_steel","count":4},"type":"railcraft:blasting"} },
-  { from: "railcraft:crusher/crushing_personal_world_spike", id: "hive:unify/railcraft/crusher/crushing_personal_world_spike", json: {"ingredient":[{"item":"railcraft:personal_world_spike"},{"item":"railcraft:world_spike"}],"outputs":[{"result":{"item":"railcraft:crushed_obsidian"},"probability":1},{"result":{"item":"railcraft:crushed_obsidian"},"probability":0.5},{"result":{"item":"minecraft:obsidian"},"probability":0.25},{"result":{"item":"mekanism:dust_obsidian"},"probability":0.25},{"result":{"item":"minecraft:gold_nugget"},"count":16,"probability":1},{"result":{"item":"minecraft:gold_nugget"},"count":8,"probability":0.5},{"result":{"item":"minecraft:gold_nugget"},"count":8,"probability":0.5},{"result":{"item":"minecraft:gold_nugget"},"count":4,"probability":0.5},{"result":{"item":"minecraft:emerald"},"probability":0.5}],"type":"railcraft:crusher"} },
-  { from: "railcraft:crusher/crushing_blaze_rod", id: "hive:unify/railcraft/crusher/crushing_blaze_rod", json: {"ingredient":{"item":"minecraft:blaze_rod"},"outputs":[{"result":{"item":"minecraft:blaze_powder"},"count":2,"probability":1},{"result":{"item":"minecraft:blaze_powder"},"probability":0.65},{"result":{"item":"mekanism:dust_sulfur"},"probability":0.5},{"result":{"item":"minecraft:blaze_powder"},"probability":0.25},{"result":{"item":"minecraft:blaze_powder"},"probability":0.25}],"type":"railcraft:crusher"} },
-  { from: "railcraft:blast_furnace/blasting_iron_pickaxe", id: "hive:unify/railcraft/blast_furnace/blasting_iron_pickaxe", json: {"experience":0,"cookingTime":1200,"slagOutput":3,"ingredient":{"item":"minecraft:iron_pickaxe"},"result":{"id":"mekanism:ingot_steel","count":3},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_steel_chestplate", id: "hive:unify/railcraft/blast_furnace/blasting_steel_chestplate", json: {"experience":0,"cookingTime":1400,"ingredient":{"item":"railcraft:steel_chestplate"},"result":{"id":"mekanism:ingot_steel","count":7},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_iron_door", id: "hive:unify/railcraft/blast_furnace/blasting_iron_door", json: {"experience":0,"cookingTime":800,"slagOutput":2,"ingredient":{"item":"minecraft:iron_door"},"result":{"id":"mekanism:ingot_steel","count":2},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_iron_sword", id: "hive:unify/railcraft/blast_furnace/blasting_iron_sword", json: {"experience":0,"cookingTime":800,"slagOutput":2,"ingredient":{"item":"minecraft:iron_sword"},"result":{"id":"mekanism:ingot_steel","count":2},"type":"railcraft:blasting"} },
   { from: "create:crushing/obsidian", id: "hive:unify/create/crushing/obsidian", json: {"ingredients":[{"item":"minecraft:obsidian"}],"results":[{"id":"mekanism:dust_obsidian"},{"id":"minecraft:obsidian","chance":0.75}],"processing_time":500,"type":"create:crushing"} },
-  { from: "railcraft:blast_furnace/blasting_iron_crowbar", id: "hive:unify/railcraft/blast_furnace/blasting_iron_crowbar", json: {"experience":0,"ingredient":{"item":"railcraft:iron_crowbar"},"result":{"id":"mekanism:ingot_steel","count":2},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_iron_horse_armor", id: "hive:unify/railcraft/blast_furnace/blasting_iron_horse_armor", json: {"experience":0,"cookingTime":1600,"slagOutput":4,"ingredient":{"item":"minecraft:iron_horse_armor"},"result":{"id":"mekanism:ingot_steel","count":4},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_iron_axe", id: "hive:unify/railcraft/blast_furnace/blasting_iron_axe", json: {"experience":0,"cookingTime":1200,"slagOutput":3,"ingredient":{"item":"minecraft:iron_axe"},"result":{"id":"mekanism:ingot_steel","count":3},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_bucket", id: "hive:unify/railcraft/blast_furnace/blasting_bucket", json: {"experience":0,"cookingTime":1200,"slagOutput":3,"ingredient":{"item":"minecraft:bucket"},"result":{"id":"mekanism:ingot_steel","count":3},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_steel_leggings", id: "hive:unify/railcraft/blast_furnace/blasting_steel_leggings", json: {"experience":0,"cookingTime":1200,"ingredient":{"item":"railcraft:steel_leggings"},"result":{"id":"mekanism:ingot_steel","count":6},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_steel_axe", id: "hive:unify/railcraft/blast_furnace/blasting_steel_axe", json: {"experience":0,"ingredient":{"item":"railcraft:steel_axe"},"result":{"id":"mekanism:ingot_steel","count":2},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_steel_shears", id: "hive:unify/railcraft/blast_furnace/blasting_steel_shears", json: {"experience":0,"cookingTime":200,"ingredient":{"item":"railcraft:steel_shears"},"result":{"id":"mekanism:ingot_steel","count":1},"type":"railcraft:blasting"} },
-  { from: "railcraft:crusher/crushing_tags_ores_coal", id: "hive:unify/railcraft/crusher/crushing_tags_ores_coal", json: {"ingredient":{"tag":"c:ores/coal"},"outputs":[{"result":{"item":"mekanism:dust_coal"},"count":2,"probability":1},{"result":{"item":"mekanism:dust_coal"},"probability":0.65},{"result":{"item":"mekanism:dust_sulfur"},"probability":0.15},{"result":{"item":"minecraft:coal"},"probability":0.15},{"result":{"item":"minecraft:diamond"},"probability":0.001}],"type":"railcraft:crusher"} },
-  { from: "railcraft:blast_furnace/blasting_steel_pickaxe", id: "hive:unify/railcraft/blast_furnace/blasting_steel_pickaxe", json: {"experience":0,"ingredient":{"item":"railcraft:steel_pickaxe"},"result":{"id":"mekanism:ingot_steel","count":2},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_iron_trapdoor", id: "hive:unify/railcraft/blast_furnace/blasting_iron_trapdoor", json: {"experience":0,"cookingTime":1600,"slagOutput":4,"ingredient":{"item":"minecraft:iron_trapdoor"},"result":{"id":"mekanism:ingot_steel","count":4},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_steel_block", id: "hive:unify/railcraft/blast_furnace/blasting_steel_block", json: {"experience":0,"cookingTime":3600,"slagOutput":9,"ingredient":{"tag":"c:storage_blocks/iron"},"result":{"id":"mekanism:block_steel","count":1},"type":"railcraft:blasting"} },
-  { from: "railcraft:rolling/copper_plate", id: "hive:unify/railcraft/rolling/copper_plate", json: {"key":{"a":{"tag":"c:ingots/copper"}},"pattern":["aa","aa"],"result":{"id":"create:copper_sheet","count":4},"type":"railcraft:rolling"} },
-  { from: "railcraft:blast_furnace/blasting_iron_leggings", id: "hive:unify/railcraft/blast_furnace/blasting_iron_leggings", json: {"experience":0,"cookingTime":2800,"slagOutput":7,"ingredient":{"item":"minecraft:iron_leggings"},"result":{"id":"mekanism:ingot_steel","count":7},"type":"railcraft:blasting"} },
-  { from: "railcraft:rolling/iron_plate", id: "hive:unify/railcraft/rolling/iron_plate", json: {"key":{"a":{"tag":"c:ingots/iron"}},"pattern":["aa","aa"],"result":{"id":"create:iron_sheet","count":4},"type":"railcraft:rolling"} },
-  { from: "railcraft:blast_furnace/blasting_shears", id: "hive:unify/railcraft/blast_furnace/blasting_shears", json: {"experience":0,"cookingTime":800,"slagOutput":2,"ingredient":{"item":"minecraft:shears"},"result":{"id":"mekanism:ingot_steel","count":2},"type":"railcraft:blasting"} },
-  { from: "railcraft:crusher/crushing_crushed_obsidian", id: "hive:unify/railcraft/crusher/crushing_crushed_obsidian", json: {"ingredient":{"item":"railcraft:crushed_obsidian"},"outputs":[{"result":{"item":"mekanism:dust_obsidian"},"probability":1},{"result":{"item":"mekanism:dust_obsidian"},"probability":0.25}],"type":"railcraft:crusher"} },
-  { from: "railcraft:blast_furnace/blasting_iron_chestplate", id: "hive:unify/railcraft/blast_furnace/blasting_iron_chestplate", json: {"experience":0,"cookingTime":3200,"slagOutput":8,"ingredient":{"item":"minecraft:iron_chestplate"},"result":{"id":"mekanism:ingot_steel","count":8},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_iron_ingot", id: "hive:unify/railcraft/blast_furnace/blasting_iron_ingot", json: {"experience":0,"slagOutput":1,"ingredient":{"tag":"c:ingots/iron"},"result":{"id":"mekanism:ingot_steel","count":1},"type":"railcraft:blasting"} },
-  { from: "railcraft:blast_furnace/blasting_steel_sword", id: "hive:unify/railcraft/blast_furnace/blasting_steel_sword", json: {"experience":0,"cookingTime":200,"ingredient":{"item":"railcraft:steel_sword"},"result":{"id":"mekanism:ingot_steel","count":1},"type":"railcraft:blasting"} },
   ],
 }
 
@@ -1321,7 +1240,6 @@ const HIVE_UNIFY = {
 const HIVE_CREATIVE_ITEMS = [
   'create:creative_motor', 'create:creative_crate', 'create:creative_fluid_tank', 'create:creative_blaze_cake', 'create:handheld_worldshaper',
   'mekanism:creative_energy_cube', 'mekanism:creative_bin', 'mekanism:creative_fluid_tank', 'mekanism:creative_chemical_tank',
-  'railcraft:creative_locomotive',
   'refinedstorage:creative_controller', 'refinedstorage:creative_range_upgrade', 'refinedstorage:creative_storage_disk',
   'refinedstorage:creative_storage_block', 'refinedstorage:creative_fluid_storage_disk', 'refinedstorage:creative_fluid_storage_block',
   'refinedstorage:creative_wireless_grid', 'refinedstorage:creative_portable_grid', 'refinedstorage:creative_wireless_autocrafting_monitor',
@@ -1336,6 +1254,18 @@ const HIVE_CREATIVE_ITEMS = [
 const HIVE_RS_FLUID_STORAGE = [].concat.apply([], ['64b', '256b', '1024b', '4096b'].map(size => [
   `refinedstorage:${size}_fluid_storage_part`, `refinedstorage:${size}_fluid_storage_disk`, `refinedstorage:${size}_fluid_storage_block`,
 ]))
+
+// Header point 21: every QIO item of Mekanism 10.7: the blocks, then the portable dashboard and the drives.
+const HIVE_QIO = ['qio_drive_array', 'qio_dashboard', 'qio_importer', 'qio_exporter', 'qio_redstone_adapter',
+  'portable_qio_dashboard', 'qio_drive_base', 'qio_drive_hyper_dense', 'qio_drive_time_dilating', 'qio_drive_supermassive',
+].map(path => `mekanism:${path}`)
+
+// Header point 22: Refined Storage's ways round the app. RS's colours, the light blue one being the plain id.
+const HIVE_RS_COLOURS = ['white', 'orange', 'magenta', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan', 'purple', 'blue',
+  'brown', 'green', 'red', 'black']
+const HIVE_RS_APP_ONLY = ['refinedstorage:wireless_grid', 'refinedstorage:wireless_autocrafting_monitor', 'refinedstorage:autocrafting_upgrade',
+  'refinedstorage:wireless_transmitter', 'refinedstorage:autocrafting_monitor', 'refinedstorage_quartz_arsenal:wireless_crafting_grid',
+].concat(HIVE_RS_COLOURS.map(c => `refinedstorage:${c}_wireless_transmitter`), HIVE_RS_COLOURS.map(c => `refinedstorage:${c}_autocrafting_monitor`))
 
 const HIVE_RECIPES = {
   // creative items: no pack recipe makes one today, so `removes` names none; removing by output keeps it
@@ -1376,17 +1306,6 @@ const HIVE_RECIPES = {
       event.remove({ output: 'mffs:steel_ingot' })
     },
   },
-  // rails: the vanilla recipe (6 iron ingots around a stick, 16 rails) that Railcraft Reborn takes
-  // away, added back next to Mekanism's 6 osmium ingots and a stick (24 rails), so either metal
-  // makes rails. Railcraft's own rail recipes (standard rail + railbed) stay too.
-  rail: {
-    adds: { 'hive:rail': '6 iron ingots + stick -> 16 rails' },
-    keeps: { 'mekanism:rails': '6 osmium ingots + stick -> 24 rails (Mekanism)' },
-    removes: [],
-    apply: event => {
-      event.shaped(Item.of('minecraft:rail', 16), ['X X', 'X#X', 'X X'], { X: '#c:ingots/iron', '#': '#c:rods/wooden' }).id('hive:rail')
-    },
-  },
   // pocket computers: each player has one (the mod's world/PocketLimit) and it needs no power, so the
   // recipe carries the cost: CC: Tweaked's own (7 stone, or 7 gold ingots for an advanced one, round a
   // golden apple over a glass pane) with a diamond battery (CC: Battery, any charge) in place of the top
@@ -1408,57 +1327,13 @@ const HIVE_RECIPES = {
       event.shaped('computercraft:pocket_computer_advanced', ['#B#', '#A#', '#G#'], Object.assign({ '#': '#c:ingots/gold' }, rest)).id('hive:pocket_computer_advanced')
     },
   },
-  // bronze: Railcraft Reborn alloys bronze in the crafting grid (one tin ingot and three copper for four
-  // railcraft:bronze_ingot). That skips the machine, so it goes; bronze is made in Mekanism's metallurgic
-  // infuser (tin infusion on three copper dusts or ingots -> four bronze dusts or ingots). Railcraft's
-  // bronze ore generation is config (railcraft-common.toml), not a recipe, and stays on; its bronze
-  // block, nugget and plate conversions stay too. Both mods' bronze share the c:ingots/bronze tag.
-  bronze: {
-    when: 'railcraft',
-    adds: {},
-    keeps: {
-      'mekanism:processing/bronze/dust/from_infusing': '3 copper dust + tin infusion -> 4 bronze dust (metallurgic infuser)',
-      'mekanism:processing/bronze/ingot/from_infusing': '3 copper ingots + tin infusion -> 4 bronze ingots (metallurgic infuser)',
-    },
-    removes: ['railcraft:bronze_ingot_crafted_with_ingots'],
-    apply: event => {
-      event.remove({ id: 'railcraft:bronze_ingot_crafted_with_ingots' })
-    },
-  },
-  // Railcraft's tin, lead and zinc: the ores no longer generate (see HIVE_RAILCRAFT_ORES_OFF), so the
-  // whole chain goes: ore and raw item smelting and blasting (Railcraft registers those under the
-  // minecraft: namespace), ingot from block and from nuggets, nugget and block. Nothing outside Railcraft
-  // asks for these by item; every recipe takes the c:ingots/* tag, which Mekanism's and Create's fill.
-  railcraft_ores: {
-    when: 'railcraft',
-    adds: {},
-    keeps: {
-      'mekanism:processing/tin/ingot/from_raw_smelting': 'Mekanism raw tin -> tin ingot',
-      'mekanism:processing/lead/ingot/from_raw_smelting': 'Mekanism raw lead -> lead ingot',
-      'create:smelting/zinc_ingot_from_raw_ore': 'Create raw zinc -> zinc ingot',
-    },
-    removes: [].concat.apply([], ['tin', 'lead', 'zinc'].map(m => [
-      `minecraft:${m}_ingot_from_smelting_${m}_ore`, `minecraft:${m}_ingot_from_blasting_${m}_ore`,
-      `minecraft:${m}_ingot_from_smelting_deepslate_${m}_ore`, `minecraft:${m}_ingot_from_blasting_deepslate_${m}_ore`,
-      `minecraft:${m}_ingot_from_smelting_${m}_raw`, `minecraft:${m}_ingot_from_blasting_${m}_raw`,
-      `railcraft:${m}_ingot`, `railcraft:${m}_ingot_from_${m}_nugget`, `railcraft:${m}_nugget`, `railcraft:${m}_block_from_${m}_ingot`,
-    ])),
-    apply: event => {
-      ['tin', 'lead', 'zinc'].forEach(m => {
-        event.remove({ output: `railcraft:${m}_ingot` })
-        event.remove({ output: `railcraft:${m}_nugget` })
-        event.remove({ output: `railcraft:${m}_block` })
-      })
-    },
-  },
   // One item per material (header point 16): HIVE_UNIFY below holds the losers and the rewritten recipes.
   unify: {
-    when: 'railcraft',
+    when: 'mekanism',
     adds: HIVE_UNIFY.rewrites.reduce((acc, r) => { acc[r.id] = `${r.from} with the winner`; return acc }, {}),
     keeps: {},
-    removes: HIVE_UNIFY.conversions.concat(HIVE_UNIFY.rewrites.map(r => r.from)),
+    removes: HIVE_UNIFY.rewrites.map(r => r.from),
     apply: event => {
-      HIVE_UNIFY.conversions.forEach(id => event.remove({ id: id }))
       HIVE_UNIFY.rewrites.forEach(r => {
         event.remove({ id: r.from })
         event.custom(r.json).id(r.id)
@@ -1499,51 +1374,46 @@ const HIVE_RECIPES = {
       event.remove({ output: 'advancedperipherals:nbt_storage' })
     },
   },
+  // Mekanism's QIO (header point 21): each item's one recipe has the item's own id. Removing by output
+  // also catches a recipe a later Mekanism adds.
+  qio: {
+    when: 'mekanism',
+    adds: {},
+    keeps: {},
+    removes: HIVE_QIO,
+    apply: event => {
+      HIVE_QIO.forEach(id => event.remove({ output: id }))
+    },
+  },
+  // Refined Storage through the app (header point 22). The ids are Refined Storage 2.0.9's and Quartz Arsenal
+  // 1.0.8's: each item's own recipe, and the recolouring of the transmitter and monitor into each colour
+  // (light blue makes the plain one). Removing by output catches any the ids miss. No `when`: two mods.
+  rs_app_only: {
+    adds: {},
+    keeps: {},
+    removes: ['refinedstorage:wireless_grid', 'refinedstorage:wireless_autocrafting_monitor', 'refinedstorage:autocrafting_upgrade',
+      'refinedstorage:wireless_transmitter', 'refinedstorage:autocrafting_monitor', 'refinedstorage_quartz_arsenal:wireless_crafting_grid',
+    ].concat([].concat.apply([], HIVE_RS_COLOURS.concat(['light_blue']).map(c => [
+      `refinedstorage:coloring/${c}_wireless_transmitter`, `refinedstorage:coloring/${c}_autocrafting_monitor`,
+    ]))),
+    apply: event => {
+      HIVE_RS_APP_ONLY.forEach(id => { if (Platform.isLoaded(id.split(':')[0])) event.remove({ output: id }) })
+    },
+  },
 }
 
 // Items the pack hides from the recipe viewer (JEI, REI or EMI); the mod is read from the id.
 // Sophisticated Core's bucket of experience is hidden too: the pack's liquid experience is Mob Grinding Utils'.
-const HIVE_HIDDEN_ITEMS = ['toms_peripherals:redstone_port', 'cccbridge:redrouter_block', 'advancedperipherals:nbt_storage', 'sophisticatedcore:xp_bucket',
+const HIVE_HIDDEN_ITEMS = ['toms_peripherals:redstone_port', 'cccbridge:redrouter_block', 'advancedperipherals:nbt_storage', 'advancedperipherals:me_bridge', 'sophisticatedcore:xp_bucket',
+  'computercraft:computer_command', // out of play: the mod refuses placing one (world/RemovedBlocks)
   'mffs:steel_compound', 'mffs:steel_ingot'].concat(
-  [].concat.apply([], ['tin', 'lead', 'zinc'].map(m => [
-    `railcraft:${m}_ore`, `railcraft:deepslate_${m}_ore`, `railcraft:${m}_raw`, `railcraft:${m}_ingot`, `railcraft:${m}_nugget`, `railcraft:${m}_block`,
-  ])),
   Object.keys(HIVE_UNIFY.losers),
   HIVE_CREATIVE_ITEMS,
-  HIVE_RS_FLUID_STORAGE)
+  HIVE_RS_FLUID_STORAGE,
+  HIVE_QIO,
+  HIVE_RS_APP_ONLY)
 
-// ---- 5b. the losers out of loot -----------------------------------------------------------------
-// Railcraft's chest loot (its own loot tables, added to dungeon, mineshaft, stronghold and village
-// armorer chests by its loot modifiers) rolls from item tags that are lists of c: tags:
-// railcraft:ingot_chest_loot is #c:ingots/steel, tin, lead, zinc, brass, invar, bronze, nickel, silver,
-// railcraft:plate_chest_loot the same for plates. A roll picks any member, so a chest gave Railcraft's
-// steel ingot as often as Mekanism's. The two tags are rebuilt as plain item lists: what they held in
-// this pack minus the hidden items. The c: tags themselves are left alone, so a loser already in a
-// world still works in every recipe. (railcraft:gear_chest_loot holds only Railcraft's gears.)
-const HIVE_LOOT_TAGS = {
-  'railcraft:ingot_chest_loot': [
-    'mekanism:ingot_steel', 'mekanism:ingot_tin', 'mekanism:ingot_lead', 'mekanism:ingot_bronze', 'create:zinc_ingot', 'create:brass_ingot',
-    'railcraft:invar_ingot', 'railcraft:nickel_ingot', 'railcraft:silver_ingot',
-  ],
-  'railcraft:plate_chest_loot': [
-    'create:iron_sheet', 'create:copper_sheet', 'create:golden_sheet', 'create:brass_sheet',
-    'railcraft:steel_plate', 'railcraft:tin_plate', 'railcraft:lead_plate', 'railcraft:zinc_plate', 'railcraft:invar_plate', 'railcraft:bronze_plate',
-    'railcraft:nickel_plate', 'railcraft:silver_plate',
-  ],
-}
-
-ServerEvents.tags('item', event => {
-  if (!Platform.isLoaded('railcraft')) return
-  for (let tag in HIVE_LOOT_TAGS) {
-    try {
-      event.removeAll(tag)
-      event.add(tag, HIVE_LOOT_TAGS[tag].filter(id => Platform.isLoaded(id.split(':')[0])))
-    } catch (e) {
-      console.error(`[hive] loot tag ${tag} failed: ${e}`)
-    }
-  }
-  console.info(`[hive] loot: ${Object.keys(HIVE_LOOT_TAGS).length} Railcraft chest loot tags rebuilt without the hidden items`)
-})
+// ---- 5b. ore mining levels ---------------------------------------------------------------------
 
 // Header point 20: the ores that need an iron pickaxe though their mod asks for stone.
 const HIVE_IRON_TOOL_ORES = ['mekanism:osmium_ore', 'mekanism:deepslate_osmium_ore']
@@ -1559,58 +1429,6 @@ ServerEvents.tags('block', event => {
     console.error(`[hive] tools: iron pickaxe tag failed: ${e}`)
   }
 })
-
-// Railcraft's sulfur ore and deepslate sulfur ore drop railcraft:sulfur_dust, a loser (Mekanism's dust
-// wins). Their loot tables, as Railcraft Reborn 1.2.16 ships them, with the dust swapped; silk touch
-// still drops the ore block.
-function hiveSulfurOreLoot(block) {
-  return {
-    type: 'minecraft:block',
-    pools: [{
-      bonus_rolls: 0.0,
-      entries: [{
-        type: 'minecraft:alternatives',
-        children: [
-          {
-            type: 'minecraft:item',
-            conditions: [{ condition: 'minecraft:match_tool', predicate: { predicates: { 'minecraft:enchantments': [{ enchantments: 'minecraft:silk_touch', levels: { min: 1 } }] } } }],
-            name: `railcraft:${block}`,
-          },
-          {
-            type: 'minecraft:item',
-            functions: [
-              { add: false, count: { type: 'minecraft:uniform', max: 5.0, min: 2.0 }, function: 'minecraft:set_count' },
-              { enchantment: 'minecraft:fortune', formula: 'minecraft:ore_drops', function: 'minecraft:apply_bonus' },
-              { function: 'minecraft:explosion_decay' },
-            ],
-            name: 'mekanism:dust_sulfur',
-          },
-        ],
-      }],
-      rolls: 1.0,
-    }],
-    random_sequence: `railcraft:blocks/${block}`,
-  }
-}
-
-ServerEvents.generateData('after_mods', event => {
-  if (!Platform.isLoaded('railcraft') || !Platform.isLoaded('mekanism')) return
-  ;['sulfur_ore', 'deepslate_sulfur_ore'].forEach(block => event.json(`railcraft:loot_table/blocks/${block}`, hiveSulfurOreLoot(block)))
-  console.info('[hive] loot: Railcraft sulfur ores drop mekanism:dust_sulfur')
-})
-
-// A hidden item still in one of the rebuilt loot tags means the tags event did not win.
-function hiveLootCheck() {
-  if (!Platform.isLoaded('railcraft')) return 'loot: railcraft not installed, nothing to do'
-  let leaks = []
-  HIVE_HIDDEN_ITEMS.forEach(id => {
-    let key = $ResourceLocation.parse(id)
-    if (!$BuiltInRegistries.ITEM.containsKey(key)) return
-    hiveTags($BuiltInRegistries.ITEM.get(key).builtInRegistryHolder()).forEach(t => { if (HIVE_LOOT_TAGS[t]) leaks.push(`${id} in ${t}`) })
-  })
-  if (leaks.length) return `loot: could not take the hidden items out of Railcraft's chest loot (${leaks.join(', ')})`
-  return `loot: Railcraft chest loot holds no hidden item (${Object.keys(HIVE_LOOT_TAGS).length} tags rebuilt); sulfur ores drop Mekanism's dust`
-}
 
 function hiveRecipeEntryActive(r) {
   return !r.when || Platform.isLoaded(r.when)
@@ -1650,28 +1468,6 @@ function hiveHasRecipe(server, id) {
   return server.getRecipeManager().byKey($ResourceLocation.parse(id)).isPresent()
 }
 
-// Reads the biome modifier registry back: a Railcraft ore modifier is off when the registry holds a
-// NoneBiomeModifier under its name (or nothing at all); anything else means the override did not win.
-function hiveRailcraftOresCheck(server) {
-  if (!Platform.isLoaded('railcraft')) return 'ores: railcraft not installed, nothing to do'
-  let registry
-  try {
-    let key = Java.loadClass('net.neoforged.neoforge.registries.NeoForgeRegistries$Keys').BIOME_MODIFIERS
-    registry = server.registryAccess().registryOrThrow(key)
-  } catch (e) {
-    return `ores: biome modifier registry not reachable (${e}); check the worldgen by hand`
-  }
-  let on = [], off = []
-  HIVE_RAILCRAFT_ORES_OFF.forEach(name => {
-    let modifier = registry.get($ResourceLocation.parse(`railcraft:${name}`))
-    // String(modifier), not getClass(): Rhino hides getClass on this object ("Cannot find function getClass")
-    if (modifier == null || String(modifier).indexOf('NoneBiomeModifier') >= 0) off.push(name)
-    else on.push(`${name} (${String(modifier).split('[')[0].split('@')[0]})`)
-  })
-  if (on.length) return `ores: railcraft generation still on for ${on.join(', ')}; the generated data pack did not override them`
-  return `ores: railcraft tin, lead and zinc generation off (${off.length} biome modifiers none); Mekanism tin and lead, Create zinc`
-}
-
 // What the recipe manager holds right now: { ok, lines }. Not ok when a recipe the script adds is
 // missing or one it removes is still there, which is the state of a world the script was copied
 // into while it ran (its recipes event has not run yet).
@@ -1702,9 +1498,6 @@ function hiveRecipeCheck(server) {
 function hiveApply(server, recipes) {
   let lines = []
   hiveGameRules(server).forEach(line => lines.push(line))
-  try { lines.push(hiveRailcraftSeasonsOff()) } catch (e) { lines.push(`railcraft failed: ${e}`) }
-  try { lines.push(hiveRailcraftOresCheck(server)) } catch (e) { lines.push(`ores check failed: ${e}`) }
-  try { lines.push(hiveLootCheck()) } catch (e) { lines.push(`loot check failed: ${e}`) }
   try { lines.push(hiveCcGenericMethodsOff()) } catch (e) { lines.push(`cc failed: ${e}`) }
   try { lines.push(hiveDifficultyTick(server)) } catch (e) { lines.push(`difficulty failed: ${e}`) }
   lines.push(`drops: ${HIVE_NO_DROP_FROM_MONSTERS.length} late-game items never drop from monsters, ${HIVE_RARE_DROP_FROM_MONSTERS.length} diamond items rarely (${HIVE_RARE_DROP_CHANCE * 100}% of the drops they would have been)`)

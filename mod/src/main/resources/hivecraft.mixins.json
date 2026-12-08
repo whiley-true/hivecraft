@@ -16,6 +16,8 @@
     "ProjectorTickMixin",
     "RaidBlocksMixin",
     "RaidDoorsMixin",
+    "RsRemovedUpgradesMixin",
+    "RsGridAutocraftingMixin",
     "SalvagingMenuMixin",
     "SalvagingTableBlockMixin",
     "SalvagingTableTileMixin",

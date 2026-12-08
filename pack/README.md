@@ -3,15 +3,15 @@
 The modpack side of HiveCraft: what ships with the pack besides the mod jars, and the lists that say
 which jars and which settings those are. The one jar of our own is `hivecraft-<version>.jar`, built
 from `mod/` in this repo (see `mod/README.md`): no transfers through a ComputerCraft network, disk space by
-computer kind, the silk mining turtle, the recharging turtle, wake timers for sleeping computers, flat turtles switched on again by the dock that charges them, a salvaging table that pipes and computers can work, the Energized Anvil, Energized Enchanting Table and Energized Brewing Stand (repair, rename, enchant and brew by computer, on FE and liquid experience), the Backpack Manager with its Backpack Link upgrade, the Colony Bridge, the crates (one-, four- and nine-slot wooden boxes) and
+computer kind, the silk mining turtle, the recharging turtle, wake timers for sleeping computers, flat turtles switched on again by the dock that charges them, a salvaging table that pipes and computers can work, the Energized Anvil, Energized Enchanting Table and Energized Brewing Stand (repair, rename, enchant and brew by computer, on FE and liquid experience), the Backpack Manager with its Backpack Link upgrade, the Colony Bridge, the crates (four- and nine-slot wooden boxes) and
 the status file the app reads. No Hive Mind.
 
 ```
 kubejs/server_scripts/hive_setup.js     the main KubeJS script: game-data dump, Enhanced Celestials
-                                        announcements off, Railcraft seasons off, game rules, the pack's
+                                        announcements off, game rules, the pack's
                                         recipes (Apothic Spawners' own are untouched: a spawner runs with no player
-                                        nearby for a nether star), the redstone peripherals taken out of play, creative items and
-                                        Refined Storage fluid storage uncraftable and hidden, the CC item-moving
+                                        nearby for a nether star), the redstone peripherals taken out of play, creative items,
+                                        Refined Storage fluid storage, its wireless grids and autocrafting monitors, and Mekanism's QIO uncraftable and hidden, the CC item-moving
                                         check, the no-late-game-drops filter on monster deaths (diamond gear gets through rarely), the colony-driven
                                         difficulty (Improved Mobs' value set from the town hall level once a minute). The Chunky pregeneration it
                                         used to start is the mod's now
@@ -57,8 +57,10 @@ config_list.xlsx                        Mods (jars, installed and latest version
 removed_advancements.xlsx               every advancement the mod takes out of the game (2.73.0: all that have anything to
                                         show), by mod and by the tab it was on, with what it said; and which of them
                                         had been earned in the dev world
-mod_blocks.xlsx                         every block the pack's mods add (2,089 of 27 mods on 2026-12-07), by mod: its name,
-                                        id, type, what it is used for, and what this pack does to it; a Mods sheet counts them
+mod_blocks.xlsx                         every block the pack's mods add (1,714 of 26 mods on 2026-12-08), by mod: its name,
+                                        id, type, what it is used for, and what this pack does to it. Blocks holds those
+                                        in play (1,640), Removed those the pack takes out of play (74) and how; both mark
+                                        creative-only blocks in a Creative column; a Mods sheet counts both by mod
 tools/blocks.py                         writes mod_blocks.xlsx from the game-data dump; run it again when a jar changes and
                                         the world has loaded once: python tools/blocks.py
                                         <instance>/minecraft/local/hive-game-data.json mod_blocks.xlsx
@@ -137,10 +139,10 @@ breaks the ore and drops nothing. It is a tag, so ore in a world already generat
 or `/reload`, and osmium already mined is untouched. Not loaded in a game yet: the log line
 `[hive] tools: 2 ores need an iron pickaxe` says it applied.
 
-Recipes the mod adds (they are in its jar, not in `hive_setup.js`): the small crate, one wooden trapdoor over
-two planks in a column; reinforced glass, four steel ingots at the corners and five glass panes in a plus,
-making four (any `c:ingots/steel`: Mekanism's or Railcraft's); the crate, two wooden trapdoors over a
-2×2 of planks; the medium crate, three wooden trapdoors over a 3×2 of planks; the recharging turtle, a new
+Recipes the mod adds (they are in its jar, not in `hive_setup.js`): the small crate (2×2 slots), two wooden
+trapdoors over a 2×2 of planks; reinforced glass, four steel ingots at the corners and five glass panes in a plus,
+making four (any `c:ingots/steel`, which is Mekanism's); the crate (3×3 slots), three wooden trapdoors
+over a 3×2 of planks; the recharging turtle, a new
 advanced turtle with a weak automata core and a diamond battery (it needs CC: Battery and Advanced Peripherals,
 both in the pack); the Backpack Link, a backpack upgrade (gold, eye of ender, gold / iron, upgrade base, iron /
 redstone block, advanced wireless modem (the ender modem), redstone block), and the Backpack Manager that works a linked backpack for a
@@ -174,7 +176,7 @@ jars, `tools/depcheck.py` clean. What the pack does with it:
 Energy is as MFFS ships it: 400 FE for 1 Fortron, up to 200 Fortron a tick from one coercion deriver. Not
 tuned yet. The mod's part passes its game tests on a test server; none of it has been played.
 
-Since 2026-12-07 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.74.0 (2.68.0 to 2.73.0 earlier that day, 2.63.0 to 2.67.0 the day before, 2.62.0 the day before that, 2.36.0 to 2.61.0 earlier that day, 2.35.0 the day before that): still 102 jars
+Since 2026-12-07 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.83.0 (2.82.0, 2.81.0, 2.80.0, 2.79.0, 2.78.0 and 2.77.0 earlier that day, 2.76.0 and 2.75.0 the day before, 2.68.0 to 2.74.0 earlier that day, 2.63.0 to 2.67.0 the day before, 2.62.0 the day before that, 2.36.0 to 2.61.0 earlier that day, 2.35.0 the day before that): still 102 jars
 in the instance (98 on the server, without the four that only a game's window can load), `tools/depcheck.py`
 clean on both. What that jar does with the pack's own settings, each time a world with a setup starts:
 
@@ -189,6 +191,15 @@ clean on both. What that jar does with the pack's own settings, each time a worl
 - Nothing else shipped here is touched. The mod's own numbers are in `config/hivecraft-common.toml`, which
   it writes itself; it has gained `energized.enchanting_tables_per_team`, `brewing_stands_per_team` and
   `hivemind.land_chunks`, which `config_list.xlsx` lists.
+
+Since 2026-12-08 Railcraft Reborn is out of the pack: Create's trains do the railway work (CC: Tweaked reads and
+drives their stations, signals and observers), and Mekanism covers its steam power, tanks and steel. The jar and its
+three `railcraft-*.toml` files are gone from the `HiveCraft v2` instance and the server folder: 101 jars in the
+instance, 97 on the server, `tools/depcheck.py` clean on both. `hive_setup.js` lost everything that undid
+Railcraft (its seasons, its tin, lead and zinc ores, its second steel, bronze and brass and its plates and dusts,
+its chest loot, the `hive:rail` recipe that put back the vanilla rail recipe it took away, and maxEntityCramming
+100); a world that had that game rule keeps 100 until `/gamerule maxEntityCramming 24`. Steel comes from Mekanism's
+metallurgic infuser only. A world that held Railcraft blocks loses them when it next loads.
 
 To bring a server up to the instance: `python cli.py server-setup` (it copies the instance's jars, less
 the game's window only ones, and lays its `config/`, `kubejs/` and `defaultconfigs/` over the server's).

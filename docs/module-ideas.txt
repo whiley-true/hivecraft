@@ -159,7 +159,7 @@ Module counts that open each tier were 3, 6, 9, 12.
   - Tier 3: recharging turtle and dock, force field projector,
             Colony Bridge, Backpack Link
   - Tier 4: silk mining turtle, Energized table, stand and anvil,
-            AR Controller, wireless grid
+            AR Controller, wireless grid (taken out of the pack in mod 2.78.0)
   - Tier 5: teleporter
 
 
@@ -175,7 +175,7 @@ RECIPE UNLOCKS: BY MODULE OR PAIR (THE EARLIER VERSION)
   - RC + Magic:          silk mining turtle
   - Colony + Crafting:   Colony Bridge
   - Magic + Inventory:   Energized anvil
-  - Storage + Energy:    wireless grid
+  - Storage + Energy:    wireless grid (taken out of the pack in mod 2.78.0)
   - Recall + Energy:     teleporter
 
   Known catch: autocrafters fire no crafting event, so recipe locks on
