@@ -17,6 +17,12 @@ kubejs/server_scripts/hive_setup.js     the main KubeJS script: game-data dump, 
                                         used to start is the mod's now
 kubejs/server_scripts/hive_chunk_analysis.js   the block tag `hivecraft:chunk_analysis` (ores, spawners, ancient city blocks, bedrock)
                                         an analysing turtle hands to its Geo Scanner (tempTurtle/analyse)
+kubejs/server_scripts/hive_cardboard_box.js    what Mekanism's Cardboard Box may not pick up: a blacklist (block ids, or `@mod`
+                                        for all of a mod's blocks) and a whitelist of exceptions, put on Mekanism's block tag
+                                        `mekanism:cardboard_blacklist`. The box moves a block with no break or place event, so
+                                        without it a boxed block passed the team limits and the home-only rule: ours (but the
+                                        crates and the glass), the force field machines, colony huts, graves, waystones, the
+                                        counted computers, turtles and scanners, and boss and trial spawners are refused
 kubejs/assets/journeymap/lang/          replaces JourneyMap's "map saved" chat line, which printed the save path
 config/improvedmobs/common.toml         the pack's Improved Mobs config (no steal, fly, guardian mounts,
                                         neutral aggression or enchanting; block-break protection for the
@@ -57,13 +63,21 @@ config_list.xlsx                        Mods (jars, installed and latest version
 removed_advancements.xlsx               every advancement the mod takes out of the game (2.73.0: all that have anything to
                                         show), by mod and by the tab it was on, with what it said; and which of them
                                         had been earned in the dev world
-mod_blocks.xlsx                         every block the pack's mods add (1,714 of 26 mods on 2026-12-08), by mod: its name,
+mod_blocks.xlsx                         every block the pack's mods add (1,714 of 26 mods on 2026-12-09), by mod: its name,
                                         id, type, what it is used for, and what this pack does to it. Blocks holds those
                                         in play (1,640), Removed those the pack takes out of play (74) and how; both mark
                                         creative-only blocks in a Creative column; a Mods sheet counts both by mod
 tools/blocks.py                         writes mod_blocks.xlsx from the game-data dump; run it again when a jar changes and
                                         the world has loaded once: python tools/blocks.py
                                         <instance>/minecraft/local/hive-game-data.json mod_blocks.xlsx
+mod_items.xlsx                          every item the pack's mods add that is not a block's own item (845 of 25 mods on
+                                        2026-12-09), by mod: its name, id, type, what it is used for, its stack size, whether a
+                                        recipe in the dump makes it, and what this pack does to it. Items holds those in play
+                                        (816), Removed those the pack takes out of play (29) and how; both mark creative-only
+                                        items in a Creative column; a Mods sheet counts both by mod
+tools/items.py                          writes mod_items.xlsx from the game-data dump; run it again when a jar changes and
+                                        the world has loaded once: python tools/items.py
+                                        <instance>/minecraft/local/hive-game-data.json mod_items.xlsx
 tools/advancements.py                   writes removed_advancements.xlsx from the game's jar and a mods folder; run it
                                         again when a jar changes: python tools/advancements.py <instance>/minecraft/mods
                                         <minecraft-client.jar> removed_advancements.xlsx

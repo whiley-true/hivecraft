@@ -622,6 +622,7 @@ NOTES = [  # (pattern on the whole id, the pack's own rule about it)
     (r"^advancedperipherals:me_bridge$", "Removed from play: hidden by hive_setup.js (point 23), and the mod refuses placing it and deletes the item (world/RemovedBlocks)."),
     (r"^computercraft:(computer_command|lectern)$", "Removed from play by the mod (world/RemovedBlocks: not placed, and the item deleted) and hidden by hive_setup.js."),
     (r"^mekanism:(deepslate_)?osmium_ore", "Needs an iron pickaxe (hive_setup.js, point 20)."),
+    (r"^mekanism:cardboard_box$", "Refuses the blocks hive_cardboard_box.js lists: ours (but the crates and the glass), force field machines, colony huts and racks, graves, waystones, the computers, turtles and scanners a team is limited in, and boss and trial spawners."),
 ]
 
 
