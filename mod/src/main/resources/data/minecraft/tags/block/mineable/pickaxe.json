@@ -30,6 +30,7 @@
     {
       "id": "hivecraft:energized_brewing_stand",
       "required": false
-    }
+    },
+    "hivecraft:waystone_fragment"
   ]
 }

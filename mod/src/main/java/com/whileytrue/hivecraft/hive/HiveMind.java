@@ -87,6 +87,7 @@ public final class HiveMind {
                 output.accept(CASING);
                 output.accept(ADVANCED_CASING);
                 MODULES.values().forEach(output::accept);
+                output.accept(com.whileytrue.hivecraft.compat.WaystoneRules.FRAGMENT_ITEM);
             })
             .build());
 

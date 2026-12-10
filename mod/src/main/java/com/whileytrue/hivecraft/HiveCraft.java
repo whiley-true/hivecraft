@@ -60,6 +60,7 @@ public class HiveCraft {
         TeamChest.register(modBus);
         ReinforcedGlass.register(modBus);
         HiveMind.register(modBus);
+        com.whileytrue.hivecraft.compat.WaystoneRules.register(modBus); // the Waystone Fragment, and the wild stones' rules
         // what v1's mod added, all of it built on CC: Tweaked (asked here: HiveKit cannot be loaded without it)
         if (ModList.get().isLoaded("computercraft")) HiveKit.register(modBus);
         // whose each turtle is, and how many of a team's may load chunks: with CC: Tweaked, whose turtles they are
@@ -165,6 +166,8 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener(Teams::tick);
         NeoForge.EVENT_BUS.addListener(HiveLands::crafted); // a HiveMind component crafted by hand is its team's, made
         NeoForge.EVENT_BUS.addListener(HiveLands::breaking); // a team's hive is not broken
+        NeoForge.EVENT_BUS.addListener(com.whileytrue.hivecraft.hive.HiveGate::placing); // computers, turtles and Refined Storage wait for a founded hive
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGH, com.whileytrue.hivecraft.hive.HiveGate::using); // and so does opening a pocket computer
         NeoForge.EVENT_BUS.addListener(HiveLands::placing); // before the limits: what is refused here is not counted
         NeoForge.EVENT_BUS.addListener(TeamLimits::placing);
         NeoForge.EVENT_BUS.addListener(PocketLimit::tick);

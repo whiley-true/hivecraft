@@ -1,0 +1,24 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "waystones"
+    }
+  ],
+  "type": "hivecraft:hand_crafted",
+  "category": "misc",
+  "pattern": [
+    "A",
+    "A",
+    "A"
+  ],
+  "key": {
+    "A": {
+      "item": "hivecraft:waystone_fragment"
+    }
+  },
+  "result": {
+    "id": "waystones:waystone",
+    "count": 1
+  }
+}

@@ -56,6 +56,13 @@ import net.neoforged.neoforge.items.IItemHandler;
  * <p>Create's creative blaze cake and handheld worldshaper and Railcraft's creative locomotive (items without a
  * block) are taken out too: not used, on a block or in the air, and a creative locomotive never joins a world.
  *
+ * <p>What teleports from the hand (decided 2026-12-10; pack/unlock_gates.xlsx, Teleporting): Waystones' scrolls
+ * and warp stone, Corail Tombstone's teleport tablets (the grave key stays), MineColonies' two teleport scrolls,
+ * and Mekanism's portable teleporter and the Meka-Tool's teleportation unit. And of Waystones' blocks the
+ * sharestones, portstones and warp plates, in every colour, with the shards and dust they are made with: none is
+ * placed, and all are taken out with the rest. The waystones themselves are held to rules of their own in
+ * compat/WaystoneRules.
+ *
  * <p>Taken out entirely: every one of these items that turns up is deleted, so none is kept, worn or passed on.
  * A player's inventory, the stack on their cursor, the container they have open (a chest, a backpack, a
  * machine's upgrade slots) and their Curios slots (where a wireless grid would be worn and opened by key) are
@@ -96,6 +103,19 @@ public final class RemovedBlocks {
             ResourceLocation.parse("create:creative_blaze_cake"),
             ResourceLocation.parse("create:handheld_worldshaper"),
             ResourceLocation.parse("railcraft:creative_locomotive"));
+    /** What teleports from the hand, and what a teleport block of Waystones that is out is made of or with (decided
+     *  2026-12-10: every teleport starts at a block a player walked to). */
+    private static final Set<ResourceLocation> TELEPORTS = Set.of(
+            ResourceLocation.parse("waystones:warp_scroll"), ResourceLocation.parse("waystones:return_scroll"),
+            ResourceLocation.parse("waystones:bound_scroll"), ResourceLocation.parse("waystones:blank_scroll"),
+            ResourceLocation.parse("waystones:warp_stone"), ResourceLocation.parse("waystones:warp_dust"),
+            ResourceLocation.parse("waystones:attuned_shard"), ResourceLocation.parse("waystones:crumbling_attuned_shard"),
+            ResourceLocation.parse("waystones:dormant_shard"), ResourceLocation.parse("waystones:deepslate_shard"),
+            ResourceLocation.parse("tombstone:tablet_of_recall"), ResourceLocation.parse("tombstone:tablet_of_home"),
+            ResourceLocation.parse("tombstone:tablet_of_assistance"), ResourceLocation.parse("tombstone:tablet_of_cupidity"),
+            ResourceLocation.parse("tombstone:lost_tablet"), // not the strange tablet: the tablet of guard, which stays, is made of it
+            ResourceLocation.parse("minecolonies:scroll_tp"), ResourceLocation.parse("minecolonies:scroll_area_tp"),
+            ResourceLocation.parse("mekanism:portable_teleporter"), ResourceLocation.parse("mekanism:module_teleportation_unit"));
     /** Entities that never join a world: the creative locomotive once set on a rail. */
     private static final Set<ResourceLocation> ENTITIES = Set.of(ResourceLocation.parse("railcraft:creative_locomotive"));
     private static final ResourceLocation AUTOCRAFTING_UPGRADE = ResourceLocation.parse("refinedstorage:autocrafting_upgrade");
@@ -129,6 +149,9 @@ public final class RemovedBlocks {
      *  its add-ons. */
     public static boolean unplaceable(ResourceLocation id) {
         if (UNPLACEABLE.contains(id) || refinedStorageCreative(id)) return true;
+        if ("waystones".equals(id.getNamespace())) { // sharestones and portstones in every colour, and the warp plate
+            return id.getPath().endsWith("sharestone") || id.getPath().endsWith("portstone") || id.getPath().equals("warp_plate");
+        }
         return "refinedstorage".equals(id.getNamespace())
                 && (id.getPath().endsWith("autocrafting_monitor") || id.getPath().endsWith("wireless_transmitter"));
     }
@@ -143,7 +166,7 @@ public final class RemovedBlocks {
     /** Whether an item is taken out entirely: a removed block's item, a held item that does not open, the
      *  autocrafting upgrade, or a creative item of Refined Storage or its add-ons. */
     public static boolean removed(ResourceLocation itemId) {
-        return unplaceable(itemId) || UNUSABLE.contains(itemId) || ITEMS.contains(itemId) || AUTOCRAFTING_UPGRADE.equals(itemId);
+        return unplaceable(itemId) || UNUSABLE.contains(itemId) || ITEMS.contains(itemId) || TELEPORTS.contains(itemId) || AUTOCRAFTING_UPGRADE.equals(itemId);
     }
 
     public static boolean removed(ItemStack stack) {

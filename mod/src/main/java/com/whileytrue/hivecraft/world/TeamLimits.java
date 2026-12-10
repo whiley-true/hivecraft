@@ -1,6 +1,7 @@
 package com.whileytrue.hivecraft.world;
 
 import com.whileytrue.hivecraft.HiveConfig;
+import com.whileytrue.hivecraft.hive.HiveGate;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -48,7 +49,8 @@ import net.neoforged.neoforge.event.level.BlockEvent;
  * under it.
  *
  * While a kind has a limit only a player can place one: a turtle or a machine placing it would place it
- * for no team. A player in creative is not held to a limit, and what they place is not counted.
+ * for no team. But for a computer or a turtle a machine places on a team's hive land, which is that
+ * team's and counted against it (hive/HiveGate). A player in creative is not held to a limit, and what they place is not counted.
  *
  * A thing that is gone is struck off the next time its team places one of its kind, if its chunk is
  * loaded then; one in an unloaded chunk still counts. A turtle moves, so its place is moved with it
@@ -95,7 +97,7 @@ public final class TeamLimits extends SavedData {
         }
 
         /** The kind a block is, or null: most blocks are of none. */
-        static Kind of(BlockState state) {
+        public static Kind of(BlockState state) {
             ResourceLocation block = BuiltInRegistries.BLOCK.getKey(state.getBlock());
             for (Kind kind : values()) {
                 if (kind.blocks.contains(block)) return kind;
@@ -133,7 +135,11 @@ public final class TeamLimits extends SavedData {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         Kind kind = Kind.of(event.getPlacedBlock());
         if (kind == null || kind == Kind.CHEST || kind.limit(level.getServer()) <= 0) return;
-        if (!(event.getEntity() instanceof Player player) || player instanceof FakePlayer || !place(level, event.getPos(), player, kind)) {
+        if (!(event.getEntity() instanceof Player player) || player instanceof FakePlayer) {
+            // a machine places for no team, but for a computer or a turtle on a team's hive land, which is that
+            // team's: hive/HiveGate has let it through and counted it already
+            if (!HiveGate.gated(event.getPlacedBlock()) || get(level.getServer()).teamAt(GlobalPos.of(level.dimension(), event.getPos()), kind) == null) event.setCanceled(true);
+        } else if (!place(level, event.getPos(), player, kind)) {
             event.setCanceled(true);
         }
     }
@@ -144,16 +150,24 @@ public final class TeamLimits extends SavedData {
      * counted only where there is no limit to hold them to.
      */
     public static boolean place(ServerLevel level, BlockPos pos, Player player, Kind kind) {
+        if (kind.limit(level.getServer()) > 0 && player.isCreative()) return true;
+        return placeFor(level, pos, kind == Kind.TURTLE ? turtleOwner.of(level, pos, player) : Teams.of(player), kind, player);
+    }
+
+    /**
+     * Writes down that this team has one of this kind here, whoever or whatever put it there. False, with
+     * a line to the player if there is one, when the team has as many as it may.
+     */
+    public static boolean placeFor(ServerLevel level, BlockPos pos, UUID team, Kind kind, @javax.annotation.Nullable Player player) {
         MinecraftServer server = level.getServer();
         TeamLimits limits = get(server);
         GlobalPos here = GlobalPos.of(level.dimension(), pos.immutable());
         int limit = kind.limit(server);
-        if (limit > 0 && player.isCreative()) return true;
-        Set<GlobalPos> theirs = limits.of(kind == Kind.TURTLE ? turtleOwner.of(level, pos, player) : Teams.of(player), kind);
+        Set<GlobalPos> theirs = limits.of(team, kind);
         if (limit > 0) {
             if (theirs.removeIf(place -> !place.equals(here) && gone(server, place, kind))) limits.setDirty();
             if (theirs.size() >= limit && !theirs.contains(here)) {
-                player.displayClientMessage(Component.translatable(kind.refusal, limit), true);
+                if (player != null) player.displayClientMessage(Component.translatable(kind.refusal, limit), true);
                 return false;
             }
         }

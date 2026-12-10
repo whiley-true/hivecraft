@@ -751,6 +751,44 @@ and pipes of the pack's mods on its sides, and the wired network, which no test 
 server has no CC: Tweaked. The recipes' items and tags, the names and the pictures the models name were
 checked against the pack's game-data dump.
 
+## Waiting for a founded hive
+
+Since 2.85.0 (`hive/HiveGate`; decided 2026-12-10, `pack/unlock_gates.xlsx`), so that a team builds its hive
+first. ComputerCraft's computers and turtles (ours among them: they are advanced turtles) and Refined
+Storage's controller, in every colour, are not placed by a player whose team has not confirmed its HiveMind,
+and a pocket computer does not open for one. The items are left alone: crafted, found and carried at any
+time (the HiveMind's Computer Component takes two computers), so a team can stock up and place the lot once
+it founds. The gate is on placing and using, never on a recipe.
+
+Nothing that is not a player (a Create deployer, a turtle) places one anywhere but on the hive land of a
+team that has a hive; there a computer or turtle is counted against that team's limit, where before a
+machine could place none while its kind had a limit. A computer or turtle written down against a team with
+no hive (one standing from before) does not switch on, by hand, by redstone or when its chunk loads
+(`mixin/ServerComputerMixin` on CC: Tweaked's `ServerComputer.turnOn`). Only in a world with teams, and a
+player in creative is let by. Not held: a computer no team is written down for (placed in creative, or
+where the setup has no limit on computers), and a Refined Storage controller standing from before. Not seen
+in a game: a deployer placing one.
+
+## Waystones
+
+Since 2.85.0 (`compat/WaystoneRules`; decided 2026-12-10). Every teleport starts at a block a player walked
+to, and the wild stones are what a team's own are made of.
+
+- **The Waystone Fragment** (`waystone_fragment`), a block of ours, in the HiveMind tab. Three in a column
+  make a waystone, by a player's hand alone (`hivecraft:waystone_from_fragments`, a `hand_crafted` recipe);
+  the pack removes every recipe of Waystones' own, so nothing else makes one.
+- **A wild stone** is a mossy one (the pack's config has every generated stone mossy, in the overworld only).
+  It takes `wild_mining_seconds` to mine (30), whatever is in the hand. A diamond pickaxe gets 2 fragments
+  and no stone; anything less gets nothing. Silk touch on a diamond pickaxe takes it whole, as a new stone:
+  Waystones would keep its name and who had activated it, so it is told the stone was broken and the item
+  carries nothing.
+- **Village stones are thinned** as their chunks generate: each is kept with a chance of
+  `village_stones_kept` in a hundred (50), worked out from the world's seed and where it stands. One kept is
+  made mossy; one that is not leaves a single fragment where it stood. Only chunks generated with the mod.
+
+Both numbers are under `[waystones]` in `config/hivecraft-common.toml`. What a warp costs is Waystones' own
+config. The game tests run against Waystones itself; none of this has been seen in a generated world.
+
 ## Blocks out of play
 
 `world/RemovedBlocks` stops blocks of other mods that the pack has taken out (their recipes removed and
@@ -806,6 +844,14 @@ locomotive (runs without fuel). They are deleted the same way, and no removed it
 (the locomotive set on a rail, the cake fed to a burner) in the tick before it goes. A creative locomotive never
 joins a world: one set down before is gone when its chunk loads. A blaze burner already fed a creative cake
 keeps its heat. Every creative item of the pack's mods (`HIVE_CREATIVE_ITEMS`) is now out of the game.
+
+Since 2.85.0, what teleports from the hand (decided 2026-12-10; `hive_setup.js` header point 24): Waystones'
+warp, return, bound and blank scrolls and its warp stone; Corail Tombstone's tablets of Recall, Home,
+Assistance and Cupidity and its lost tablet (the grave key, the Tablet of Guard and the strange tablet it is
+made from stay); MineColonies' two teleport scrolls; Mekanism's portable teleporter and the Meka-Tool's
+teleportation unit. And of Waystones' blocks the sharestones, portstones and warp plates in every colour,
+which are not placed, with the shards and warp dust they are made with. All are deleted wherever one turns
+up. Waystones' other styles of stone (sandy, blackstone, deepslate, end stone) only lose their recipes.
 
 Since 2.83.0, Advanced Peripherals' ME Bridge (`advancedperipherals:me_bridge`), a bridge to Applied
 Energistics, which is not in the pack: it had no recipe (that needs AE2) and its peripheral was switched off

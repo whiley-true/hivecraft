@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "hivecraft:block/waystone_fragment"
+    }
+  }
+}

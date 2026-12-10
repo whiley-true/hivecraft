@@ -74,28 +74,35 @@ GATES = [
      "Hive founded",
      "Craftable, found and carried at any time (the HiveMind Computer Component takes two). Not placed until the team's "
      "HiveMind is confirmed; one standing from before does not switch on.",
-     PLACE_LOCK, DECIDED, NOT_BUILT,
-     "A Create deployer places with no player behind it: proposed, refused unless on the land of a team with a hive. "
-     "Mekanism's Cardboard Box already refuses counted computers (hive_cardboard_box.js)."),
+     "The mod: hive/HiveGate (2.85.0). Placing refused for a team with no hive, the item left alone. One written down against a team with no "
+     "hive does not switch on (mixin/ServerComputerMixin).",
+     DECIDED, BUILT,
+     "A Create deployer, or anything else that is no player, places one only on the hive land of a team with a hive, "
+     "where it is counted against that team (decided 2026-12-10). A computer no team is written down for (placed in "
+     "creative, or where the setup has no limit on computers) is not kept off. Mekanism's Cardboard Box already "
+     "refuses counted computers (hive_cardboard_box.js). To check in a game: a deployer placing one."),
     ("Behind a founded hive", "Turtles", r"computercraft:turtle_(normal|advanced)",
      "Hive founded",
      "As computers. Our silk mining and recharging turtles are advanced turtles, so they follow. Turtles work only "
      "inside the hive's boundary (docs/module-ideas.txt, ground rules).",
-     PLACE_LOCK, DECIDED, NOT_BUILT,
-     "A turtle placing a turtle; a deployer; the boundary rule itself is not built."),
+     "The mod: hive/HiveGate (2.85.0). Placing refused for a team with no hive, the item left alone. As computers.",
+     DECIDED, BUILT,
+     "A turtle placing a turtle, or a deployer: only on the hive land of a team with a hive, and counted against it. "
+     "The boundary rule itself is not built."),
     ("Behind a founded hive", "Refined Storage controller", rf"refinedstorage:({COLOUR}_)?controller",
      "Hive founded",
      "Craftable and carried; not placed until the team's HiveMind is confirmed. A network does nothing without one, so "
      "the other 300 Refined Storage blocks need no rule of their own.",
-     PLACE_LOCK, DECIDED, NOT_BUILT,
-     "Whether any Refined Storage block works with no controller (a disk interface, a portable grid: the creative one "
-     "is out already)."),
+     "The mod: hive/HiveGate (2.85.0). Placing refused for a team with no hive, the item left alone. Every colour of controller.",
+     DECIDED, BUILT,
+     "A controller standing from before works on: nothing switches it off. Whether any Refined Storage block works "
+     "with no controller (a disk interface, a portable grid: the creative one is out already)."),
     ("Behind a founded hive", "Pocket computers", r"computercraft:pocket_computer_(normal|advanced)",
      "Hive founded",
      "Never placed, so the rule is that one does not open until the team's HiveMind is confirmed. One a player already "
      "(world/PocketLimit).",
-     "The mod, to build: the item's use refused, as the wireless grid's is in world/RemovedBlocks.",
-     DECIDED, NOT_BUILT, ""),
+     "The mod: hive/HiveGate (2.85.0). The item's use is refused for a player whose team has no hive.",
+     DECIDED, BUILT, "To check in a game: that nothing else opens one (a key, a curio slot)."),
 
     # ---- Teleporting ----------------------------------------------------------------------------------
     ("Teleporting", "Wild waystones", r"waystones:mossy_waystone",
@@ -106,19 +113,22 @@ GATES = [
      "30 seconds for 2 fragments. Silk touch takes it whole, as a new stone: where it stood is forgotten by everyone who "
      "had activated it, and placed again it is known to nobody until touched. Every wild stone is mossy, so it is "
      "told from a team's own at a glance. New games only: no pass over a world already made.",
-     "Config: waystones-common.toml (wildWaystonesDimensionAllowList, chunksBetweenWildWaystones, wildWaystoneStyle). "
-     "The mod, to build: the thinning at chunk generation, the fragment drop, the mining time, a silk-touched stone "
-     "made new. Pack: the "
-     "needs_diamond_tool tag (hive_setup.js).",
-     DECIDED, NOT_BUILT,
-     "To check in a test world: what Waystones itself does with a silk-touched stone, and to make it forget where it "
-     "does not. The public network can be mined out, near a rival on purpose: accepted."),
+     "Config: pack/config/waystones-common.toml (overworld only, 40 chunks between wild stones where it was 25, every "
+     "one mossy). The mod: compat/WaystoneRules (2.85.0): the thinning at chunk generation (village_stones_kept, 50 in "
+     "a hundred unless changed), the fragment drop, the mining time (wild_mining_seconds), a silk-touched stone made "
+     "new, and the needs_diamond_tool tag.",
+     DECIDED, BUILT,
+     "Waystones keeps a silk-touched stone's name and who knew it: the mod tells it the stone was broken, and the item "
+     "carries nothing. A kept village stone is made mossy, so it is a new stone with a new name. Anything less than a "
+     "diamond pickaxe breaks a wild stone for nothing, in the same 30 seconds. Not seen in a generated world: game "
+     "tests only. The public network can be mined out, near a rival on purpose: accepted."),
     ("Teleporting", "Waystone Fragment (new, ours)", None,
      "Free",
      "A block. Left where a thinned village waystone stood (1) and dropped by a mined wild waystone (2). Three make a "
      "waystone, which is the only recipe for one.",
-     "The mod, to build: the block, and the recipe, by hand only as the HiveMind's components are.",
-     DECIDED, NOT_BUILT,
+     "The mod: compat/WaystoneRules and hivecraft:waystone_from_fragments (2.85.0), by hand only as the HiveMind's "
+     "components are. Pack: every recipe of Waystones' own removed (hive_setup.js, point 24).",
+     DECIDED, BUILT,
      "Fragments are what limits a team's own waystones, so a limit per team is held back until a game shows it is needed."),
     ("Teleporting", "A team's own waystone", r"waystones:waystone",
      "To decide",
@@ -127,55 +137,60 @@ GATES = [
      "other teams from activating or arriving at a stone inside the team's hive or colony land (proposed: Security); "
      "the second shows another team's unprotected stones and lets them be attuned to from afar (proposed: Survey). "
      "Arriving inside another team's land stays refused either way. Open: whether placing one needs a founded hive.",
-     "Pack: Waystones' own recipes removed (hive_setup.js). The mod, to build: the two unlocks.",
-     PROPOSED, NOT_BUILT,
+     "Pack: Waystones' own recipes removed (hive_setup.js, point 24; built). The mod, to build: the two unlocks.",
+     PROPOSED, PART_BUILT,
      "restrictedWaystones = [\"PLAYER\"] today: only its owner edits a player's stone, which a team's stone may need widened."),
     ("Teleporting", "What a warp costs", None,
      "Free",
      "One rate by distance for wild stones and a team's own, a little above today's 1 level per 100 blocks, with the "
      "cap (27 levels) raised so a long trip still costs. No cooldown, no fatigue, no decay or topping up. No warp "
      "between dimensions by waystone: that is the teleporter's, paid in energy. Numbers to tune after a played game.",
-     "Config: waystones-common.toml warpRequirements.",
-     DECIDED, NOT_BUILT,
-     "Experience is free to a team with a mob farm, so this leans on the mob farm rule (Late game, below)."),
+     "Config: pack/config/waystones-common.toml warpRequirements: 1 level per 80 blocks (0.0125 a block, where it was "
+     "0.01), at most 60 levels, a warp to another dimension refused, cooldowns off. First numbers.",
+     DECIDED, BUILT,
+     "Not seen in a game: that Waystones reads the refusal as written. Experience is free to a team with a mob farm, so this leans on the mob farm rule (Late game, below)."),
     ("Teleporting", "Other waystone styles", r"waystones:(sandy|blackstone|deepslate|end_stone)_waystone",
      "Out",
      "Two looks only: the wild one and a team's own. The rest lose their recipes and never generate.",
-     "Config: wildWaystoneStyle. Pack: recipes removed and hidden (hive_setup.js).",
-     DECIDED, NOT_BUILT, ""),
+     "Config: wildWaystoneStyle = MOSSY. Pack: recipes removed and hidden (hive_setup.js, point 24).",
+     DECIDED, BUILT, "One that turns up is not deleted, and can be placed: it works as any waystone."),
     ("Teleporting", "Sharestones", rf"waystones:({COLOUR}_)?sharestone",
      "Out",
      "Every sharestone of a colour is linked to every other, whichever team placed it.",
-     "Pack: recipes removed and hidden. The mod: world/RemovedBlocks.",
-     DECIDED, NOT_BUILT, ""),
+     "Pack: recipes removed and hidden (hive_setup.js, point 24). The mod: world/RemovedBlocks (2.85.0): not placed, "
+     "and the item deleted.",
+     DECIDED, BUILT, ""),
     ("Teleporting", "Portstones", rf"waystones:({COLOUR}_)?portstone",
      "Out",
      "A one-way teleport to any waystone its user knows.",
-     "Pack: recipes removed and hidden. The mod: world/RemovedBlocks.",
-     DECIDED, NOT_BUILT, ""),
+     "Pack: recipes removed and hidden (hive_setup.js, point 24). The mod: world/RemovedBlocks (2.85.0): not placed, "
+     "and the item deleted.",
+     DECIDED, BUILT, ""),
     ("Teleporting", "Warp plates and their shards",
      r"waystones:(warp_plate|attuned_shard|crumbling_attuned_shard|dormant_shard|deepslate_shard|warp_dust)",
      "Out",
      "Plate to plate for nothing (the config multiplies a plate's cost by 0): the Mekanism teleporter with no energy "
      "bill. Warp dust has no use once the waystone's own recipe is gone.",
-     "Pack: recipes removed and hidden. The mod: world/RemovedBlocks.",
-     DECIDED, NOT_BUILT, ""),
+     "Pack: recipes removed and hidden (hive_setup.js, point 24). The mod: world/RemovedBlocks (2.85.0): not placed, "
+     "and the item deleted.",
+     DECIDED, BUILT, ""),
     ("Teleporting", "Waystones' scrolls and the warp stone",
      r"waystones:(warp_scroll|return_scroll|bound_scroll|blank_scroll|warp_stone)",
      "Out",
      "Every teleport starts at a block a player walked to: nothing carried teleports, so none is a way out of a fight.",
-     "Pack: recipes removed and hidden. The mod: world/RemovedBlocks (deleted where one turns up: village and "
-     "structure loot).",
-     DECIDED, NOT_BUILT,
+     "Pack: recipes removed and hidden (hive_setup.js, point 24). The mod: world/RemovedBlocks (2.85.0; deleted where "
+     "one turns up: village and structure loot).",
+     DECIDED, BUILT,
      "The inventory button is off already (inventoryButton = \"\"). Loot tables that hold a scroll."),
     ("Teleporting", "Corail Tombstone's tablets",
-     r"tombstone:(tablet_of_(recall|home|assistance|cupidity)|lost_tablet|strange_tablet)",
+     r"tombstone:(tablet_of_(recall|home|assistance|cupidity)|lost_tablet)",
      "Out",
-     "Recall, Home, Assistance (to another player), Cupidity and the lost tablet, and the strange tablet they are made "
-     "from.",
-     "Config: tombstone-server.toml, each tablet's own allow_ switch. Pack: recipes removed and hidden.",
-     DECIDED, NOT_BUILT,
-     "Tablets in loot or from Tombstone's own rewards."),
+     "Recall, Home, Assistance (to another player), Cupidity and the lost tablet. The strange tablet they are made "
+     "from stays: the Tablet of Guard, which is kept, is made from it too.",
+     "Config: pack/config/tombstone-server.toml, each tablet's own allow_ switch. Pack: recipes removed and hidden "
+     "(hive_setup.js, point 24). The mod: world/RemovedBlocks (2.85.0), deleted where one turns up.",
+     DECIDED, BUILT,
+     "Tablets in loot or from Tombstone's own rewards are deleted as a player takes them."),
     ("Teleporting", "Graves and the grave key", r"tombstone:grave_key",
      "Free",
      "Graves stay as they are, and an enchanted key still takes its owner to the grave.",
@@ -183,8 +198,9 @@ GATES = [
     ("Teleporting", "MineColonies' teleport scrolls", r"minecolonies:scroll_(tp|area_tp)",
      "Out",
      "The colony teleport scroll and the one that takes everyone near its reader.",
-     "Pack: the recipes removed, the enchanter's own among them, and the items hidden. The mod: reading one does nothing, and one that turns up is deleted (world/RemovedBlocks).",
-     DECIDED, NOT_BUILT,
+     "Pack: the items hidden, and the enchanter's own recipes replaced with removals (hive_setup.js, point 24). The "
+     "mod: reading one does nothing, and one that turns up is deleted (world/RemovedBlocks, 2.85.0).",
+     DECIDED, BUILT,
      "Scrolls in MineColonies' own loot and rewards."),
     ("Teleporting", "Mekanism teleporter", r"mekanism:(teleporter|teleporter_frame|teleportation_core)",
      "To decide",
@@ -201,8 +217,9 @@ GATES = [
      r"mekanism:(portable_teleporter|module_teleportation_unit)",
      "Out",
      "Teleporting from the hand: to any teleporter, or to the block looked at.",
-     "Pack: recipes removed and hidden. Config: mekanism/gear.toml. The mod: world/RemovedBlocks.",
-     DECIDED, NOT_BUILT, ""),
+     "Pack: recipes removed and hidden (hive_setup.js, point 24). The mod: world/RemovedBlocks (2.85.0), deleted "
+     "where one turns up.",
+     DECIDED, BUILT, "A teleportation unit already fitted to a Meka-Tool stays in it: new games only."),
     ("Teleporting", "Quantum Entangloporter", r"mekanism:quantum_entangloporter",
      "To decide",
      "Items, fluids, chemicals, energy and heat shared at any distance and across dimensions. Proposed: public "
