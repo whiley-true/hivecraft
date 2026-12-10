@@ -331,10 +331,10 @@ not say leaves the game as it is.
 ## Hive land, and where a colony goes
 
 Since 2.31.0 (`hive/HiveLands`, kept as `hivecraft_hive_lands.dat`; `colony/ColonyRules`). A HiveMind that
-is placed and woken becomes the hive of the team of the player who woke it, and has land: `land_chunks`
+is placed and confirmed becomes the hive of the team of the player who confirmed it, and has land: `land_chunks`
 chunks each way from its own (`hivemind` in the mod's settings file; 4, MineColonies' `initialColonySize`
-in the pack, so the land is what a new colony gets). A team has one hive: a second HiveMind it wakes works
-and has no land.
+in the pack, so the land is what a new colony gets). A team has one hive: while it stands, the team can
+confirm no second HiveMind (since 2.84.0; before, a second one woke and had no land).
 
 A colony can only be founded on its team's hive land. A town hall block is refused anywhere else, and for
 a team with no hive; a colony made another way (a supply camp or ship) off the land is taken down the
@@ -342,8 +342,8 @@ moment MineColonies makes it. From then on the team's land is its colony's, as M
 borders. The Energized Enchanting Table and the Energized Brewing Stand can only be placed at home: inside
 the team's colony, or on its hive land where no colony stands; and a team may have one of each
 (`enchanting_tables_per_team`, `brewing_stands_per_team` under `energized` in the settings file, counted
-by `TeamLimits`). A world with no teams is left alone. Not done: the land shown to the players, the hive
-not being broken, and how the land grows.
+by `TeamLimits`). A world with no teams is left alone. Not done: the land shown to the players, and how
+the land grows.
 
 ## Entering another team's colony
 
@@ -645,13 +645,30 @@ potion can be picked up by anyone whose team has room, an enemy included. The ef
 ## The HiveMind
 
 Since 2.24.0 (`hive/`): the blocks, items, pictures and recipes, waking a HiveMind, its power and its
-sides, and fitting modules. The rules around it (one to a team, whose it is, not being broken) and
-everything a module unlocks are not built. What a HiveMind is for, and what is decided about it, is in
+sides, and fitting modules. Since 2.84.0: one to a team, whose it is, and not being broken or moved.
+Everything a module unlocks is not built. What a HiveMind is for, and what is decided about it, is in
 `docs/v2.md`.
 
-**Waking.** A HiveMind is placed asleep. A right click with an empty hand wakes it (anyone's, for now):
-it lights up and stays awake. On an awake one the same click says how many modules are fitted, until it
-has a screen of its own.
+**Confirming.** A HiveMind is placed asleep, and can be mined and put somewhere else. A right click with
+an empty hand asks, since it cannot be undone, and a second click by the same player within five seconds
+confirms it: it lights up, stays awake, and is the hive of that player's team, with its land (`HiveLands`).
+A player on none of the game's teams, on the team of the defeated, or on a team the setup gives no hive
+(`hive` off) confirms nothing, and nor does a team whose hive stands: one to a team. On an awake one the
+same click says how many modules are fitted, until it has a screen of its own.
+
+**Whose it is.** The team's whose player confirmed it (kept in `hivecraft_hive_lands.dat`, not on the
+block). Only that team fits modules to it or is told how many it has: anyone else is told whose hive it
+is and no more. A player in creative is let by.
+
+**Not broken or moved.** A team's hive is not mined by anyone, its own team included: no cracks show
+(`getDestroyProgress` is 0; the clients are told it is a team's hive), and a break by a player, a turtle
+or a machine that breaks as a player would is refused (`HiveLands.breaking`). An explosion does not break
+it (as bedrock), nor a Wither or a dragon; no piston moves it, it is on `c:relocation_not_supported`, and
+the pack's Cardboard Box refuses every block of ours. A player in creative breaks it as any block (the
+host, tidying up); the team then has no hive standing and may confirm another, and holds its land until
+it does. The game modes that are to let an enemy break a hive are not built. In a world with no teams
+none of this applies: one click wakes a HiveMind and it is nobody's. Not checked in a game: what breaks a
+block with no break event (a Create drill or contraption, Mekanism's Digital Miner).
 
 **Power.** An awake HiveMind powers itself: it makes `power_per_tick` FE each tick (20, weak on purpose),
 keeps up to `power_buffer` (4,000), and each tick gives what it holds to whatever beside it takes power.
@@ -727,7 +744,7 @@ Every picture, model, block state, loot table, recipe and tag is written by `too
 from the tables at its top: change a recipe or add a module there and run it again. The names and
 tooltips are in `lang/en_us.json`, and a new module also needs its line in `HiveModule`.
 
-Not built: one to a team and whose a HiveMind is, not being broken or moved, its screen, what each module
+Not built: the game modes that let an enemy break a hive, its screen, what each module
 unlocks, the team's colour on the block, the modules shown on it, any use for the nine slots, and a
 peripheral for computers. Not seen in a played game: the look (no client has drawn the models), cables
 and pipes of the pack's mods on its sides, and the wired network, which no test covers because the test

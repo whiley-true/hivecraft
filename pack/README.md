@@ -78,6 +78,14 @@ mod_items.xlsx                          every item the pack's mods add that is n
 tools/items.py                          writes mod_items.xlsx from the game-data dump; run it again when a jar changes and
                                         the world has loaded once: python tools/items.py
                                         <instance>/minecraft/local/hive-game-data.json mod_items.xlsx
+unlock_gates.xlsx                       when a team may have what, a family of blocks and items at a time (43 families on
+                                        2026-12-10): Free, behind a founded hive, behind a module, out, or to decide. Gates
+                                        holds each family's rule, how it is or will be enforced, whether it is decided and
+                                        built, and the ways round still to check; Covered every block and item a family
+                                        names; Summary the counts. What no family names is Free
+tools/gates.py                          writes unlock_gates.xlsx from the rules written in it (GATES) and the ids in the two
+                                        lists above; run it after blocks.py and items.py, and after a rule changes:
+                                        python tools/gates.py mod_blocks.xlsx mod_items.xlsx unlock_gates.xlsx
 tools/advancements.py                   writes removed_advancements.xlsx from the game's jar and a mods folder; run it
                                         again when a jar changes: python tools/advancements.py <instance>/minecraft/mods
                                         <minecraft-client.jar> removed_advancements.xlsx
@@ -190,7 +198,7 @@ jars, `tools/depcheck.py` clean. What the pack does with it:
 Energy is as MFFS ships it: 400 FE for 1 Fortron, up to 200 Fortron a tick from one coercion deriver. Not
 tuned yet. The mod's part passes its game tests on a test server; none of it has been played.
 
-Since 2026-12-07 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.83.0 (2.82.0, 2.81.0, 2.80.0, 2.79.0, 2.78.0 and 2.77.0 earlier that day, 2.76.0 and 2.75.0 the day before, 2.68.0 to 2.74.0 earlier that day, 2.63.0 to 2.67.0 the day before, 2.62.0 the day before that, 2.36.0 to 2.61.0 earlier that day, 2.35.0 the day before that): still 102 jars
+Since 2026-12-10 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.84.0 (2.83.0 on 2026-12-07, 2.82.0, 2.81.0, 2.80.0, 2.79.0, 2.78.0 and 2.77.0 earlier that day, 2.76.0 and 2.75.0 the day before, 2.68.0 to 2.74.0 earlier that day, 2.63.0 to 2.67.0 the day before, 2.62.0 the day before that, 2.36.0 to 2.61.0 earlier that day, 2.35.0 the day before that): still 102 jars
 in the instance (98 on the server, without the four that only a game's window can load), `tools/depcheck.py`
 clean on both. What that jar does with the pack's own settings, each time a world with a setup starts:
 

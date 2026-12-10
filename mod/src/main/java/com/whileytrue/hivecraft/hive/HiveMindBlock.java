@@ -2,23 +2,28 @@ package com.whileytrue.hivecraft.hive;
 
 import com.mojang.serialization.MapCodec;
 import com.whileytrue.hivecraft.compat.HiveMindNetwork;
+import com.whileytrue.hivecraft.world.Teams;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
@@ -37,12 +42,16 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * The HiveMind: a caged plinth, a glass tank with the mind in it, a cap and an aerial. It is placed
- * asleep and woken with a right click ({@link #ACTIVE}); awake it lights up, powers itself and takes
- * modules, each held to it and then held to it again to say it is meant, since a fitted module never
- * comes out. What it holds is in {@link HiveMindBlockEntity}.
+ * asleep and confirmed with a right click, and a second to say it is meant ({@link #ACTIVE}); awake it
+ * lights up, powers itself and takes modules, each held to it and then held to it again, since a fitted
+ * module never comes out. What it holds is in {@link HiveMindBlockEntity}.
  *
- * <p>Still to be built: one to a team, whose it is, not being broken or moved, and its own screen
- * (a right click on an awake one only says how many modules it has).
+ * <p>In a world with teams a confirmed HiveMind is its team's hive ({@link HiveLands}): one to a team,
+ * only its team fits modules to it or reads them off it, and from then it is not broken, blown up or
+ * moved. A world with no teams is left alone: one click wakes it and it is nobody's.
+ *
+ * <p>Still to be built: the game modes that let an enemy break it, and its own screen (a right click
+ * on an awake one only says how many modules it has).
  */
 public class HiveMindBlock extends BaseEntityBlock {
     public static final MapCodec<HiveMindBlock> CODEC = simpleCodec(HiveMindBlock::new);
@@ -95,19 +104,65 @@ public class HiveMindBlock extends BaseEntityBlock {
         return level.isClientSide ? null : createTickerHelper(type, HiveMind.TYPE.get(), HiveMindBlockEntity::serverTick);
     }
 
-    /** An empty hand wakes a sleeping HiveMind; on an awake one it says how many modules are fitted. */
+    /**
+     * An empty hand on a sleeping HiveMind confirms it, asked twice in a world with teams: it wakes and is
+     * the player's team's hive. On an awake one it says how many modules are fitted, to its own team.
+     */
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (level.isClientSide) return InteractionResult.SUCCESS;
-        if (!state.getValue(ACTIVE)) {
-            level.setBlock(pos, state.setValue(ACTIVE, true), Block.UPDATE_ALL);
-            level.playSound(null, pos, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.0f, 1.0f);
-            player.displayClientMessage(Component.translatable("hivecraft.hivemind.woken"), true);
-            if (level instanceof net.minecraft.server.level.ServerLevel server) HiveLands.woken(server, pos, player); // it becomes its team's hive, with land
-        } else if (level.getBlockEntity(pos) instanceof HiveMindBlockEntity mind) {
-            player.displayClientMessage(Component.translatable("hivecraft.hivemind.modules", mind.modules().size(), HiveModule.values().length), true);
+        if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
+        if (!(level.getBlockEntity(pos) instanceof HiveMindBlockEntity mind)) return InteractionResult.FAIL;
+        if (state.getValue(ACTIVE)) {
+            if (!anothers(server, pos, player)) player.displayClientMessage(Component.translatable("hivecraft.hivemind.modules", mind.modules().size(), HiveModule.values().length), true);
+            return InteractionResult.CONSUME;
         }
+        if (!Teams.all().isEmpty()) {
+            HiveLands.Refusal refusal = HiveLands.refusal(server.getServer(), player);
+            if (refusal != HiveLands.Refusal.NONE) {
+                player.displayClientMessage(Component.translatable(refusal.message), true);
+                return InteractionResult.CONSUME;
+            }
+            if (!mind.confirmed(player)) {
+                player.displayClientMessage(Component.translatable("hivecraft.hivemind.confirm"), true);
+                return InteractionResult.CONSUME;
+            }
+            HiveLands.found(server, pos, player); // before it wakes: the clients are told whose with the change
+        }
+        level.setBlock(pos, state.setValue(ACTIVE, true), Block.UPDATE_ALL);
+        level.sendBlockUpdated(pos, state, state.setValue(ACTIVE, true), Block.UPDATE_ALL);
+        level.playSound(null, pos, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.0f, 1.0f);
+        player.displayClientMessage(Component.translatable("hivecraft.hivemind.woken"), true);
         return InteractionResult.CONSUME;
+    }
+
+    /** Whether the HiveMind is another team's hive than the player's, who is then told whose and no more. A player in creative is let by. */
+    private static boolean anothers(ServerLevel level, BlockPos pos, Player player) {
+        UUID owner = HiveLands.owner(level, pos);
+        if (owner == null || player.isCreative() || owner.equals(Teams.of(player))) return false;
+        player.displayClientMessage(Component.translatable("hivecraft.hivemind.anothers", Teams.name(level.getServer(), owner)), true);
+        return true;
+    }
+
+    private static boolean founded(BlockGetter level, BlockPos pos) {
+        return level.getBlockEntity(pos) instanceof HiveMindBlockEntity mind && mind.founded();
+    }
+
+    /** A team's hive is not mined: no cracks show, whatever is in the hand. */
+    @Override
+    protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
+        return founded(level, pos) && !player.isCreative() ? 0.0f : super.getDestroyProgress(state, player, level, pos);
+    }
+
+    /** Nor blown up: as bedrock. */
+    @Override
+    public float getExplosionResistance(BlockState state, BlockGetter level, BlockPos pos, Explosion explosion) {
+        return founded(level, pos) ? 3_600_000.0f : super.getExplosionResistance(state, level, pos, explosion);
+    }
+
+    /** Nor eaten by a Wither or a dragon, or trampled by anything else that breaks blocks. */
+    @Override
+    public boolean canEntityDestroy(BlockState state, BlockGetter level, BlockPos pos, Entity entity) {
+        return !founded(level, pos) && super.canEntityDestroy(state, level, pos, entity);
     }
 
     /** A module in the hand is offered to the HiveMind; anything else is as an empty hand. */
@@ -116,6 +171,7 @@ public class HiveMindBlock extends BaseEntityBlock {
         if (!(held.getItem() instanceof HiveModuleItem item)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         if (level.isClientSide) return ItemInteractionResult.SUCCESS;
         if (!(level.getBlockEntity(pos) instanceof HiveMindBlockEntity mind)) return ItemInteractionResult.FAIL;
+        if (level instanceof ServerLevel server && anothers(server, pos, player)) return ItemInteractionResult.CONSUME; // only its own team fits modules
         HiveModule module = item.module();
         Component name = held.getHoverName();
         switch (mind.offer(player, module)) {

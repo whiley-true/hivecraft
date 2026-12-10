@@ -29,10 +29,10 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * The HiveMind and what it is made of: the block itself, its four components (blocks too), the two
  * module casings and the modules ({@link HiveModule}), all in a creative tab of their own.
  *
- * <p>A placed HiveMind is woken with a right click, and from then makes a little power, and takes
- * modules ({@link HiveMindBlock}, {@link HiveMindBlockEntity}). The rest (one to a team, unbreakable
- * but for the game modes that let an enemy break it, the UI it unlocks and the features each module
- * adds) is still to be built.
+ * <p>A placed HiveMind is confirmed with a right click, and from then makes a little power, takes
+ * modules, and is its team's hive: one to a team, not broken or moved ({@link HiveMindBlock},
+ * {@link HiveMindBlockEntity}, {@link HiveLands}). The rest (the game modes that let an enemy break
+ * it, the UI it unlocks and the features each module adds) is still to be built.
  */
 public final class HiveMind {
     private HiveMind() {}

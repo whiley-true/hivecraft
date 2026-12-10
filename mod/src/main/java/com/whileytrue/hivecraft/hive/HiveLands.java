@@ -31,10 +31,11 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.level.BlockEvent;
 
 /**
- * A team's land. A HiveMind that is placed and woken becomes its team's hive, and the hive has land: the
- * square of chunks a new colony would have, {@code land_chunks} chunks each way from the hive's own (the
- * mod's settings file; 4, MineColonies' own initialColonySize in the pack). The team is the one the player
- * who woke the HiveMind is on. A team has one hive: a second HiveMind it wakes works, and has no land.
+ * A team's hive and its land. A HiveMind that is placed and confirmed becomes its team's hive, and the hive
+ * has land: the square of chunks a new colony would have, {@code land_chunks} chunks each way from the
+ * hive's own (the mod's settings file; 4, MineColonies' own initialColonySize in the pack). The team is the
+ * one the player who confirmed the HiveMind is on. A team has one hive: while it stands the team can
+ * confirm no other, and it is not broken ({@link #breaking}) or moved.
  *
  * A colony can only be founded on its team's hive land: a town hall is refused anywhere else, and a team
  * with no hive can place none. From then on the team's land is its colony's, borders and all, as the
@@ -67,20 +68,56 @@ public final class HiveLands extends SavedData {
         return HiveConfig.HIVE_LAND_CHUNKS.get();
     }
 
-    /** A player has woken a HiveMind: it becomes their team's hive, if the team has none standing. */
-    public static void woken(ServerLevel level, BlockPos pos, Player player) {
-        if (Teams.all().isEmpty()) return;
-        Teams.Team team = Teams.byId(Teams.of(player));
-        if (team == null || team.number() == Teams.DEFEATED) return;
-        HiveLands lands = get(level.getServer());
-        GlobalPos had = lands.hives.get(team.id());
-        if (had != null && stands(level.getServer(), had)) {
-            player.displayClientMessage(Component.translatable("hivecraft.hive.second"), false);
-            return;
+    /** Why a player may not found a hive with the HiveMind they clicked; {@link #NONE} when they may. */
+    public enum Refusal {
+        NONE(""), NO_TEAM("hivecraft.hive.no_team"), NOT_ALLOWED("hivecraft.hive.not_allowed"), HAS_ONE("hivecraft.hive.second");
+
+        /** The line the player is shown. */
+        public final String message;
+
+        Refusal(String message) {
+            this.message = message;
         }
-        lands.hives.put(team.id(), GlobalPos.of(level.dimension(), pos.immutable()));
+    }
+
+    /**
+     * Whether a player may found their team's hive: they are on one of the game's teams, it may have a hive
+     * (the setup's {@code hive}; the team of the defeated may not), and it has none standing. One to a team.
+     */
+    public static Refusal refusal(MinecraftServer server, Player player) {
+        Teams.Team team = Teams.byId(Teams.of(player));
+        if (team == null) return Refusal.NO_TEAM;
+        if (team.number() == Teams.DEFEATED || !team.hive()) return Refusal.NOT_ALLOWED;
+        GlobalPos had = get(server).hives.get(team.id());
+        return had != null && stands(server, had) ? Refusal.HAS_ONE : Refusal.NONE;
+    }
+
+    /** A player has confirmed a HiveMind: it is their team's hive from now on, with land. False: it is not ({@link #refusal}). */
+    public static boolean found(ServerLevel level, BlockPos pos, Player player) {
+        if (refusal(level.getServer(), player) != Refusal.NONE) return false;
+        HiveLands lands = get(level.getServer());
+        lands.hives.put(Teams.of(player), GlobalPos.of(level.dimension(), pos.immutable()));
         lands.setDirty();
         player.displayClientMessage(Component.translatable("hivecraft.hive.founded", reach() * 2 + 1), false);
+        return true;
+    }
+
+    /** The team whose hive the HiveMind at this place is, or null: it is nobody's (a world with no teams has none). */
+    public static UUID owner(ServerLevel level, BlockPos pos) {
+        if (Teams.all().isEmpty()) return null;
+        return get(level.getServer()).teamOfHive(GlobalPos.of(level.dimension(), pos));
+    }
+
+    /**
+     * A team's hive is not broken: not by a player of any team, its own included, nor by a turtle or a
+     * machine that breaks as a player would. A player in creative (the host, tidying up) breaks it as any
+     * block. The game modes that are to let an enemy break one are not built: this is where they will ask.
+     */
+    public static void breaking(BlockEvent.BreakEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !(event.getState().getBlock() instanceof HiveMindBlock)) return;
+        if (owner(level, event.getPos()) == null || event.getPlayer().isCreative()) return;
+        event.setCanceled(true);
+        event.getPlayer().displayClientMessage(Component.translatable("hivecraft.hive.unbreakable"), true);
     }
 
     private static boolean stands(MinecraftServer server, GlobalPos hive) {

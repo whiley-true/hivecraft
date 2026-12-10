@@ -33,7 +33,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 /**
  * Game tests for the HiveMind's blocks and items: {@code gradlew runGameTestServer} in mod/. They
  * show that everything is there and can be placed, that a right click wakes a HiveMind, that an
- * awake one makes power and offers it and its slots on every side, and how a module is fitted. The
+ * awake one makes power and offers it and its slots on every side, how a module is fitted, and that
+ * in a world with teams a confirmed one is its team's and is not broken. The
  * recipes and the wired network are not tested here: the test server has none of the mods they need.
  * Only loaded by the game test server: NeoForge leaves this class alone in a normal game.
  */
@@ -185,6 +186,110 @@ public class HiveMindTests {
 
         helper.setBlock(PLACE, net.minecraft.world.level.block.Blocks.AIR);
         helper.assertTrue(helper.getEntities(net.minecraft.world.entity.EntityType.ITEM).isEmpty(), "broken, it drops no module");
+        helper.succeed();
+    }
+
+    private static final String TEAMS = """
+            {"teams": {"teams": [
+                {"team": 1, "name": "Reds", "colour": "red", "leader": "random", "hive": true},
+                {"team": 2, "name": "Blues", "colour": "blue", "leader": "random", "hive": true},
+                {"team": 3, "name": "Greens", "colour": "green", "leader": "random", "hive": false}]}}""";
+
+    /**
+     * In a world with teams a HiveMind is confirmed by asking twice and is then its team's hive: one to a
+     * team, only its team's to fit modules to, and not mined, broken or blown up.
+     */
+    @GameTest(template = "empty", batch = "hivemind")
+    public static void aConfirmedHiveMindIsItsTeamsAndIsNotBroken(GameTestHelper helper) {
+        net.minecraft.server.MinecraftServer server = helper.getLevel().getServer();
+        com.whileytrue.hivecraft.world.HiveWorldData data = com.whileytrue.hivecraft.world.HiveWorldData.get(server);
+        com.whileytrue.hivecraft.world.TeamRoster roster = com.whileytrue.hivecraft.world.TeamRoster.get(server);
+        com.whileytrue.hivecraft.hive.HiveLands lands = com.whileytrue.hivecraft.hive.HiveLands.get(server);
+        java.util.function.IntFunction<java.util.UUID> team = com.whileytrue.hivecraft.world.Teams::id;
+        String before = data.setup();
+        Player red = helper.makeMockPlayer(GameType.SURVIVAL), otherRed = helper.makeMockPlayer(GameType.SURVIVAL);
+        Player blue = helper.makeMockPlayer(GameType.SURVIVAL), green = helper.makeMockPlayer(GameType.SURVIVAL);
+        Player nobody = helper.makeMockPlayer(GameType.SURVIVAL), host = helper.makeMockPlayer(GameType.CREATIVE);
+        BlockPos second = PLACE.offset(2, 0, 0);
+        BlockPos at = helper.absolutePos(PLACE);
+        try {
+            data.setSetup(TEAMS);
+            com.whileytrue.hivecraft.world.Teams.started(server);
+            roster.put(red.getUUID(), "Red", 1);
+            roster.put(otherRed.getUUID(), "OtherRed", 1);
+            roster.put(blue.getUUID(), "Blue", 2);
+            roster.put(green.getUUID(), "Green", 3);
+            for (int number = 1; number <= 3; number++) lands.setHive(team.apply(number), null);
+            HiveMindBlockEntity mind = place(helper);
+            BlockState asleep = helper.getBlockState(PLACE);
+
+            click(helper, nobody, ItemStack.EMPTY);
+            click(helper, nobody, ItemStack.EMPTY);
+            click(helper, green, ItemStack.EMPTY);
+            click(helper, green, ItemStack.EMPTY);
+            helper.assertFalse(helper.getBlockState(PLACE).getValue(HiveMindBlock.ACTIVE), "a player on no team, or on one that may have no hive, founds none");
+            click(helper, red, ItemStack.EMPTY);
+            helper.assertFalse(helper.getBlockState(PLACE).getValue(HiveMindBlock.ACTIVE), "the first click only asks");
+            click(helper, otherRed, ItemStack.EMPTY);
+            helper.assertFalse(helper.getBlockState(PLACE).getValue(HiveMindBlock.ACTIVE), "a team mate's click is no answer");
+            helper.assertFalse(mind.founded(), "asleep, it is nobody's");
+            helper.assertTrue(asleep.getDestroyProgress(red, helper.getLevel(), at) > 0 || !red.hasCorrectToolForDrops(asleep), "and can be picked up again");
+            float soft = asleep.getExplosionResistance(helper.getLevel(), at, null);
+            click(helper, otherRed, ItemStack.EMPTY);
+            BlockState awake = helper.getBlockState(PLACE);
+            helper.assertTrue(awake.getValue(HiveMindBlock.ACTIVE), "the same player's second click confirms it");
+            helper.assertTrue(team.apply(1).equals(mind.team()) && mind.founded(), "and it is their team's hive");
+            helper.assertTrue(net.minecraft.core.GlobalPos.of(helper.getLevel().dimension(), at).equals(lands.hiveOf(team.apply(1))), "with land");
+            HiveMindBlockEntity told = new HiveMindBlockEntity(mind.getBlockPos(), mind.getBlockState());
+            told.loadWithComponents(mind.getUpdateTag(helper.getLevel().registryAccess()), helper.getLevel().registryAccess());
+            helper.assertTrue(told.founded(), "the clients are told it is a team's hive");
+
+            // one to a team
+            helper.setBlock(second, HiveMind.BLOCK.get());
+            BlockPos secondAt = helper.absolutePos(second);
+            for (int clicks = 0; clicks < 2; clicks++) {
+                helper.getLevel().getBlockState(secondAt).useWithoutItem(helper.getLevel(), red, new BlockHitResult(Vec3.atCenterOf(secondAt), Direction.UP, secondAt, false));
+            }
+            helper.assertFalse(helper.getBlockState(second).getValue(HiveMindBlock.ACTIVE), "a team with a hive confirms no second HiveMind");
+            for (int clicks = 0; clicks < 2; clicks++) {
+                helper.getLevel().getBlockState(secondAt).useWithoutItem(helper.getLevel(), blue, new BlockHitResult(Vec3.atCenterOf(secondAt), Direction.UP, secondAt, false));
+            }
+            helper.assertTrue(helper.getBlockState(second).getValue(HiveMindBlock.ACTIVE) && team.apply(2).equals(((HiveMindBlockEntity) helper.getBlockEntity(second)).team()),
+                    "another team confirms it as its own");
+
+            // whose it is
+            ItemStack module = HiveMind.MODULES.get(HiveModule.RC).get().getDefaultInstance();
+            click(helper, blue, module);
+            click(helper, blue, module);
+            helper.assertTrue(mind.modules().isEmpty() && module.getCount() == 1, "another team fits no module to it");
+            click(helper, red, module);
+            click(helper, red, module);
+            helper.assertTrue(mind.modules().contains(HiveModule.RC), "its own team does");
+
+            // not broken
+            helper.assertTrue(awake.getDestroyProgress(red, helper.getLevel(), at) == 0 && awake.getDestroyProgress(blue, helper.getLevel(), at) == 0, "nobody mines a team's hive, its own team included");
+            helper.assertTrue(awake.getDestroyProgress(host, helper.getLevel(), at) > 0, "but for a player in creative");
+            helper.assertTrue(awake.getExplosionResistance(helper.getLevel(), at, null) > soft * 100, "no explosion breaks it");
+            helper.assertFalse(awake.canEntityDestroy(helper.getLevel(), at, red), "nor a mob that breaks blocks");
+            helper.assertTrue(awake.getPistonPushReaction() == net.minecraft.world.level.material.PushReaction.BLOCK, "nor does a piston move it");
+            helper.assertTrue(awake.is(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, ResourceLocation.parse("c:relocation_not_supported"))), "nor a mod that carries blocks");
+            helper.assertTrue(net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(helper.getLevel(), at, awake, blue)).isCanceled(), "an enemy's breaking is refused");
+            helper.assertTrue(net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(helper.getLevel(), at, awake, red)).isCanceled(), "and its own team's");
+            helper.assertFalse(net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(helper.getLevel(), at, awake, host)).isCanceled(), "the host in creative takes it away");
+            helper.assertFalse(net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(helper.getLevel(), secondAt.east(), asleep, blue)).isCanceled(), "a HiveMind that is nobody's is broken as any block");
+
+            // gone (the host took it): the team can found another
+            helper.setBlock(PLACE, net.minecraft.world.level.block.Blocks.AIR);
+            helper.assertTrue(com.whileytrue.hivecraft.hive.HiveLands.refusal(server, red) == com.whileytrue.hivecraft.hive.HiveLands.Refusal.NONE, "a team whose hive is gone may found another");
+        } finally {
+            helper.setBlock(PLACE, net.minecraft.world.level.block.Blocks.AIR);
+            helper.setBlock(second, net.minecraft.world.level.block.Blocks.AIR);
+            helper.killAllEntities();
+            for (int number = 1; number <= 3; number++) lands.setHive(team.apply(number), null);
+            for (Player player : java.util.List.of(red, otherRed, blue, green)) roster.remove(player.getUUID());
+            data.setSetup(before);
+            com.whileytrue.hivecraft.world.Teams.started(server);
+        }
         helper.succeed();
     }
 

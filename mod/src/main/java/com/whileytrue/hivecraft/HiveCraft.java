@@ -164,6 +164,7 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener(Teams::joined);
         NeoForge.EVENT_BUS.addListener(Teams::tick);
         NeoForge.EVENT_BUS.addListener(HiveLands::crafted); // a HiveMind component crafted by hand is its team's, made
+        NeoForge.EVENT_BUS.addListener(HiveLands::breaking); // a team's hive is not broken
         NeoForge.EVENT_BUS.addListener(HiveLands::placing); // before the limits: what is refused here is not counted
         NeoForge.EVENT_BUS.addListener(TeamLimits::placing);
         NeoForge.EVENT_BUS.addListener(PocketLimit::tick);
