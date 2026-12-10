@@ -49,6 +49,10 @@ public final class HiveConfig {
     /** Chunks each way from a hive's own chunk that are its land (hive/HiveLands). */
     public static final ModConfigSpec.IntValue HIVE_LAND_CHUNKS;
 
+    /** Village waystones kept as their chunks generate, in a hundred; seconds a wild waystone takes to mine (compat/WaystoneRules). */
+    public static final ModConfigSpec.IntValue VILLAGE_WAYSTONES_KEPT;
+    public static final ModConfigSpec.IntValue WILD_WAYSTONE_SECONDS;
+
     /** Where the HiveCraft app answers for a game hosted from this computer. Read it with appAddress(). */
     public static final ModConfigSpec.ConfigValue<String> APP_ADDRESS;
 
@@ -154,6 +158,16 @@ public final class HiveConfig {
                 .comment("How many chunks each way from its own chunk a team's hive has as land, where its colony can be founded.",
                         "Keep it in step with MineColonies' initialColonySize, which is what a new colony gets: 4 in the pack.")
                 .defineInRange("land_chunks", 4, 1, 15);
+        builder.pop();
+        builder.comment("Waystones: the wild stones a world generates, which are what a team's own are made of.")
+                .push("waystones");
+        VILLAGE_WAYSTONES_KEPT = builder
+                .comment("How many village waystones in a hundred are kept as their chunks generate. One that is not leaves a",
+                        "Waystone Fragment where it stood. Worked out from the world's seed. 100: all are kept. 0: none.")
+                .defineInRange("village_stones_kept", 50, 0, 100);
+        WILD_WAYSTONE_SECONDS = builder
+                .comment("Seconds a wild (mossy) waystone takes to mine. A diamond pickaxe gets its two fragments.")
+                .defineInRange("wild_mining_seconds", 30, 1, 600);
         builder.pop();
         SPEC = builder.build();
     }

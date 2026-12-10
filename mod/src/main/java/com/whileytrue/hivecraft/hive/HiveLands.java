@@ -173,6 +173,14 @@ public final class HiveLands extends SavedData {
         return Math.abs(here.x - middle.x) <= reach() && Math.abs(here.z - middle.z) <= reach();
     }
 
+    /** The team whose hive land a place is on, or null: it is on none. */
+    public UUID landAt(ResourceKey<Level> dimension, BlockPos pos) {
+        for (UUID team : this.hives.keySet()) {
+            if (this.hiveLand(team, dimension, pos)) return team;
+        }
+        return null;
+    }
+
     /** Whether a place is on a team's land: in the colony that stands there if it is the team's, on the
      *  team's hive land where no colony stands. */
     public static boolean home(ServerLevel level, BlockPos pos, UUID team) {

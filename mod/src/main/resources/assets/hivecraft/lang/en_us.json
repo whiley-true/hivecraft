@@ -161,6 +161,8 @@
   "hivecraft.hive.second": "Your team has a hive already: a team has one HiveMind",
   "hivecraft.hive.no_team": "Only a player on a team can found a hive",
   "hivecraft.hive.not_allowed": "Your team cannot found a hive",
+  "block.hivecraft.waystone_fragment": "Waystone Fragment",
+  "hivecraft.gate.no_hive": "%s waits for your team's hive: place a HiveMind and confirm it first",
   "hivecraft.hive.unbreakable": "A team's hive cannot be broken or moved",
   "hivecraft.hive.town_hall.no_hive": "Your team has no hive yet: place and wake a HiveMind, then found your colony on its land",
   "hivecraft.hive.town_hall.outside": "A colony can only be founded on your team's hive land",

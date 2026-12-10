@@ -119,6 +119,16 @@
 //    pack. Its recipe loads only with AE2, so it has none; the pack's peripherals.toml switches the
 //    peripheral off (enableMeBridge = false). It is hidden here (HIVE_HIDDEN_ITEMS), and since the mod's
 //    2.83.0 it cannot be placed and the item is deleted wherever a player has it (world/RemovedBlocks).
+// 24. Teleporting (decided 2026-12-10; pack/unlock_gates.xlsx): every teleport starts at a block a player
+//    walked to. Every recipe of Waystones goes: a waystone is made of three Waystone Fragments and of
+//    nothing else (the mod's own recipe, hivecraft:waystone_from_fragments, by hand only), and fragments
+//    come from the wild stones (the mod's compat/WaystoneRules). Out, with their recipes removed and the
+//    items hidden (HIVE_TELEPORTS): Waystones' other styles of stone, sharestones, portstones, warp plates
+//    and their shards and dust, its scrolls and warp stone; Corail Tombstone's teleport tablets (its
+//    config switches them off too); MineColonies' two teleport scrolls (the enchanter's recipes are
+//    MineColonies' own data, replaced below with a removal); Mekanism's portable teleporter and the
+//    Meka-Tool's teleportation unit. Since the mod's 2.85.0 all but the other styles of stone are deleted
+//    wherever one turns up (world/RemovedBlocks). What a warp costs is config/waystones-common.toml.
 //
 // Install: copy to <instance>/minecraft/kubejs/server_scripts/hive_setup.js, then run /hivesetup
 // once in the world. When the file replaces an older version in a world that is already running,
@@ -1267,7 +1277,44 @@ const HIVE_RS_APP_ONLY = ['refinedstorage:wireless_grid', 'refinedstorage:wirele
   'refinedstorage:wireless_transmitter', 'refinedstorage:autocrafting_monitor', 'refinedstorage_quartz_arsenal:wireless_crafting_grid',
 ].concat(HIVE_RS_COLOURS.map(c => `refinedstorage:${c}_wireless_transmitter`), HIVE_RS_COLOURS.map(c => `refinedstorage:${c}_autocrafting_monitor`))
 
+// Header point 24: what teleports and is out of the game. Waystones' colours for sharestones and portstones.
+const HIVE_WAYSTONE_COLOURS = ['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan', 'purple',
+  'blue', 'brown', 'green', 'red', 'black']
+const HIVE_TELEPORTS = ['waystones:sandy_waystone', 'waystones:blackstone_waystone', 'waystones:deepslate_waystone', 'waystones:end_stone_waystone',
+  'waystones:sharestone', 'waystones:portstone', 'waystones:warp_plate', 'waystones:attuned_shard', 'waystones:crumbling_attuned_shard',
+  'waystones:dormant_shard', 'waystones:deepslate_shard', 'waystones:warp_dust', 'waystones:warp_scroll', 'waystones:return_scroll',
+  'waystones:bound_scroll', 'waystones:blank_scroll', 'waystones:warp_stone',
+  'tombstone:tablet_of_recall', 'tombstone:tablet_of_home', 'tombstone:tablet_of_assistance', 'tombstone:tablet_of_cupidity', 'tombstone:lost_tablet',
+  'minecolonies:scroll_tp', 'minecolonies:scroll_area_tp',
+  'mekanism:portable_teleporter', 'mekanism:module_teleportation_unit',
+].concat(HIVE_WAYSTONE_COLOURS.map(c => `waystones:${c}_sharestone`), HIVE_WAYSTONE_COLOURS.map(c => `waystones:${c}_portstone`))
+
+// MineColonies' enchanter makes the two teleport scrolls from its own data, which no recipe event sees:
+// each file is replaced with one that only removes.
+ServerEvents.generateData('after_mods', event => {
+  if (!Platform.isLoaded('minecolonies')) return
+  ;['scroll_tp', 'scroll_area_tp'].forEach(name => {
+    event.json(`minecolonies:crafterrecipes/enchanter/${name}`, { type: 'remove', 'recipe-id-to-remove': `minecolonies:enchanter/${name}` })
+  })
+  console.info('[hive] MineColonies: the enchanter makes no teleport scrolls')
+})
+
 const HIVE_RECIPES = {
+  // Teleporting (header point 24). Every Waystones recipe goes by its mod; the rest by output. The ids
+  // named are the ones the mods ship, for the check. No `when`: four mods, each checked on its own.
+  teleports: {
+    adds: {},
+    keeps: {},
+    removes: ['waystones:waystone', 'waystones:mossy_waystone', 'waystones:mossy_waystone_from_moss_blocks', 'waystones:mossy_waystone_from_vines',
+      'waystones:sandy_waystone', 'waystones:warp_plate', 'waystones:warp_stone', 'waystones:warp_scroll', 'waystones:return_scroll',
+      'waystones:blank_scroll', 'waystones:warp_dust', 'waystones:sharestone', 'waystones:portstone',
+      'tombstone:tablet_of_recall', 'tombstone:tablet_of_home', 'tombstone:tablet_of_assistance', 'tombstone:tablet_of_cupidity',
+      'mekanism:portable_teleporter', 'mekanism:module_teleportation_unit'],
+    apply: event => {
+      if (Platform.isLoaded('waystones')) event.remove({ mod: 'waystones' })
+      HIVE_TELEPORTS.forEach(id => { if (Platform.isLoaded(id.split(':')[0])) event.remove({ output: id }) })
+    },
+  },
   // creative items: no pack recipe makes one today, so `removes` names none; removing by output keeps it
   // that way after a mod update. No `when`: the list spans several mods, each checked on its own.
   creative: {
@@ -1411,7 +1458,8 @@ const HIVE_HIDDEN_ITEMS = ['toms_peripherals:redstone_port', 'cccbridge:redroute
   HIVE_CREATIVE_ITEMS,
   HIVE_RS_FLUID_STORAGE,
   HIVE_QIO,
-  HIVE_RS_APP_ONLY)
+  HIVE_RS_APP_ONLY,
+  HIVE_TELEPORTS)
 
 // ---- 5b. ore mining levels ---------------------------------------------------------------------
 

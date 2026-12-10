@@ -52,6 +52,10 @@ config/mffs-common.toml                 giveGuidebookOnFirstJoin = false: no Mod
 config/naturescompass-common.toml       allowTeleport = false: Nature's Compass moves nobody to the biome it found,
                                         operator or not; the rest as the mod writes it
 config/minecolonies-common.toml         generatesupplyloot = false: no supply ships or camps in loot chests
+config/waystones-common.toml            teleporting, 2026-12-10: every generated stone mossy, in the overworld only, 40
+                                        chunks apart; a warp costs 1 level per 80 blocks up to 60, none crosses
+                                        dimensions, no cooldowns
+config/tombstone-server.toml            the tablets of Recall, Home, Assistance and Cupidity and the lost tablet off
 config/minecolonies-server.toml         as the dev instance has it; allowinfinitecolonies = false is what limits a
                                         player to one colony (and one supply ship or camp)
 config/mccustomraids-common.toml        Custom Raids on MineColonies' raid timing, 1.5x difficulty
@@ -198,7 +202,8 @@ jars, `tools/depcheck.py` clean. What the pack does with it:
 Energy is as MFFS ships it: 400 FE for 1 Fortron, up to 200 Fortron a tick from one coercion deriver. Not
 tuned yet. The mod's part passes its game tests on a test server; none of it has been played.
 
-Since 2026-12-10 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.84.0 (2.83.0 on 2026-12-07, 2.82.0, 2.81.0, 2.80.0, 2.79.0, 2.78.0 and 2.77.0 earlier that day, 2.76.0 and 2.75.0 the day before, 2.68.0 to 2.74.0 earlier that day, 2.63.0 to 2.67.0 the day before, 2.62.0 the day before that, 2.36.0 to 2.61.0 earlier that day, 2.35.0 the day before that): still 102 jars
+Since 2026-12-10 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.85.0, with this folder's
+`hive_setup.js`, `waystones-common.toml` and `tombstone-server.toml` laid over both (2.84.0 earlier that day, 2.83.0 on 2026-12-07, 2.82.0, 2.81.0, 2.80.0, 2.79.0, 2.78.0 and 2.77.0 earlier that day, 2.76.0 and 2.75.0 the day before, 2.68.0 to 2.74.0 earlier that day, 2.63.0 to 2.67.0 the day before, 2.62.0 the day before that, 2.36.0 to 2.61.0 earlier that day, 2.35.0 the day before that): still 102 jars
 in the instance (98 on the server, without the four that only a game's window can load), `tools/depcheck.py`
 clean on both. What that jar does with the pack's own settings, each time a world with a setup starts:
 
