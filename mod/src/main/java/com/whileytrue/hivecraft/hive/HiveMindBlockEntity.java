@@ -35,6 +35,10 @@ import net.neoforged.neoforge.items.ItemStackHandler;
  * installed, a place in a wired network ({@link HiveMindNetwork}). The slots are a store and no
  * more for now: nothing uses what is put in them, and a module cannot go in by pipe.
  *
+ * <p>Whose it is: in a world with teams, the team whose player confirmed it ({@link HiveLands}, which
+ * keeps every team's hive; nothing of it is saved here). The clients are told only that it is a team's
+ * hive ({@link #founded}), so that their game does not show it being mined.
+ *
  * <p>A fitted module stays: there is no way to take one out, and a broken HiveMind does not drop
  * them. The clients are told which are fitted, for the day the block shows them.
  */
@@ -100,10 +104,11 @@ public class HiveMindBlockEntity extends BlockEntity {
         }
     };
 
-    // the module a player was last asked to confirm: not saved, a restart only means asking again
+    // the module a player was last asked to confirm (none: founding the hive): not saved, a restart only means asking again
     @Nullable private UUID asked;
     @Nullable private HiveModule askedFor;
     private long askedAt;
+    private boolean toldFounded; // a client's copy: what the server last said of founded()
 
     /** The HiveMind's place in a wired network: made and read by {@link HiveMindNetwork} alone. */
     @Nullable public Object wired;
@@ -115,6 +120,33 @@ public class HiveMindBlockEntity extends BlockEntity {
 
     public boolean awake() {
         return getBlockState().getValue(HiveMindBlock.ACTIVE);
+    }
+
+    /** The team whose hive this is, or null: nobody's (asleep, or in a world with no teams). Only the server knows. */
+    @Nullable
+    public UUID team() {
+        return level instanceof net.minecraft.server.level.ServerLevel server && awake() ? HiveLands.owner(server, worldPosition) : null;
+    }
+
+    /** Whether this is a team's hive, and so not to be broken or moved. A client knows what it was last told. */
+    public boolean founded() {
+        return level == null || level.isClientSide ? toldFounded : team() != null;
+    }
+
+    /**
+     * A player with an empty hand asks to found their team's hive here. The first time they are asked to
+     * do it again, since it cannot be undone; a second time within {@link #CONFIRM_TICKS} is the answer.
+     */
+    public boolean confirmed(Player player) {
+        long now = level == null ? 0 : level.getGameTime();
+        if (!player.getUUID().equals(asked) || askedFor != null || now - askedAt > CONFIRM_TICKS) {
+            asked = player.getUUID();
+            askedFor = null;
+            askedAt = now;
+            return false;
+        }
+        asked = null;
+        return true;
     }
 
     /** The modules fitted, in the order of {@link HiveModule}. */
@@ -194,14 +226,16 @@ public class HiveMindBlockEntity extends BlockEntity {
             }
         }
         energy = tag.getInt("energy");
+        toldFounded = tag.getBoolean("founded");
         if (tag.contains("items")) items.deserializeNBT(registries, tag.getCompound("items"));
     }
 
-    /** What a client is told: the modules, and nothing of the power or the items. */
+    /** What a client is told: the modules and whether it is a team's hive, and nothing of the power or the items. */
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
         tag.put("modules", moduleNames());
+        tag.putBoolean("founded", founded());
         return tag;
     }
 
