@@ -210,6 +210,16 @@ public final class Teams {
         return viewer != null && viewer.startsWith(TeamBoard.PREFIX) && viewer.equals(other);
     }
 
+    /** The name of a team's own scoreboard team (TeamBoard), which a client knows its player's by. */
+    public static String boardName(int number) {
+        return TeamBoard.PREFIX + number;
+    }
+
+    /** Whether a scoreboard team, by its name there, is one of the game's own teams and another than this one. */
+    public static boolean otherBoardTeam(String viewer, String other) {
+        return viewer != null && viewer.startsWith(TeamBoard.PREFIX) && !viewer.equals(other);
+    }
+
     /** The longest a team's name may be. */
     public static final int NAME_LENGTH = 40;
 
@@ -783,14 +793,17 @@ public final class Teams {
      * defeated, to watch or to play on as the setup has it; or to a team still playing, by the rule the
      * setup names (one who is to pick, or to be picked for by the host, is on no team until then, and
      * held). The team leaves its alliance, takes no more players, and is told to the app as defeated.
-     * False when there is no such team, or it is out already. Nothing calls this but the host's command
-     * yet: what defeats a team (a regent killed, no hive in time) is not built.
+     * False when there is no such team, or it is out already. The host's command calls this, and a hive
+     * broken by an enemy in a deathmatch (hive/HiveLands); a regent killed and no hive in time are not built.
+     * For now (the host, 2026-12-13) a defeat holds the game: frozen until the host resumes it, with
+     * /hivecraft resume or by freezing and unfreezing it in the app. Restoring the team lets it go on too.
      */
     public static boolean defeat(MinecraftServer server, int number) {
         TeamRoster roster = TeamRoster.get(server);
         Team team = byNumber(number);
         if (team == null || number == DEFEATED || !roster.setDefeated(number, true)) return false;
         TeamAlliances.get(server).put(number, null);
+        HiveWorldData.get(server).setHeldForDefeat(true); // for now the game stops there, until the host resumes it (WorldStart)
         server.getPlayerList().broadcastSystemMessage(Component.translatable("hivecraft.team.defeated", named(team)), false);
         for (TeamRoster.Member member : roster.members(number)) {
             String rule = rules.defeatedJoin();
@@ -831,6 +844,7 @@ public final class Teams {
     public static boolean restore(MinecraftServer server, int number) {
         Team team = byNumber(number);
         if (team == null || !TeamRoster.get(server).setDefeated(number, false)) return false;
+        HiveWorldData.get(server).setHeldForDefeat(false);
         server.getPlayerList().broadcastSystemMessage(Component.translatable("hivecraft.team.restored", named(team)), false);
         follow(server);
         return true;

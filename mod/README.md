@@ -666,7 +666,20 @@ or a machine that breaks as a player would is refused (`HiveLands.breaking`). An
 it (as bedrock), nor a Wither or a dragon; no piston moves it, it is on `c:relocation_not_supported`, and
 the pack's Cardboard Box refuses every block of ours. A player in creative breaks it as any block (the
 host, tidying up); the team then has no hive standing and may confirm another, and holds its land until
-it does. The game modes that are to let an enemy break a hive are not built. In a world with no teams
+it does.
+
+**In a deathmatch an enemy breaks it** (since 2.86.0; decided 2026-12-11). Where the setup's ways to win
+have deathmatch, a player of another of the game's teams, not allied with the hive's and not defeated, mines
+a hive down with a diamond pickaxe (or better) in two minutes (`HiveLands.ENEMY_BREAK_TICKS`, 2,400). The
+clients are told that enemies can break it and which scoreboard team it is, so the cracks show for the two
+minutes; the server decides when the block breaks. The HiveMind is destroyed, not dropped; what was in its
+nine slots spills; and everyone is told whose hive fell and to whom. Since 2.87.0 its team is then
+defeated (`HiveLands.fallen`, `Teams.defeat`) and has no hive or land.
+
+**A defeat holds the game** (since 2.87.0; the host, 2026-12-13: "for now"). Whenever a team is defeated,
+by a fallen hive or by the host's command, the game is frozen as it is for the host's own freeze, with a
+line saying why, until the host resumes it: `/hivecraft resume`, or freezing and unfreezing the game in the
+app. Restoring the team lets it go on too. Kept in the world's data, so a restart does not let it go. In a world with no teams
 none of this applies: one click wakes a HiveMind and it is nobody's. Not checked in a game: what breaks a
 block with no break event (a Create drill or contraption, Mekanism's Digital Miner).
 
@@ -744,7 +757,7 @@ Every picture, model, block state, loot table, recipe and tag is written by `too
 from the tables at its top: change a recipe or add a module there and run it again. The names and
 tooltips are in `lang/en_us.json`, and a new module also needs its line in `HiveModule`.
 
-Not built: the game modes that let an enemy break a hive, its screen, what each module
+Not built: its screen, what each module
 unlocks, the team's colour on the block, the modules shown on it, any use for the nine slots, and a
 peripheral for computers. Not seen in a played game: the look (no client has drawn the models), cables
 and pipes of the pack's mods on its sides, and the wired network, which no test covers because the test
@@ -774,7 +787,8 @@ in a game: a deployer placing one.
 Since 2.85.0 (`compat/WaystoneRules`; decided 2026-12-10). Every teleport starts at a block a player walked
 to, and the wild stones are what a team's own are made of.
 
-- **The Waystone Fragment** (`waystone_fragment`), a block of ours, in the HiveMind tab. Three in a column
+- **The Waystone Fragment** (`waystone_fragment`), a block of ours, in the HiveMind tab: smaller than a
+  block, drawn as the chipped foot of a waystone (since 2.86.0). Three in a column
   make a waystone, by a player's hand alone (`hivecraft:waystone_from_fragments`, a `hand_crafted` recipe);
   the pack removes every recipe of Waystones' own, so nothing else makes one.
 - **A wild stone** is a mossy one (the pack's config has every generated stone mossy, in the overworld only).
@@ -782,8 +796,9 @@ to, and the wild stones are what a team's own are made of.
   and no stone; anything less gets nothing. Silk touch on a diamond pickaxe takes it whole, as a new stone:
   Waystones would keep its name and who had activated it, so it is told the stone was broken and the item
   carries nothing.
-- **Village stones are thinned** as their chunks generate: each is kept with a chance of
-  `village_stones_kept` in a hundred (50), worked out from the world's seed and where it stands. One kept is
+- **Village stones are thinned** as their chunks generate: each is kept with a chance of the setup's
+  `world.village_waystones_kept` in a hundred (Village waystones kept, on the app's World page, since 2.86.0;
+  the settings file's `village_stones_kept` for a world with no setup; 50 either way), worked out from the world's seed and where it stands. One kept is
   made mossy; one that is not leaves a single fragment where it stood. Only chunks generated with the mod.
 
 Both numbers are under `[waystones]` in `config/hivecraft-common.toml`. What a warp costs is Waystones' own
@@ -852,6 +867,24 @@ made from stay); MineColonies' two teleport scrolls; Mekanism's portable telepor
 teleportation unit. And of Waystones' blocks the sharestones, portstones and warp plates in every colour,
 which are not placed, with the shards and warp dust they are made with. All are deleted wherever one turns
 up. Waystones' other styles of stone (sandy, blackstone, deepslate, end stone) only lose their recipes.
+
+Since 2.86.0 (decided 2026-12-11; `hive_setup.js` header point 25), Corail Tombstone's magic: the voodoo
+poppet, both receptacles, every `scroll_of_` and `book_of_` with the strange scroll, and the Tablet of Guard
+with the strange tablet. Graves, the grave key and the decorations stay. And Apotheosis' reforging, simple
+reforging and augmenting tables and both enchantment libraries, which are not placed. All are deleted
+wherever one turns up. The salvaging table (which the mod changes itself) and the gem cutting table stay.
+Since 2.87.0 the rest Tombstone brings beside its graves is out as well: the dusts, smoke ball, seeker rod,
+gemstones, ankh, bone scepter and needle, ritual flute, fishing rod of misadventure, bag of seeds,
+impregnated diamond and its gifts; and since 2.88.0 its marbles and decorative graves, with the memorial
+plaque, which are not placed. Since 2.89.0 the last of it goes (grave dust, essence of undeath, the thornveil
+plant, the abandoned grave's item): of Tombstone only the graves players leave, the grave key and the flying
+carpet stay. An abandoned grave is a player's own grave grown old, so the block is left to Tombstone.
+
+Since 2.89.0 (the host, 2026-12-13: no gem functionality; `hive_setup.js` header point 26), Apotheosis' gems:
+the gem, gem dust, gem fused slate and every sigil are deleted wherever one turns up, and the gem cutting
+table is not placed. The pack stops gems dropping and removes the recipes. The salvaging table stays (it
+turns unwanted gear into its material: a golden helmet into 1 to 3 gold ingots), made with flint where it
+took gem dust. Sockets still show on gear that has them, and take nothing.
 
 Since 2.83.0, Advanced Peripherals' ME Bridge (`advancedperipherals:me_bridge`), a bridge to Applied
 Energistics, which is not in the pack: it had no recipe (that needs AE2) and its peripheral was switched off

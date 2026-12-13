@@ -159,6 +159,7 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         flag("world.afk_starves", "AFK starves", False, help="AFK time is set on the Mod page, under HiveCraft."),
         choice("world.player_starting_resources", "Starting resources",
                {"minimal": "Minimal", "standard": "Standard", "generous": "Generous", "quickstart": "Quickstart"}, "standard"),
+        number("world.village_waystones_kept", "Village waystones kept (%)", 0, 100, 5, 50, before_world=True),
         choice("world.spawning", "Spawning", {"teams": "Each team in a zone of its own", "shared": "Everyone together", "random": "Every player at random"}, "teams", before_world=True),
         number("world.team_spawn_distance", "Team zones apart (blocks)", 500, 10000, 500, 2000, when=when("spawning", "teams"), before_world=True),
         number("world.random_spawn_distance", "Farthest from the world's spawn (blocks)", 100, 10000, 100, 1500, when=when("spawning", "random"), before_world=True),
@@ -320,7 +321,7 @@ LAYOUT: list[tuple[str, str, list[str]]] = [
         "daily_declarations", "player_daily_post_limit",
         "defeated_players", "defeated_players_join", "name", "players", "claimed_chunks_per_team"]),
     ("world", "World", [
-        "world_name", "seed", "difficulty", "starving_to_death", "afk_starves", "player_starting_resources", "spawning", "team_spawn_distance", "random_spawn_distance",
+        "world_name", "seed", "difficulty", "starving_to_death", "afk_starves", "player_starting_resources", "village_waystones_kept", "spawning", "team_spawn_distance", "random_spawn_distance",
         "pregeneration_radius", "player_start_type", "insomnia_days", "sleeping_percentage", "commands", "command_vote_percent", "host_commands"]),
     ("victory", "Victory", [
         "conditions", "length_days", "tiebreak", "score_goal", "complete_kill", "wonder_random_build", "wonder_hold_days",
@@ -387,6 +388,7 @@ DESCRIPTIONS: dict[str, str] = {
     "geo_scans_per_minute_per_team": "How many block scans a team's geo scanners may make a minute, all together.",
     "environment_scans_per_minute_per_team": "How many entity scans a team's environment detectors may make a minute, all together.",
     "chunk_loading_turtles_per_team": "How many of a team's turtles may keep the chunk they are in running. Counted on top of a team's active chunks. A team at the limit can craft no more. A chunk-loading turtle captured by another team still counts for the team it was taken from. To capture an enemy turtle it has to be mined, then placed in the capturing team's HiveMind with an RC Module installed.",
+    "village_waystones_kept": "How many of the waystones that villages are made with are kept, in a hundred. One that is not kept leaves a single Waystone Fragment where it stood; three fragments make a waystone, and nothing else does. Which villages keep theirs follows from the seed. Wild waystones outside villages are not thinned.",
     "pregeneration_radius": "How far around each spawn the world is made before play starts, so exploring there does not slow the game: round the middle of each team's zone where teams have zones of their own, round the world's spawn otherwise. Nobody can move until it is done.",
     "max_players_per_team": "The most players one team may have.",
     "new_players": "Which team someone joining for the first time is put in, unless a place is kept for them.",

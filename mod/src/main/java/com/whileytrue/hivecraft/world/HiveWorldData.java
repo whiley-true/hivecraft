@@ -45,6 +45,7 @@ public class HiveWorldData extends SavedData {
     private String worldId = ""; // made the first time it is asked for
     private boolean pregenerationBegun;
     private boolean pregenerated;
+    private boolean heldForDefeat; // a team was defeated and the host has not resumed the game since
     private int pregenerationPlace; // how many of the places to pregenerate round are done (FirstStart.centres)
     private long mapPulledAt = -1; // the game time of the last map pull; -1 = none yet (MapPull)
     private long mapPulledAtMillis = -1; // and the clock's
@@ -72,6 +73,7 @@ public class HiveWorldData extends SavedData {
         data.worldId = tag.getString("worldId");
         data.pregenerationBegun = tag.getBoolean("pregenerationBegun");
         data.pregenerated = tag.getBoolean("pregenerated");
+        data.heldForDefeat = tag.getBoolean("held_for_defeat");
         data.pregenerationPlace = tag.getInt("pregenerationPlace");
         if (tag.contains("mapPulledAt")) data.mapPulledAt = tag.getLong("mapPulledAt");
         if (tag.contains("mapPulledAtMillis")) data.mapPulledAtMillis = tag.getLong("mapPulledAtMillis");
@@ -97,6 +99,7 @@ public class HiveWorldData extends SavedData {
         tag.putString("worldId", this.worldId);
         tag.putBoolean("pregenerationBegun", this.pregenerationBegun);
         tag.putBoolean("pregenerated", this.pregenerated);
+        tag.putBoolean("held_for_defeat", this.heldForDefeat);
         tag.putInt("pregenerationPlace", this.pregenerationPlace);
         tag.putLong("mapPulledAt", this.mapPulledAt);
         tag.putLong("mapPulledAtMillis", this.mapPulledAtMillis);
@@ -265,6 +268,17 @@ public class HiveWorldData extends SavedData {
     }
 
     /** Whether the world around spawn is made, or never had to be. */
+    /** Whether the game is held because a team was defeated (WorldStart): until the host resumes it. */
+    public boolean heldForDefeat() {
+        return this.heldForDefeat;
+    }
+
+    public void setHeldForDefeat(boolean held) {
+        if (this.heldForDefeat == held) return;
+        this.heldForDefeat = held;
+        this.setDirty();
+    }
+
     public boolean pregenerated() {
         return this.pregenerated;
     }

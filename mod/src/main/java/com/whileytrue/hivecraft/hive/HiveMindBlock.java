@@ -48,9 +48,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  *
  * <p>In a world with teams a confirmed HiveMind is its team's hive ({@link HiveLands}): one to a team,
  * only its team fits modules to it or reads them off it, and from then it is not broken, blown up or
- * moved. A world with no teams is left alone: one click wakes it and it is nobody's.
+ * moved; but in a deathmatch an enemy with a diamond pickaxe mines it down in two minutes. A world with no teams is left alone: one click wakes it and it is nobody's.
  *
- * <p>Still to be built: the game modes that let an enemy break it, and its own screen (a right click
+ * <p>Still to be built: its own screen (a right click
  * on an awake one only says how many modules it has).
  */
 public class HiveMindBlock extends BaseEntityBlock {
@@ -147,10 +147,11 @@ public class HiveMindBlock extends BaseEntityBlock {
         return level.getBlockEntity(pos) instanceof HiveMindBlockEntity mind && mind.founded();
     }
 
-    /** A team's hive is not mined: no cracks show, whatever is in the hand. */
+    /** A team's hive is not mined: no cracks show, whatever is in the hand. But by an enemy in a deathmatch, who takes two minutes with a diamond pickaxe. */
     @Override
     protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
-        return founded(level, pos) && !player.isCreative() ? 0.0f : super.getDestroyProgress(state, player, level, pos);
+        if (player.isCreative() || !(level.getBlockEntity(pos) instanceof HiveMindBlockEntity mind) || !mind.founded()) return super.getDestroyProgress(state, player, level, pos);
+        return mind.enemyMayBreak(player) ? 1.0f / HiveLands.ENEMY_BREAK_TICKS : 0.0f;
     }
 
     /** Nor blown up: as bedrock. */

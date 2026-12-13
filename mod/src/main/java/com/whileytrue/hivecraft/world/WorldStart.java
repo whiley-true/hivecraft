@@ -75,6 +75,10 @@ import org.slf4j.Logger;
  *   /hivecraft app                  how the link stands
  *   /hivecraft app <address>        where the app answers, if not at 127.0.0.1:8200
  *   /hivecraft pair <key>           the app's pairing key, from its Set up game page
+ *   /hivecraft resume               lets the game go on after a team's defeat held it
+ *
+ * For now a team's defeat holds the game too (Teams.defeat; the host, 2026-12-13), until the host resumes it
+ * with that command or by freezing and unfreezing the game in the app.
  *
  * The world is made before play starts round each place players start at: the middle of each team's zone,
  * one after another, where teams have zones of their own, and the world's spawn otherwise.
@@ -105,7 +109,7 @@ public final class WorldStart {
     private static final int HOST_LEVEL = 4;
 
     /** What the game is held for; NONE = it is not. */
-    private enum Hold { NONE, APP, HOST, PREGENERATION, PLAYERS }
+    private enum Hold { NONE, APP, HOST, DEFEAT, PREGENERATION, PLAYERS }
 
     /** Where a held player stands. Only across: they still fall to the ground. */
     private record Place(ResourceKey<Level> level, double x, double z) {
@@ -121,6 +125,7 @@ public final class WorldStart {
     private static boolean begun; // whether this server has begun, or carried on with, the pregeneration
     private static volatile int progress; // of the pregeneration, in percent
     private static Hold hold = Hold.NONE;
+    private static boolean hostFroze; // whether the host had the game frozen from the app at the last tick
     private static final Map<UUID, Place> places = new HashMap<>();
 
     private WorldStart() {
@@ -234,8 +239,13 @@ public final class WorldStart {
             else data.setPregenerated(); // nothing to make, or nothing to make it with
         }
 
+        // a defeat holds the game until the host resumes it: by command, or by freezing and unfreezing it in the app
+        boolean hostFreezes = app != null && app.frozen();
+        if (hostFroze && !hostFreezes) data.setHeldForDefeat(false);
+        hostFroze = hostFreezes;
         hold = app != null && !app.up() ? Hold.APP
-                : app != null && app.frozen() ? Hold.HOST
+                : hostFreezes ? Hold.HOST
+                : data.heldForDefeat() ? Hold.DEFEAT
                 : applies && !data.pregenerated() ? Hold.PREGENERATION
                 : applies && equal && waitingFor(data) > 0 ? Hold.PLAYERS
                 : Hold.NONE;
@@ -251,6 +261,7 @@ public final class WorldStart {
         Component waiting = switch (hold) {
             case APP -> Component.translatable("hivecraft.hold.app." + app.state().name().toLowerCase(Locale.ROOT));
             case HOST -> Component.translatable("hivecraft.hold.host");
+            case DEFEAT -> Component.translatable("hivecraft.hold.defeat");
             case PREGENERATION -> Component.translatable("hivecraft.hold.pregeneration", progress);
             case PLAYERS -> Component.translatable("hivecraft.hold.players", waitingFor(data));
             case NONE -> null;
@@ -331,6 +342,15 @@ public final class WorldStart {
                             link(server);
                             return say(context.getSource());
                         })))
+                .then(Commands.literal("resume")
+                        .requires(WorldStart::host)
+                        .executes(context -> {
+                            HiveWorldData data = HiveWorldData.get(context.getSource().getServer());
+                            boolean held = data.heldForDefeat();
+                            data.setHeldForDefeat(false);
+                            context.getSource().sendSuccess(() -> Component.translatable(held ? "hivecraft.hold.resumed" : "hivecraft.hold.not_held"), true);
+                            return held ? 1 : 0;
+                        }))
                 .then(Commands.literal("pair")
                         .requires(WorldStart::host)
                         .then(Commands.argument("key", StringArgumentType.greedyString()).executes(context -> {

@@ -278,6 +278,40 @@ public class HiveMindTests {
             helper.assertFalse(net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(helper.getLevel(), at, awake, host)).isCanceled(), "the host in creative takes it away");
             helper.assertFalse(net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(helper.getLevel(), secondAt.east(), asleep, blue)).isCanceled(), "a HiveMind that is nobody's is broken as any block");
 
+            // a deathmatch: an enemy mines it down with a diamond pickaxe, in two minutes
+            ItemStack diamond = new ItemStack(Items.DIAMOND_PICKAXE);
+            blue.setItemInHand(InteractionHand.MAIN_HAND, diamond);
+            helper.assertTrue(awake.getDestroyProgress(blue, helper.getLevel(), at) == 0, "with no deathmatch a diamond pickaxe is no help to an enemy");
+            data.setSetup(TEAMS.replace("{\"teams\": {", "{\"win_conditions\": {\"conditions\": [\"score\", \"deathmatch\"]}, \"teams\": {"));
+            com.whileytrue.hivecraft.world.Teams.started(server);
+            helper.assertTrue(com.whileytrue.hivecraft.hive.HiveLands.deathmatch(server), "the setup's ways to win are read");
+            float mined = awake.getDestroyProgress(blue, helper.getLevel(), at);
+            helper.assertTrue(Math.abs(mined * 2400 - 1) < 0.001, "in a deathmatch an enemy with a diamond pickaxe takes two minutes: " + mined);
+            blue.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+            helper.assertTrue(awake.getDestroyProgress(blue, helper.getLevel(), at) == 0, "an iron pickaxe does nothing");
+            helper.assertTrue(net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(helper.getLevel(), at, awake, blue)).isCanceled(), "and breaks nothing");
+            red.setItemInHand(InteractionHand.MAIN_HAND, diamond);
+            helper.assertTrue(awake.getDestroyProgress(red, helper.getLevel(), at) == 0, "its own team still cannot mine it");
+            com.whileytrue.hivecraft.world.TeamAlliances alliances = com.whileytrue.hivecraft.world.TeamAlliances.get(server);
+            blue.setItemInHand(InteractionHand.MAIN_HAND, diamond);
+            CompoundTag toldNow = mind.getUpdateTag(helper.getLevel().registryAccess());
+            helper.assertTrue(toldNow.getBoolean("enemies") && toldNow.getString("board").equals(com.whileytrue.hivecraft.world.Teams.boardName(1)), "the clients are told an enemy can break it, and whose it is");
+            helper.assertFalse(net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(helper.getLevel(), at, awake, blue)).isCanceled(), "the enemy's breaking goes through");
+            net.minecraft.world.level.block.Block.dropResources(awake, helper.getLevel(), at, mind, blue, diamond);
+            helper.assertTrue(helper.getEntities(net.minecraft.world.entity.EntityType.ITEM).isEmpty(), "and the HiveMind is destroyed, not dropped");
+            helper.assertTrue(alliances != null, "alliances are there to ask");
+            com.whileytrue.hivecraft.hive.HiveLands.fallen(helper.getLevel(), at, team.apply(1));
+            helper.assertTrue(lands.hiveOf(team.apply(1)) != null && !roster.isDefeated(1), "while the block stands its team is not defeated");
+            data.setHeldForDefeat(false);
+            helper.setBlock(PLACE, net.minecraft.world.level.block.Blocks.AIR);
+            com.whileytrue.hivecraft.hive.HiveLands.fallen(helper.getLevel(), at, team.apply(1));
+            helper.assertTrue(lands.hiveOf(team.apply(1)) == null && roster.isDefeated(1), "a team whose hive an enemy broke has no hive and is defeated");
+            helper.assertTrue(data.heldForDefeat(), "and the game is held for the host");
+            com.whileytrue.hivecraft.world.Teams.restore(server, 1);
+            helper.assertFalse(data.heldForDefeat() || roster.isDefeated(1), "restoring the team lets the game go on");
+            roster.put(red.getUUID(), "Red", 1);
+            lands.setHive(team.apply(1), net.minecraft.core.GlobalPos.of(helper.getLevel().dimension(), at));
+
             // gone (the host took it): the team can found another
             helper.setBlock(PLACE, net.minecraft.world.level.block.Blocks.AIR);
             helper.assertTrue(com.whileytrue.hivecraft.hive.HiveLands.refusal(server, red) == com.whileytrue.hivecraft.hive.HiveLands.Refusal.NONE, "a team whose hive is gone may found another");
@@ -286,6 +320,8 @@ public class HiveMindTests {
             helper.setBlock(second, net.minecraft.world.level.block.Blocks.AIR);
             helper.killAllEntities();
             for (int number = 1; number <= 3; number++) lands.setHive(team.apply(number), null);
+            roster.setDefeated(1, false);
+            data.setHeldForDefeat(false);
             for (Player player : java.util.List.of(red, otherRed, blue, green)) roster.remove(player.getUUID());
             data.setSetup(before);
             com.whileytrue.hivecraft.world.Teams.started(server);
