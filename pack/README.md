@@ -55,7 +55,8 @@ config/minecolonies-common.toml         generatesupplyloot = false: no supply sh
 config/waystones-common.toml            teleporting, 2026-12-10: every generated stone mossy, in the overworld only, 40
                                         chunks apart; a warp costs 1 level per 80 blocks up to 60, none crosses
                                         dimensions, no cooldowns
-config/tombstone-server.toml            the tablets of Recall, Home, Assistance and Cupidity and the lost tablet off
+config/tombstone-server.toml            the tablets of Recall, Home, Assistance and Cupidity and the lost tablet off, and
+                                        since 2026-12-13 all of its magic: every switch but the grave key's
 config/minecolonies-server.toml         as the dev instance has it; allowinfinitecolonies = false is what limits a
                                         player to one colony (and one supply ship or camp)
 config/mccustomraids-common.toml        Custom Raids on MineColonies' raid timing, 1.5x difficulty
@@ -87,6 +88,10 @@ unlock_gates.xlsx                       when a team may have what, a family of b
                                         holds each family's rule, how it is or will be enforced, whether it is decided and
                                         built, and the ways round still to check; Covered every block and item a family
                                         names; Summary the counts. What no family names is Free
+module_unlocks.xlsx                     the working list for redoing the modules: every module in the game or proposed,
+                                        what each is marked to unlock, what in the pack could be an unlock, and the
+                                        synergies and upgrades. Written by tools/modules.py (python tools/modules.py
+                                        module_unlocks.xlsx); the tables are in the script
 tools/gates.py                          writes unlock_gates.xlsx from the rules written in it (GATES) and the ids in the two
                                         lists above; run it after blocks.py and items.py, and after a rule changes:
                                         python tools/gates.py mod_blocks.xlsx mod_items.xlsx unlock_gates.xlsx
@@ -202,7 +207,7 @@ jars, `tools/depcheck.py` clean. What the pack does with it:
 Energy is as MFFS ships it: 400 FE for 1 Fortron, up to 200 Fortron a tick from one coercion deriver. Not
 tuned yet. The mod's part passes its game tests on a test server; none of it has been played.
 
-Since 2026-12-10 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.85.0, with this folder's
+Since 2026-12-13 the `HiveCraft v2` instance and the server folder hold `hivecraft` 2.89.0 (2.88.0, 2.87.0 and 2.86.0 earlier that day, 2.85.0 on 2026-12-10), with this folder's
 `hive_setup.js`, `waystones-common.toml` and `tombstone-server.toml` laid over both (2.84.0 earlier that day, 2.83.0 on 2026-12-07, 2.82.0, 2.81.0, 2.80.0, 2.79.0, 2.78.0 and 2.77.0 earlier that day, 2.76.0 and 2.75.0 the day before, 2.68.0 to 2.74.0 earlier that day, 2.63.0 to 2.67.0 the day before, 2.62.0 the day before that, 2.36.0 to 2.61.0 earlier that day, 2.35.0 the day before that): still 102 jars
 in the instance (98 on the server, without the four that only a game's window can load), `tools/depcheck.py`
 clean on both. What that jar does with the pack's own settings, each time a world with a setup starts:

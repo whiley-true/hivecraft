@@ -129,6 +129,26 @@
 //    MineColonies' own data, replaced below with a removal); Mekanism's portable teleporter and the
 //    Meka-Tool's teleportation unit. Since the mod's 2.85.0 all but the other styles of stone are deleted
 //    wherever one turns up (world/RemovedBlocks). What a warp costs is config/waystones-common.toml.
+// 25. No magic that undoes death, and no rerolled gear (decided 2026-12-11). Corail Tombstone's magic is out,
+//    all of it: the voodoo poppet, both receptacles, every scroll and book with the strange scroll they are
+//    written on, and the Tablet of Guard with the strange tablet (HIVE_MAGIC; its config switches each off
+//    too, and most are made by Tombstone's own rituals, which no recipe event sees), and since 2026-12-13
+//    the rest it brings beside its graves (dusts, smoke ball, seeker rod, gemstones, ankh, bone scepter and
+//    needle, flute, fishing rod, bag of seeds, impregnated diamond, gifts). Graves, the grave key (an ender
+//    pearl still enchants it), grave dust, essence of undeath and the flying carpet stay; the marbles and the
+//    decorative graves, with the memorial plaque, went the same day. Apotheosis' reforging and augmenting tables and both enchantment libraries
+//    go with them. Recipes removed, hidden, and since the mod's 2.86.0 deleted wherever one turns up and
+//    the blocks not placed (world/RemovedBlocks). Since the mod's 2.89.0 all that stays of Tombstone is the
+//    graves players leave, the grave key and the flying carpet: every other item of it is deleted.
+// 26. No gems (the host, 2026-12-13: no gem functionality). Apotheosis drops no gems: its three loot modifiers
+//    that add them (from monsters, from monsters killed by a real player, and into chests) are replaced with
+//    ones that have no entries. The gem, gem dust, gem fused slate, the gem cutting table and every sigil
+//    (each is made of that slate) lose their recipes and are hidden (HIVE_GEMS), with the recipes that cut,
+//    socket, withdraw and salvage gems; since the mod's 2.89.0 they are deleted wherever one turns up and the
+//    table is not placed. Sockets still show on gear that has them, and take nothing. The salvaging table
+//    stays, and is what turns unwanted gear into its material (a golden helmet into 1 to 3 gold ingots): its
+//    recipe took gem dust and takes flint instead, and the three upgrade smithing templates took gem fused
+//    slate and take deepslate (hive:salvaging_table, hive:*_upgrade_smithing_template).
 //
 // Install: copy to <instance>/minecraft/kubejs/server_scripts/hive_setup.js, then run /hivesetup
 // once in the world. When the file replaces an older version in a world that is already running,
@@ -1289,6 +1309,48 @@ const HIVE_TELEPORTS = ['waystones:sandy_waystone', 'waystones:blackstone_waysto
   'mekanism:portable_teleporter', 'mekanism:module_teleportation_unit',
 ].concat(HIVE_WAYSTONE_COLOURS.map(c => `waystones:${c}_sharestone`), HIVE_WAYSTONE_COLOURS.map(c => `waystones:${c}_portstone`))
 
+// Header point 25: Tombstone's magic, and Apotheosis' tables and libraries.
+const HIVE_MAGIC = ['voodoo_poppet', 'receptacle_of_soul', 'receptacle_of_familiar', 'tablet_of_guard', 'strange_tablet', 'strange_scroll',
+  'magic_scroll', 'readable_scroll', 'scroll_of_aquatic_life', 'scroll_of_feather_fall', 'scroll_of_frost_resistance', 'scroll_of_knowledge',
+  'scroll_of_lightning_resistance', 'scroll_of_mercy', 'scroll_of_preservation', 'scroll_of_projectile_reflection', 'scroll_of_purification',
+  'scroll_of_reach', 'scroll_of_true_sight', 'scroll_of_unstable_intangibility', 'book_of_disenchantment', 'book_of_magic_impregnation',
+  'book_of_oblivion', 'book_of_recycling', 'book_of_repairing', 'book_of_scribe', 'book_of_soulbound',
+  // the rest beside its graves (the host, 2026-12-13)
+  'dust_of_frost', 'dust_of_vanishing', 'smoke_ball', 'seeker_rod', 'gemstone_of_familiar',
+  'gemstone_of_guardian', 'gemstone_of_merchant', 'gemstone_of_prayer', 'ankh_of_prayer', 'bone_scepter',
+  'bone_needle', 'ritual_flute', 'fishing_rod_of_misadventure', 'bag_of_seeds', 'impregnated_diamond',
+  'lollipop', 'christmas_hat', 'christmas_gift', 'gift', 'villager_gift',
+].concat(['blue', 'carmin', 'dark', 'green', 'white'].reduce((all, colour) => all.concat(
+  [`${colour}_marble`, `${colour}_marble_slab`, `${colour}_marble_stairs`, `${colour}_marble_wall`]), []),
+  // its decorations (the host, 2026-12-13)
+  ['decorative_grave_cross', 'decorative_grave_normal', 'decorative_grave_original', 'decorative_grave_simple', 'decorative_subaraki_grave',
+    'decorative_tombstone', 'grave_plate'],
+  // and the last of it: only the graves players leave, the grave key and the flying carpet stay
+  ['grave_dust', 'essence_of_undeath', 'thornveil', 'abandoned_grave'],
+).map(path => `tombstone:${path}`).concat(['apotheosis:reforging_table', 'apotheosis:simple_reforging_table', 'apotheosis:augmenting_table',
+  'apothic_enchanting:library', 'apothic_enchanting:ender_library'])
+
+// Header point 26: Apotheosis' gems, and what is made of them or for them.
+const HIVE_GEMS = ['gem', 'gem_dust', 'gem_fused_slate', 'gem_cutting_table', 'sigil_of_socketing', 'sigil_of_withdrawal', 'sigil_of_enhancement',
+  'sigil_of_rebirth', 'sigil_of_unnaming', 'sigil_of_malice'].map(path => `apotheosis:${path}`)
+// The recipes of Apotheosis that make, cut, socket, withdraw or salvage a gem, and the four whose gem dust or
+// slate the pack swaps for something else.
+const HIVE_GEM_RECIPES = ['gem_cutting_table', 'gem_fused_slate', 'gem_cutting/chipped', 'gem_cutting/cracked', 'gem_cutting/flawed', 'gem_cutting/flawless',
+  'gem_cutting/normal', 'salvaging/gem/chipped', 'salvaging/gem/cracked', 'salvaging/gem/flawed', 'salvaging/gem/flawless', 'salvaging/gem/normal',
+  'salvaging/gem/perfect', 'socketing', 'widthdrawal', 'sigil_add_sockets', 'sigil_of_socketing', 'sigil_of_withdrawal', 'sigil_of_enhancement',
+  'sigil_of_rebirth', 'sigil_of_unnaming', 'malice', 'unnaming',
+  'salvaging_table', 'iron_upgrade_smithing_template', 'gold_upgrade_smithing_template', 'diamond_upgrade_smithing_template'].map(path => `apotheosis:${path}`)
+
+// Apotheosis adds gems to drops and chests with three loot modifiers of its own, which no recipe or loot event
+// sees: each is replaced with one that adds nothing.
+ServerEvents.generateData('after_mods', event => {
+  if (!Platform.isLoaded('apotheosis')) return
+  ;['gem_entity_drops', 'gem_entity_drops_from_real_players', 'gem_loot_injection'].forEach(name => {
+    event.json(`apotheosis:loot_modifiers/${name}`, { type: 'apotheosis:gems', conditions: [], entries: [] })
+  })
+  console.info('[hive] Apotheosis: no gems drop')
+})
+
 // MineColonies' enchanter makes the two teleport scrolls from its own data, which no recipe event sees:
 // each file is replaced with one that only removes.
 ServerEvents.generateData('after_mods', event => {
@@ -1300,6 +1362,39 @@ ServerEvents.generateData('after_mods', event => {
 })
 
 const HIVE_RECIPES = {
+  // No gems (header point 26). The salvaging table and the upgrade templates are made without them.
+  gems: {
+    when: 'apotheosis',
+    adds: {
+      'hive:salvaging_table': '3 copper ingots + iron pickaxe + smithing table + iron axe + 2 flint + lava bucket -> salvaging table',
+      'hive:iron_upgrade_smithing_template': 'common material + 4 stone + 2 deepslate -> 2 iron upgrade templates',
+      'hive:gold_upgrade_smithing_template': 'uncommon material + 4 stone + 2 deepslate -> 2 gold upgrade templates',
+      'hive:diamond_upgrade_smithing_template': 'rare material + 4 stone + 2 deepslate -> 2 diamond upgrade templates',
+    },
+    keeps: { 'apotheosis:salvaging/other/gold_armor': 'golden armour salvages into 1 to 3 gold ingots' },
+    removes: HIVE_GEM_RECIPES,
+    apply: event => {
+      HIVE_GEM_RECIPES.forEach(id => event.remove({ id: id }))
+      HIVE_GEMS.forEach(id => event.remove({ output: id }))
+      event.shaped('apotheosis:salvaging_table', ['III', 'RSO', 'GLG'], { I: '#c:ingots/copper', R: 'minecraft:iron_pickaxe', S: 'minecraft:smithing_table',
+        O: 'minecraft:iron_axe', G: 'minecraft:flint', L: 'minecraft:lava_bucket' }).id('hive:salvaging_table')
+      ;[['iron', 'common'], ['gold', 'uncommon'], ['diamond', 'rare']].forEach(pair => {
+        event.shaped(`2x apotheosis:${pair[0]}_upgrade_smithing_template`, [' M ', 'SGS', 'SGS'],
+          { M: `apotheosis:${pair[1]}_material`, S: 'minecraft:stone', G: 'minecraft:deepslate' }).id(`hive:${pair[0]}_upgrade_smithing_template`)
+      })
+    },
+  },
+  // Tombstone's magic and Apotheosis' tables and libraries (header point 25), by output. The ids named are
+  // the ones the mods ship as recipes, for the check. No `when`: three mods.
+  magic: {
+    adds: {},
+    keeps: {},
+    removes: ['tombstone:tablet_of_guard', 'tombstone:strange_tablet', 'apotheosis:reforging_table', 'apotheosis:simple_reforging_table',
+      'apotheosis:augmenting_table', 'apothic_enchanting:library', 'apothic_enchanting:ender_library'],
+    apply: event => {
+      HIVE_MAGIC.forEach(id => { if (Platform.isLoaded(id.split(':')[0])) event.remove({ output: id }) })
+    },
+  },
   // Teleporting (header point 24). Every Waystones recipe goes by its mod; the rest by output. The ids
   // named are the ones the mods ship, for the check. No `when`: four mods, each checked on its own.
   teleports: {
@@ -1459,7 +1554,9 @@ const HIVE_HIDDEN_ITEMS = ['toms_peripherals:redstone_port', 'cccbridge:redroute
   HIVE_RS_FLUID_STORAGE,
   HIVE_QIO,
   HIVE_RS_APP_ONLY,
-  HIVE_TELEPORTS)
+  HIVE_TELEPORTS,
+  HIVE_MAGIC,
+  HIVE_GEMS)
 
 // ---- 5b. ore mining levels ---------------------------------------------------------------------
 

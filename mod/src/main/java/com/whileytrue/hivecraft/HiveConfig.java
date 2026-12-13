@@ -162,7 +162,8 @@ public final class HiveConfig {
         builder.comment("Waystones: the wild stones a world generates, which are what a team's own are made of.")
                 .push("waystones");
         VILLAGE_WAYSTONES_KEPT = builder
-                .comment("How many village waystones in a hundred are kept as their chunks generate. One that is not leaves a",
+                .comment("For a world with no setup (the setup's own number goes first: Village waystones kept, on the World page).",
+                        "How many village waystones in a hundred are kept as their chunks generate. One that is not leaves a",
                         "Waystone Fragment where it stood. Worked out from the world's seed. 100: all are kept. 0: none.")
                 .defineInRange("village_stones_kept", 50, 0, 100);
         WILD_WAYSTONE_SECONDS = builder

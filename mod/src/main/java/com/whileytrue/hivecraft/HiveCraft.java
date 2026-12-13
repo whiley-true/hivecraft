@@ -165,7 +165,8 @@ public class HiveCraft {
         NeoForge.EVENT_BUS.addListener(Teams::joined);
         NeoForge.EVENT_BUS.addListener(Teams::tick);
         NeoForge.EVENT_BUS.addListener(HiveLands::crafted); // a HiveMind component crafted by hand is its team's, made
-        NeoForge.EVENT_BUS.addListener(HiveLands::breaking); // a team's hive is not broken
+        NeoForge.EVENT_BUS.addListener(HiveLands::breaking); // a team's hive is not broken, but by an enemy in a deathmatch
+        NeoForge.EVENT_BUS.addListener(HiveLands::drops); // and then it is destroyed, not dropped
         NeoForge.EVENT_BUS.addListener(com.whileytrue.hivecraft.hive.HiveGate::placing); // computers, turtles and Refined Storage wait for a founded hive
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGH, com.whileytrue.hivecraft.hive.HiveGate::using); // and so does opening a pocket computer
         NeoForge.EVENT_BUS.addListener(HiveLands::placing); // before the limits: what is refused here is not counted

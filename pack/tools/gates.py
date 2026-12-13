@@ -37,6 +37,8 @@ COLOUR = r"(?:white|orange|magenta|light_blue|yellow|lime|pink|light_gray|gray|c
 
 # How far a rule has got. DECIDED: the host said so, on the day named. PROPOSED: written down, not yet agreed.
 DECIDED = "Decided 2026-12-10"
+DECIDED11 = "Decided 2026-12-11"
+WAITS = "Waits for the new module tree"  # the host, 2026-12-11: a module, which one when the tree is redone
 PROPOSED = "Proposed"
 OPEN = "Open"
 
@@ -59,8 +61,10 @@ GATES = [
      "twice), only its team fitting modules, and not being broken, blown up or moved (mod 2.84.0).",
      DECIDED, BUILT,
      "To check in a game: what breaks a block with no break event (a Create drill or contraption, Mekanism's Digital "
-     "Miner). Pistons, explosions, the Wither and the Cardboard Box are refused. The game modes that let an enemy "
-     "break a hive are not built."),
+     "Miner). Pistons, explosions, the Wither and the Cardboard Box are refused. In a deathmatch an enemy breaks a "
+     "hive, with a diamond pickaxe and two minutes of mining (the host, 2026-12-11; mod 2.86.0): it is destroyed, not "
+     "dropped, everyone is told, and its team is defeated, which for now holds the game until the host resumes it "
+     "(/hivecraft resume, or freezing and unfreezing in the app; mod 2.87.0)."),
     ("The hive", "Module casings and the 21 modules", r"hivecraft:(advanced_)?module_casing|hivecraft:\w+_module",
      "Hive founded",
      "A module is fitted to a confirmed HiveMind, stays there, and needs the modules before it in the tree. The tree "
@@ -73,7 +77,9 @@ GATES = [
     ("Behind a founded hive", "Computers", r"computercraft:computer_(normal|advanced)",
      "Hive founded",
      "Craftable, found and carried at any time (the HiveMind Computer Component takes two). Not placed until the team's "
-     "HiveMind is confirmed; one standing from before does not switch on.",
+     "HiveMind is confirmed; one standing from before does not switch on. To build (the host, 2026-12-11): normal "
+     "computers are bound to the hive and advanced ones are not; whether that is its boundary or only its being "
+     "founded is to settle.",
      "The mod: hive/HiveGate (2.85.0). Placing refused for a team with no hive, the item left alone. One written down against a team with no "
      "hive does not switch on (mixin/ServerComputerMixin).",
      DECIDED, BUILT,
@@ -83,8 +89,8 @@ GATES = [
      "refuses counted computers (hive_cardboard_box.js). To check in a game: a deployer placing one."),
     ("Behind a founded hive", "Turtles", r"computercraft:turtle_(normal|advanced)",
      "Hive founded",
-     "As computers. Our silk mining and recharging turtles are advanced turtles, so they follow. Turtles work only "
-     "inside the hive's boundary (docs/module-ideas.txt, ground rules).",
+     "As computers. Our silk mining and recharging turtles are advanced turtles, so they follow. Normal turtles work "
+     "only inside the hive's boundary; advanced turtles can leave it (the host, 2026-12-11).",
      "The mod: hive/HiveGate (2.85.0). Placing refused for a team with no hive, the item left alone. As computers.",
      DECIDED, BUILT,
      "A turtle placing a turtle, or a deployer: only on the hive land of a team with a hive, and counted against it. "
@@ -114,8 +120,8 @@ GATES = [
      "had activated it, and placed again it is known to nobody until touched. Every wild stone is mossy, so it is "
      "told from a team's own at a glance. New games only: no pass over a world already made.",
      "Config: pack/config/waystones-common.toml (overworld only, 40 chunks between wild stones where it was 25, every "
-     "one mossy). The mod: compat/WaystoneRules (2.85.0): the thinning at chunk generation (village_stones_kept, 50 in "
-     "a hundred unless changed), the fragment drop, the mining time (wild_mining_seconds), a silk-touched stone made "
+     "one mossy). The mod: compat/WaystoneRules (2.85.0): the thinning at chunk generation (the setup's Village waystones kept, on the World page since "
+     "2026-12-13; 50 in a hundred unless changed), the fragment drop, the mining time (wild_mining_seconds), a silk-touched stone made "
      "new, and the needs_diamond_tool tag.",
      DECIDED, BUILT,
      "Waystones keeps a silk-touched stone's name and who knew it: the mod tells it the stone was broken, and the item "
@@ -129,14 +135,16 @@ GATES = [
      "The mod: compat/WaystoneRules and hivecraft:waystone_from_fragments (2.85.0), by hand only as the HiveMind's "
      "components are. Pack: every recipe of Waystones' own removed (hive_setup.js, point 24).",
      DECIDED, BUILT,
-     "Fragments are what limits a team's own waystones, so a limit per team is held back until a game shows it is needed."),
+     "Fragments are what limits a team's own waystones, so a limit per team is held back until a game shows it is needed. "
+     "Smaller than a block and drawn as a chipped piece of a waystone since mod 2.86.0."),
     ("Teleporting", "A team's own waystone", r"waystones:waystone",
      "To decide",
      "Made from 3 fragments and from nothing else. Anyone who touches a waystone may warp to it afterwards, a rival "
      "included: that is Waystones' own way and is kept, as the stone's risk. Two unlocks to come: the first keeps "
      "other teams from activating or arriving at a stone inside the team's hive or colony land (proposed: Security); "
      "the second shows another team's unprotected stones and lets them be attuned to from afar (proposed: Survey). "
-     "Arriving inside another team's land stays refused either way. Open: whether placing one needs a founded hive.",
+     "Arriving inside another team's land stays refused either way. Placing one needs no founded hive (the host, "
+     "2026-12-11); which modules the two unlocks hang from waits for the new tree.",
      "Pack: Waystones' own recipes removed (hive_setup.js, point 24; built). The mod, to build: the two unlocks.",
      PROPOSED, PART_BUILT,
      "restrictedWaystones = [\"PLAYER\"] today: only its owner edits a player's stone, which a team's stone may need widened."),
@@ -208,7 +216,7 @@ GATES = [
      "Public frequencies off, and a frequency belongs to the team, not to the player who made it: any of the team links "
      "a teleporter to it, and nobody else does. Anyone who stands on a team's teleporter rides it, a rival included: "
      "kept, as its risk. "
-     "Which module unlocks it is open (proposed: Recall + Energy).",
+     "Which module unlocks it waits for the new module tree (the host, 2026-12-11; it was proposed as Recall + Energy).",
      "Config: mekanism/general.toml (teleporter costs). The mod, to build: public frequencies refused, frequencies held "
      "by team, and the module.",
      DECIDED, NOT_BUILT,
@@ -222,20 +230,22 @@ GATES = [
      DECIDED, BUILT, "A teleportation unit already fitted to a Meka-Tool stays in it: new games only."),
     ("Teleporting", "Quantum Entangloporter", r"mekanism:quantum_entangloporter",
      "To decide",
-     "Items, fluids, chemicals, energy and heat shared at any distance and across dimensions. Proposed: public "
-     "frequencies off, and a module (Transit, or Storage + Energy).",
-     "The mod, to build.", OPEN, NOT_BUILT, ""),
+     "Items, fluids, chemicals, energy and heat shared at any distance and across dimensions. Behind a module (the "
+     "host, 2026-12-11), which one when the tree is redone; public frequencies off.",
+     "The mod, to build.", WAITS, NOT_BUILT, ""),
     ("Teleporting", "A turtle's teleport", r"advancedperipherals:(overpowered_)?end_automata_core",
      "To decide",
-     "Advanced Peripherals' end automata core teleports its turtle. Turtles are to stay inside the hive's boundary.",
-     "The mod, to build, or out.", OPEN, NOT_BUILT, ""),
+     "Advanced Peripherals' end automata core teleports its turtle. Normal turtles stay inside the hive's boundary; "
+     "advanced turtles can leave it (the host, 2026-12-11), so the core is no longer against the rule. Whether it "
+     "hangs from a module is open.",
+     "The mod, to build, or nothing.", OPEN, NOT_BUILT, ""),
     ("Teleporting", "Flying and gliding",
      r"mekanism:(jetpack|jetpack_armored|hdpe_elytra|module_jetpack_unit|module_elytra_unit|module_gravitational_modulating_unit)"
      r"|tombstone:flying_carpet",
-     "To decide",
-     "What lifts a player over a wall or a field. None is held to a module or to a place. To decide: which are "
-     "unlocks, and whether any works inside another team's land.",
-     "The mod, to build.", OPEN, NOT_BUILT,
+     "Free",
+     "What lifts a player over a wall or a field. Flying and jetpacking are fine (the host, 2026-12-11): no module and "
+     "no place holds them.",
+     "Nothing to do.", DECIDED11, BUILT,
      "Vanilla's elytra is in no list here."),
     ("Teleporting", "Teleports already off", None,
      "Out",
@@ -245,56 +255,77 @@ GATES = [
     # ---- Late game, still to decide (docs/future-work.md, section 1) ----------------------------------
     ("Late game", "Digital Miner", r"mekanism:digital_miner",
      "To decide",
-     "Takes chosen blocks out of a 32-block radius with no hole and no turtle. Proposed: Automation, or Survey + "
-     "Energy; and whether it reaches only the hive's land.",
-     "The mod, to build.", OPEN, NOT_BUILT, ""),
+     "Takes chosen blocks out of a 32-block radius with no hole and no turtle. Behind a module, which one when the "
+     "tree is redone, and it reaches only inside the hive's boundary (the host, 2026-12-11).",
+     "The mod, to build.", WAITS, NOT_BUILT, "The boundary itself is still being refined."),
     ("Late game", "Seismic Vibrator and Reader", r"mekanism:(seismic_vibrator|seismic_reader)",
-     "To decide",
-     "Shows every block in the column below. Proposed: behind Survey, counted like a geo scanner, or out.",
-     "The mod, to build.", OPEN, NOT_BUILT, ""),
+     "Module: Survey",
+     "Shows every block in the column below. Behind Survey, and counted per team as geo scanners are (the host, "
+     "2026-12-11).",
+     "The mod, to build: world/TeamLimits and the module.", DECIDED11, NOT_BUILT, "Survey's place in the new tree."),
     ("Late game", "Antiprotonic Nucleosynthesizer", r"mekanism:antiprotonic_nucleosynthesizer",
      "To decide",
-     "Antimatter transmutation. A module, which one not chosen.",
-     "The mod, to build.", OPEN, NOT_BUILT, ""),
+     "Antimatter transmutation. A module, which one when the tree is redone (the host, 2026-12-11).",
+     "The mod, to build.", WAITS, NOT_BUILT, ""),
     ("Late game", "Mekanism's chunk loading", r"mekanism:(dimensional_stabilizer|upgrade_anchor)",
-     "To decide",
-     "Counted nowhere against a team's loaded chunks. Proposed: off in Mekanism's config, or counted.",
-     "Config: mekanism/general.toml allowChunkloading, or world/TeamLimits.", OPEN, NOT_BUILT, ""),
+     "Free",
+     "Stays, and is counted against the team's loaded chunks (the host, 2026-12-11), as its claimed chunks kept loaded "
+     "and its chunk-loading turtles are.",
+     "The mod, to build: world/TeamLimits or compat/FtbClaims.", DECIDED11, NOT_BUILT,
+     "Whose a stabilizer is: Mekanism knows its owner, a player."),
     ("Late game", "Mob farms with nobody there",
      r"mob_grinding_utils:(entity_spawner|saw|dreadful_dirt|delightful_dirt|gm_chicken_feed(_cursed)?)|utilitarian:cursed_grrass",
-     "To decide",
+     "Module: Presence",
      "Mobs spawned with no player near and killed as a player would, for experience and full loot. Experience is what "
-     "waystones, the Energized machines and Recall are paid in. Proposed: behind Presence (or Magic), counted per "
-     "team, or out.",
-     "The mod, to build.", OPEN, NOT_BUILT,
+     "waystones, the Energized machines and Recall are paid in. Behind Presence (the host, 2026-12-11): every placed "
+     "spawner keeps who placed it, and so its team, and runs only while that team has a player online, as well as "
+     "needing its own items.",
+     "The mod, to build: the owner kept on placing, the check as it spawns, and the Presence module, which is not in "
+     "the game.", DECIDED11, NOT_BUILT,
      "Whether the soils spawn in a force-loaded chunk with nobody near."),
     ("Late game", "Apotheosis' tables and the enchantment libraries",
      r"apotheosis:(reforging_table|simple_reforging_table|augmenting_table)|apothic_enchanting:(ender_)?library",
-     "To decide",
-     "Reroll and raise a gear's affixes; pool enchantment levels. Proposed: behind Magic.",
-     "The mod, to build.", OPEN, NOT_BUILT, ""),
+     "Out",
+     "Reroll and raise a gear's affixes; pool enchantment levels. Out, every Apotheosis table and both libraries (the "
+     "host, 2026-12-11).",
+     "Pack: recipes removed and hidden (hive_setup.js, point 25). The mod: world/RemovedBlocks (2.86.0): not placed, "
+     "and the item deleted.", DECIDED11, BUILT,
+     "The salvaging table stays (the host, 2026-12-13): it turns unwanted gear into its material, a golden helmet into "
+     "1 to 3 gold ingots. Gems are out altogether (mod 2.89.0; hive_setup.js, point 26): none drops, the gem, its dust "
+     "and slate, every sigil and the gem cutting table are gone, and the salvaging table and the upgrade templates are "
+     "made with flint and deepslate instead. Sockets still show on gear that has them. Our Energized Enchanting Table reads the fifteen bookshelf "
+     "places a vanilla table does and never a library, so it is as it was."),
     ("Late game", "Corail Tombstone's magic",
      r"tombstone:(voodoo_poppet|receptacle_of_soul|receptacle_of_familiar|tablet_of_guard|magic_scroll|readable_scroll"
      r"|scroll_of_\w+|book_of_\w+)",
-     "To decide",
+     "Out",
      "A poppet and a receptacle that each stop a death, a scroll of intangibility, a scroll that keeps experience, "
-     "books that repair, recycle or soulbind. Several undo what lives, death and the forfeit are to mean. To decide "
-     "one by one: kept, behind Magic, or out.",
-     "Config: tombstone-server.toml allow_ switches.", OPEN, NOT_BUILT, ""),
+     "books that repair, recycle or soulbind. Several undo what lives, death and the forfeit are to mean. All of it "
+     "out (the host, 2026-12-11), the Tablet of Guard and the strange tablet with it. Graves and the grave key stay.",
+     "Config: pack/config/tombstone-server.toml, every allow_ switch off but the grave key's. Pack: recipes removed and "
+     "hidden (hive_setup.js, point 25). The mod: world/RemovedBlocks (2.86.0 and 2.87.0), deleted where one turns up.",
+     DECIDED11, BUILT,
+     "The strange tablet and strange scroll go too, and since 2026-12-13 the rest Tombstone brings beside its graves "
+     "(dusts, smoke ball, seeker rod, gemstones, ankh, bone scepter and needle, flute, fishing rod, bag of seeds, "
+     "impregnated diamond, gifts), and its marbles and decorative graves with the memorial plaque (mod 2.88.0), though this row's pattern "
+     "does not name them. Since mod 2.89.0 all that stays is the graves players leave, the grave key (an ender pearl "
+     "enchants it) and the flying carpet. Tombstone may still grow thornveil by a grave: it cannot be picked up or placed."),
     ("Late game", "Force Field Projector", r"mffs:projector",
-     "To decide",
-     "One a team, a run time and beaten down by hits already. Proposed: behind Security.",
-     "compat/ForceFieldLimits (built); the module to build.", PROPOSED, PART_BUILT, ""),
+     "Module: Security",
+     "One a team, a run time and beaten down by hits already. Behind Security (the host, 2026-12-11).",
+     "compat/ForceFieldLimits (built); the module to build.", DECIDED11, PART_BUILT, "Security's place in the new tree."),
     ("Late game", "Interdiction Matrix", r"mffs:interdiction_matrix",
-     "To decide",
-     "Warns, blocks, takes the items of or kills a player in its zone, and is held to nothing. Proposed: behind "
-     "Security, one a team, the projector's run time, a price for a kill; or its confiscating and killing out.",
-     "The mod, to build.", OPEN, NOT_BUILT, ""),
+     "Module: Security",
+     "Warns, blocks, takes the items of or kills a player in its zone, and is held to nothing. Behind Security, one a "
+     "team, the projector's run time, and a price in Fortron for a kill (the host, 2026-12-11).",
+     "The mod, to build: world/TeamLimits, compat/ForceFieldLimits. Config: mffs-common.toml interdictionMatrixKillEnergy.",
+     DECIDED11, NOT_BUILT, "The price itself is not set."),
     ("Late game", "Player Detector", r"advancedperipherals:player_detector",
      "To decide",
      "Hands a computer the name and place of every player in range, which undoes name tags hidden from other teams. "
-     "Proposed: filtered to the team, or limited like geo scanners.",
-     "The mod, to build.", OPEN, NOT_BUILT, ""),
+     "Filtered to the computer's own team; an unlock then lets it see every player in range (the host, 2026-12-11). "
+     "Which module the unlock hangs from waits for the new tree.",
+     "The mod, to build.", DECIDED11, NOT_BUILT, "Whether allies count as the team."),
 
     # ---- Our own machines, and what the Crafting module is made of ------------------------------------
     ("Our machines", "Refined Storage autocrafting", rf"refinedstorage:({COLOUR}_)?(autocrafter|autocrafter_manager)|refinedstorage:pattern_grid",
@@ -304,9 +335,10 @@ GATES = [
      PROPOSED, PART_BUILT,
      "Any computer with an RS Bridge can still order crafts (craftItem, craftFluid, craftChemical)."),
     ("Our machines", "RS Bridge", r"advancedperipherals:rs_bridge",
-     "To decide",
-     "Its craft methods to be refused unless the bridge's network is the team's, with a HiveMind that has Crafting.",
-     "The mod, to build.", OPEN, NOT_BUILT, ""),
+     "Module: Crafting",
+     "Its craft methods are refused unless the bridge's network is the team's, with a HiveMind that has Crafting (the "
+     "host, 2026-12-11).",
+     "The mod, to build.", DECIDED11, NOT_BUILT, ""),
     ("Our machines", "Energized Enchanting Table and Brewing Stand", r"hivecraft:energized_(enchanting_table|brewing_stand)",
      "Module: Magic",
      "One a team and only at home already.",
@@ -322,9 +354,10 @@ GATES = [
     ("Our machines", "AR Controller", r"hivecraft:ar_controller",
      "Module: AR", "A place holder today.", "The mod, to build.", PROPOSED, NOT_BUILT, ""),
     ("Our machines", "Backpack Manager and Backpack Link", r"hivecraft:(backpack_manager|backpack_link)",
-     "To decide",
-     "Proposed: a Backpack module of its own, or Inventory.",
-     "The mod, to build.", OPEN, NOT_BUILT, ""),
+     "Module: Backpack",
+     "A Backpack module of its own (the host, 2026-12-11), perhaps as a step on another branch of the tree: Inventory "
+     "already gives players more room.",
+     "The mod, to build: the module is not in the game.", DECIDED11, NOT_BUILT, "Inventory's recipe takes the Backpack Manager today."),
     ("Our machines", "Recharging turtle", r"hivecraft:recharger",
      "Module: RC", "Proposed with Energy as a pair.", "The mod, to build.", PROPOSED, NOT_BUILT, ""),
     ("Our machines", "Silk mining turtle", r"hivecraft:silk_pickaxe",
@@ -412,6 +445,7 @@ def main(blocks: str, items: str, out: str) -> None:
         summary.append((label, by_gate[gate]))
     summary.append(("Families decided by the host", sum(row[7].startswith("Decided") for row in table)))
     summary.append(("Families proposed, not yet agreed", sum(row[7] == PROPOSED for row in table)))
+    summary.append(("Families waiting for the new module tree", sum(row[7] == WAITS for row in table)))
     summary.append(("Families open", sum(row[7] == OPEN for row in table)))
     summary.append(("Families built", sum(row[8] == BUILT for row in table)))
     summary.append(("Families part built", sum(row[8] == PART_BUILT for row in table)))

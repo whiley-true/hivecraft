@@ -63,6 +63,20 @@ import net.neoforged.neoforge.items.IItemHandler;
  * placed, and all are taken out with the rest. The waystones themselves are held to rules of their own in
  * compat/WaystoneRules.
  *
+ * <p>Corail Tombstone's magic (decided 2026-12-11): the voodoo poppet, both receptacles, every scroll and book of
+ * its own with the strange scroll they are written on, and the Tablet of Guard with the strange tablet; and since
+ * 2.87.0 the rest it brings beside its graves: the dusts, the smoke ball, the seeker rod, the gemstones, the ankh,
+ * the bone scepter and needle, the ritual flute, the fishing rod of misadventure, the bag of seeds, the impregnated
+ * diamond and its gifts and sweets; and since 2.88.0 its marbles and decorative graves, with the memorial plaque,
+ * which are not placed. Since 2.89.0 everything else of it goes (grave dust, essence of undeath, the thornveil
+ * plant, the abandoned grave's item): the graves players leave, the grave key and the flying carpet are all that
+ * stay. An abandoned grave is a player's own grave once it has stood long enough, so the block is left to Tombstone.
+ *
+ * <p>Apotheosis' gems (the host, 2026-12-13: no gem functionality): the gem, gem dust, gem fused slate and every
+ * sigil, with the gem cutting table, which is not placed. The pack stops gems dropping (hive_setup.js point 26); one
+ * that turns up all the same is deleted here. The salvaging table stays: it turns unwanted gear into its material. And Apotheosis' reforging and augmenting tables and both enchantment
+ * libraries: not placed, and taken out with the rest.
+ *
  * <p>Taken out entirely: every one of these items that turns up is deleted, so none is kept, worn or passed on.
  * A player's inventory, the stack on their cursor, the container they have open (a chest, a backpack, a
  * machine's upgrade slots) and their Curios slots (where a wireless grid would be worn and opened by key) are
@@ -113,9 +127,44 @@ public final class RemovedBlocks {
             ResourceLocation.parse("waystones:dormant_shard"), ResourceLocation.parse("waystones:deepslate_shard"),
             ResourceLocation.parse("tombstone:tablet_of_recall"), ResourceLocation.parse("tombstone:tablet_of_home"),
             ResourceLocation.parse("tombstone:tablet_of_assistance"), ResourceLocation.parse("tombstone:tablet_of_cupidity"),
-            ResourceLocation.parse("tombstone:lost_tablet"), // not the strange tablet: the tablet of guard, which stays, is made of it
+            ResourceLocation.parse("tombstone:lost_tablet"),
             ResourceLocation.parse("minecolonies:scroll_tp"), ResourceLocation.parse("minecolonies:scroll_area_tp"),
             ResourceLocation.parse("mekanism:portable_teleporter"), ResourceLocation.parse("mekanism:module_teleportation_unit"));
+    /** Corail Tombstone's magic (decided 2026-12-11: all of it out; graves and the grave key stay), with every
+     *  {@code scroll_of_} and {@code book_of_} of its own ({@link #removed}); and Apotheosis' reforging and
+     *  augmenting tables and both enchantment libraries, which are blocks and so not placed either. */
+    private static final Set<ResourceLocation> MAGIC = Set.of(
+            ResourceLocation.parse("tombstone:voodoo_poppet"), ResourceLocation.parse("tombstone:receptacle_of_soul"),
+            ResourceLocation.parse("tombstone:receptacle_of_familiar"), ResourceLocation.parse("tombstone:tablet_of_guard"),
+            ResourceLocation.parse("tombstone:strange_tablet"), ResourceLocation.parse("tombstone:strange_scroll"),
+            ResourceLocation.parse("tombstone:magic_scroll"), ResourceLocation.parse("tombstone:readable_scroll"),
+            // the rest of what Tombstone brings beside its graves (the host, 2026-12-13)
+            ResourceLocation.parse("tombstone:dust_of_frost"), ResourceLocation.parse("tombstone:dust_of_vanishing"),
+            ResourceLocation.parse("tombstone:smoke_ball"), ResourceLocation.parse("tombstone:seeker_rod"),
+            ResourceLocation.parse("tombstone:gemstone_of_familiar"), ResourceLocation.parse("tombstone:gemstone_of_guardian"),
+            ResourceLocation.parse("tombstone:gemstone_of_merchant"), ResourceLocation.parse("tombstone:gemstone_of_prayer"),
+            ResourceLocation.parse("tombstone:ankh_of_prayer"), ResourceLocation.parse("tombstone:bone_scepter"),
+            ResourceLocation.parse("tombstone:bone_needle"), ResourceLocation.parse("tombstone:ritual_flute"),
+            ResourceLocation.parse("tombstone:fishing_rod_of_misadventure"), ResourceLocation.parse("tombstone:bag_of_seeds"),
+            ResourceLocation.parse("tombstone:impregnated_diamond"), ResourceLocation.parse("tombstone:lollipop"),
+            ResourceLocation.parse("tombstone:christmas_hat"), ResourceLocation.parse("tombstone:christmas_gift"),
+            ResourceLocation.parse("tombstone:gift"), ResourceLocation.parse("tombstone:villager_gift"));
+    private static final Set<ResourceLocation> MAGIC_BLOCKS = Set.of(
+            ResourceLocation.parse("apotheosis:reforging_table"), ResourceLocation.parse("apotheosis:simple_reforging_table"),
+            ResourceLocation.parse("apotheosis:augmenting_table"),
+            ResourceLocation.parse("apothic_enchanting:library"), ResourceLocation.parse("apothic_enchanting:ender_library"));
+    /** All that stays of Corail Tombstone (the host, 2026-12-13): the six graves a player leaves, the grave key, which an
+     *  ender pearl enchants, and the flying carpet. */
+    private static final Set<String> TOMBSTONE_KEPT = Set.of("grave_simple", "grave_normal", "grave_cross", "grave_original", "subaraki_grave", "tombstone",
+            "grave_key", "flying_carpet");
+    /** Apotheosis' gems and all that is made of them or for them (the host, 2026-12-13: no gem functionality): the gem,
+     *  its dust and slate, and the sigils, each of which is made of that slate. The gem cutting table is not placed. */
+    private static final ResourceLocation GEM_TABLE = ResourceLocation.parse("apotheosis:gem_cutting_table");
+    private static final Set<ResourceLocation> GEMS = Set.of(
+            ResourceLocation.parse("apotheosis:gem"), ResourceLocation.parse("apotheosis:gem_dust"), ResourceLocation.parse("apotheosis:gem_fused_slate"),
+            ResourceLocation.parse("apotheosis:sigil_of_socketing"), ResourceLocation.parse("apotheosis:sigil_of_withdrawal"),
+            ResourceLocation.parse("apotheosis:sigil_of_enhancement"), ResourceLocation.parse("apotheosis:sigil_of_rebirth"),
+            ResourceLocation.parse("apotheosis:sigil_of_unnaming"), ResourceLocation.parse("apotheosis:sigil_of_malice"));
     /** Entities that never join a world: the creative locomotive once set on a rail. */
     private static final Set<ResourceLocation> ENTITIES = Set.of(ResourceLocation.parse("railcraft:creative_locomotive"));
     private static final ResourceLocation AUTOCRAFTING_UPGRADE = ResourceLocation.parse("refinedstorage:autocrafting_upgrade");
@@ -148,7 +197,11 @@ public final class RemovedBlocks {
      *  wireless transmitter in each of their sixteen colours, and every creative block of Refined Storage and
      *  its add-ons. */
     public static boolean unplaceable(ResourceLocation id) {
-        if (UNPLACEABLE.contains(id) || refinedStorageCreative(id)) return true;
+        if (UNPLACEABLE.contains(id) || MAGIC_BLOCKS.contains(id) || refinedStorageCreative(id)) return true;
+        if ("tombstone".equals(id.getNamespace())) { // its marbles, its decorative graves with the plaque that engraves them, and its plant
+            return id.getPath().contains("marble") || id.getPath().startsWith("decorative_") || id.getPath().equals("grave_plate") || id.getPath().equals("thornveil");
+        }
+        if (GEM_TABLE.equals(id)) return true;
         if ("waystones".equals(id.getNamespace())) { // sharestones and portstones in every colour, and the warp plate
             return id.getPath().endsWith("sharestone") || id.getPath().endsWith("portstone") || id.getPath().equals("warp_plate");
         }
@@ -166,7 +219,11 @@ public final class RemovedBlocks {
     /** Whether an item is taken out entirely: a removed block's item, a held item that does not open, the
      *  autocrafting upgrade, or a creative item of Refined Storage or its add-ons. */
     public static boolean removed(ResourceLocation itemId) {
-        return unplaceable(itemId) || UNUSABLE.contains(itemId) || ITEMS.contains(itemId) || TELEPORTS.contains(itemId) || AUTOCRAFTING_UPGRADE.equals(itemId);
+        // of Corail Tombstone only the graves players leave, the grave key and the flying carpet stay (and the pictures its advancements use)
+        if ("tombstone".equals(itemId.getNamespace())) return !TOMBSTONE_KEPT.contains(itemId.getPath()) && !itemId.getPath().startsWith("advancement_");
+        if (GEMS.contains(itemId)) return true;
+        return unplaceable(itemId) || UNUSABLE.contains(itemId) || ITEMS.contains(itemId) || TELEPORTS.contains(itemId) || MAGIC.contains(itemId)
+                || AUTOCRAFTING_UPGRADE.equals(itemId);
     }
 
     public static boolean removed(ItemStack stack) {

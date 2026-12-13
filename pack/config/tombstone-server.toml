@@ -100,17 +100,17 @@
 #Allows to disable some magic items
 [allowedMagicItems]
 	#Voodoo Poppet [false/true|default:true]
-	allow_voodoo_poppet = true
+	allow_voodoo_poppet = false
 	#Receptacle of Familiar [false/true|default:true]
-	allow_receptacle_of_familiar = true
+	allow_receptacle_of_familiar = false
 	#Book of Disenchantment [false/true|default:true]
-	allow_book_of_disenchantment = true
+	allow_book_of_disenchantment = false
 	#Scroll of Preservation [false/true|default:true]
-	allow_scroll_of_preservation = true
+	allow_scroll_of_preservation = false
 	#Grave's Key [false/true|default:true]
 	allow_grave_key = true
 	#Scroll of Knowledge [false/true|default:true]
-	allow_scroll_of_knowledge = true
+	allow_scroll_of_knowledge = false
 	#Tablet of Recall [false/true|default:true]
 	allow_tablet_of_recall = false
 	#Tablet of Home [false/true|default:true]
@@ -120,60 +120,60 @@
 	#Tablet of Cupidity [false/true|default:true]
 	allow_tablet_of_cupidity = false
 	#Tablet of Guard [false/true|default:true]
-	allow_tablet_of_guard = true
+	allow_tablet_of_guard = false
 	#Scroll of Unstable Intangibility [false/true|default:true]
-	allow_scroll_of_unstable_intangibility = true
+	allow_scroll_of_unstable_intangibility = false
 	#Scroll of Feather Fall [false/true|default:true]
-	allow_scroll_of_feather_fall = true
+	allow_scroll_of_feather_fall = false
 	#Scroll of Purification [false/true|default:true]
-	allow_scroll_of_purification = true
+	allow_scroll_of_purification = false
 	#Scroll of True Sight [false/true|default:true]
-	allow_scroll_of_true_sight = true
+	allow_scroll_of_false_sight = false
 	#Lost Tablet [false/true|default:true]
 	allow_lost_tablet = false
 	#Scroll of Reach [false/true|default:true]
-	allow_scroll_of_reach = true
+	allow_scroll_of_reach = false
 	#Scroll of Lightning Resistance [false/true|default:true]
-	allow_scroll_of_lightning_resistance = true
+	allow_scroll_of_lightning_resistance = false
 	#Scroll of Frost Resistance [false/true|default:true]
-	allow_scroll_of_frost_resistance = true
+	allow_scroll_of_frost_resistance = false
 	#Scroll of Aquatic Life [false/true|default:true]
-	allow_scroll_of_aquatic_life = true
+	allow_scroll_of_aquatic_life = false
 	#Scroll of Mercy [false/true|default:true]
-	allow_scroll_of_mercy = true
+	allow_scroll_of_mercy = false
 	#Scroll of Projectile Reflection [false/true|default:true]
-	allow_scroll_of_projectile_reflection = true
+	allow_scroll_of_projectile_reflection = false
 	#Dust of Vanishing [false/true|default:true]
-	allow_dust_of_vanishing = true
+	allow_dust_of_vanishing = false
 	#Dust of Frost [false/true|default:true]
-	allow_dust_of_frost = true
+	allow_dust_of_frost = false
 	#Book of Recycling [false/true|default:true]
-	allow_book_of_recycling = true
+	allow_book_of_recycling = false
 	#Book of Repairing [false/true|default:true]
-	allow_book_of_repairing = true
+	allow_book_of_repairing = false
 	#Book of Magic Impregnation [false/true|default:true]
-	allow_book_of_magic_impregnation = true
+	allow_book_of_magic_impregnation = false
 	#Book of Scribe [false/true|default:true]
-	allow_book_of_scribe = true
+	allow_book_of_scribe = false
 	#Book of Soulbound [false/true|default:true]
-	allow_book_of_soulbound = true
+	allow_book_of_soulbound = false
 	#Book of Oblivion [false/true|default:true]
-	allow_book_of_oblivion = true
+	allow_book_of_oblivion = false
 	#Smoke Ball [false/true|default:true]
-	allow_smoke_ball = true
+	allow_smoke_ball = false
 	#Seeker Rod [false/true|default:true]
-	allow_seeker_rod = true
+	allow_seeker_rod = false
 	#Christmas Hat [false/true|default:true]
-	allow_christmas_hat = true
+	allow_christmas_hat = false
 	#Bag of Seeds [false/true|default:true]
-	allow_bag_of_seeds = true
+	allow_bag_of_seeds = false
 	#Magic Scroll [false/true|default:true]
-	allow_magic_scroll = true
+	allow_magic_scroll = false
 	#Gemstone of Familiar [false/true|default:true]
-	allow_gemstone_of_familiar = true
+	allow_gemstone_of_familiar = false
 	#Gemstone of Merchant [false/true|default:true]
-	allow_gemstone_of_merchant = true
+	allow_gemstone_of_merchant = false
 	#Gemstone of Prayer [false/true|default:true]
-	allow_gemstone_of_prayer = true
+	allow_gemstone_of_prayer = false
 	#Gemstone of Guardian [false/true|default:true]
-	allow_gemstone_of_guardian = true
+	allow_gemstone_of_guardian = false

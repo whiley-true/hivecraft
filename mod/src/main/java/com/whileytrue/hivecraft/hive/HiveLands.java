@@ -35,7 +35,7 @@ import net.neoforged.neoforge.event.level.BlockEvent;
  * has land: the square of chunks a new colony would have, {@code land_chunks} chunks each way from the
  * hive's own (the mod's settings file; 4, MineColonies' own initialColonySize in the pack). The team is the
  * one the player who confirmed the HiveMind is on. A team has one hive: while it stands the team can
- * confirm no other, and it is not broken ({@link #breaking}) or moved.
+ * confirm no other, and it is not broken ({@link #breaking}) or moved, but by an enemy in a deathmatch.
  *
  * A colony can only be founded on its team's hive land: a town hall is refused anywhere else, and a team
  * with no hive can place none. From then on the team's land is its colony's, borders and all, as the
@@ -111,13 +111,80 @@ public final class HiveLands extends SavedData {
     /**
      * A team's hive is not broken: not by a player of any team, its own included, nor by a turtle or a
      * machine that breaks as a player would. A player in creative (the host, tidying up) breaks it as any
-     * block. The game modes that are to let an enemy break one are not built: this is where they will ask.
+     * block. But in a deathmatch an enemy breaks it ({@link #enemyMayBreak}), and everyone is told.
      */
     public static void breaking(BlockEvent.BreakEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || !(event.getState().getBlock() instanceof HiveMindBlock)) return;
-        if (owner(level, event.getPos()) == null || event.getPlayer().isCreative()) return;
+        UUID owner = owner(level, event.getPos());
+        if (owner == null || event.getPlayer().isCreative()) return;
+        if (enemyMayBreak(level, event.getPos(), event.getPlayer())) {
+            MinecraftServer server = level.getServer();
+            server.getPlayerList().broadcastSystemMessage(Component.translatable("hivecraft.hive.destroyed",
+                    Teams.name(server, owner), Teams.name(server, Teams.of(event.getPlayer())), event.getPlayer().getDisplayName()), false);
+            BlockPos at = event.getPos().immutable();
+            server.tell(new net.minecraft.server.TickTask(server.getTickCount() + 1, () -> fallen(level, at, owner))); // once it is really gone
+            return;
+        }
         event.setCanceled(true);
         event.getPlayer().displayClientMessage(Component.translatable("hivecraft.hive.unbreakable"), true);
+    }
+
+    /** A team whose hive an enemy has broken is defeated, and has no hive or land. Nothing, if the block still stands. */
+    public static void fallen(ServerLevel level, BlockPos pos, UUID owner) {
+        if (level.getBlockState(pos).getBlock() instanceof HiveMindBlock) return;
+        get(level.getServer()).setHive(owner, null);
+        Teams.Team team = Teams.byId(owner);
+        if (team != null) Teams.defeat(level.getServer(), team.number());
+    }
+
+    /** Ticks of mining it takes an enemy to break a hive: two minutes. */
+    public static final int ENEMY_BREAK_TICKS = 2400;
+    private static String readSetup = ""; // the setup deathmatch was last read from, and what it said
+    private static boolean readDeathmatch;
+
+    /** Whether deathmatch is one of the world's ways to win ({@code win_conditions.conditions} in its setup). */
+    public static boolean deathmatch(MinecraftServer server) {
+        String setup = com.whileytrue.hivecraft.world.HiveWorldData.get(server).setup();
+        if (!setup.equals(readSetup)) {
+            boolean found = false;
+            try {
+                for (com.google.gson.JsonElement way : com.google.gson.JsonParser.parseString(setup).getAsJsonObject()
+                        .getAsJsonObject("win_conditions").getAsJsonArray("conditions")) {
+                    if ("deathmatch".equals(way.getAsString())) found = true;
+                }
+            } catch (RuntimeException e) {
+                // no setup, or one with no ways to win
+            }
+            readSetup = setup;
+            readDeathmatch = found;
+        }
+        return readDeathmatch;
+    }
+
+    /** Whether a tool is a diamond pickaxe or better: a pickaxe that mines obsidian. */
+    public static boolean diamondPickaxe(net.minecraft.world.item.ItemStack tool) {
+        return tool.is(net.minecraft.tags.ItemTags.PICKAXES) && tool.isCorrectToolForDrops(net.minecraft.world.level.block.Blocks.OBSIDIAN.defaultBlockState());
+    }
+
+    /**
+     * Whether this player may break the hive here as its enemy (decided 2026-12-11): the game is a deathmatch,
+     * they are on another of the game's teams than the hive's, one not allied with it and not the team of the
+     * defeated, and they hold a diamond pickaxe. It then takes {@link #ENEMY_BREAK_TICKS} of mining, the
+     * HiveMind is destroyed, not dropped, and its team is defeated ({@link #fallen}).
+     */
+    public static boolean enemyMayBreak(ServerLevel level, BlockPos pos, Player player) {
+        UUID owner = owner(level, pos);
+        if (owner == null || !deathmatch(level.getServer())) return false;
+        Teams.Team mine = Teams.byId(Teams.of(player)), theirs = Teams.byId(owner);
+        if (mine == null || mine.number() == Teams.DEFEATED || mine.id().equals(owner)) return false;
+        if (theirs != null && com.whileytrue.hivecraft.world.TeamAlliances.get(level.getServer()).allied(mine.number(), theirs.number())) return false;
+        return diamondPickaxe(player.getMainHandItem());
+    }
+
+    /** A team's hive that is broken drops no HiveMind: it is destroyed. What was in its slots spills. */
+    public static void drops(net.neoforged.neoforge.event.level.BlockDropsEvent event) {
+        if (!(event.getState().getBlock() instanceof HiveMindBlock) || owner(event.getLevel(), event.getPos()) == null) return;
+        event.getDrops().removeIf(drop -> drop.getItem().is(HiveMind.ITEM.get()));
     }
 
     private static boolean stands(MinecraftServer server, GlobalPos hive) {

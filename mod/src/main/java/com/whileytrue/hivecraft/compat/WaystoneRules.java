@@ -1,6 +1,13 @@
 package com.whileytrue.hivecraft.compat;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import com.whileytrue.hivecraft.HiveConfig;
+import com.whileytrue.hivecraft.world.HiveWorldData;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import com.whileytrue.hivecraft.HiveCraft;
 import java.util.ArrayDeque;
 import java.util.Queue;
@@ -51,8 +58,9 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  *     30 unless changed. Mined, it drops {@link #FRAGMENTS} fragments and no stone. Silk touch takes it
  *     whole, as a new stone: Waystones would keep such a stone's name and who had activated it, so it is
  *     told the stone was broken, and the item carries nothing.</li>
- * <li><b>Village stones are thinned</b> as their chunks generate: each is kept with a chance of
- *     {@code village_stones_kept} in a hundred, worked out from the world's seed and where the stone
+ * <li><b>Village stones are thinned</b> as their chunks generate: each is kept with a chance of the setup's
+ *     {@code world.village_waystones_kept} in a hundred (the settings file's {@code village_stones_kept} where a
+ *     world has no setup; half either way unless changed), worked out from the world's seed and where the stone
  *     stands, so a seed always gives the same villages their stones. One that is kept is made mossy, as
  *     every wild stone is; one that is not leaves a single Waystone Fragment where it stood. Only chunks
  *     generated with the mod: no pass is made over a world already made.</li>
@@ -73,8 +81,15 @@ public final class WaystoneRules {
 
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(HiveCraft.ID);
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(HiveCraft.ID);
-    public static final DeferredBlock<Block> FRAGMENT = BLOCKS.registerSimpleBlock("waystone_fragment", BlockBehaviour.Properties.of()
-            .mapColor(MapColor.STONE).instrument(NoteBlockInstrument.BASEDRUM).sound(SoundType.STONE).requiresCorrectToolForDrops().strength(3.0f, 6.0f));
+    /** A chipped piece of a waystone: its broken foot, smaller than a block as a waystone is. */
+    private static final VoxelShape FRAGMENT_SHAPE = Shapes.or(Block.box(2, 0, 3, 14, 5, 13), Block.box(3, 5, 4, 12, 9, 12), Block.box(5, 9, 5, 10, 12, 10));
+    public static final DeferredBlock<Block> FRAGMENT = BLOCKS.register("waystone_fragment", () -> new Block(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.STONE).instrument(NoteBlockInstrument.BASEDRUM).sound(SoundType.STONE).requiresCorrectToolForDrops().strength(3.0f, 6.0f).noOcclusion()) {
+        @Override
+        protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+            return FRAGMENT_SHAPE;
+        }
+    });
     public static final DeferredItem<BlockItem> FRAGMENT_ITEM = ITEMS.registerSimpleBlockItem("waystone_fragment", FRAGMENT);
 
     private static final Queue<GlobalPos> FOUND = new ArrayDeque<>(); // village stones in chunks just generated, to thin on the next tick
@@ -140,8 +155,19 @@ public final class WaystoneRules {
         for (GlobalPos found = FOUND.poll(); found != null; found = FOUND.poll()) {
             ServerLevel level = event.getServer().getLevel(found.dimension());
             if (level == null || !level.isLoaded(found.pos())) continue;
-            thin(level, found.pos(), kept(level.getSeed(), found.dimension().location().hashCode(), found.pos(), HiveConfig.VILLAGE_WAYSTONES_KEPT.get()));
+            thin(level, found.pos(), kept(level.getSeed(), found.dimension().location().hashCode(), found.pos(), percent(HiveWorldData.get(event.getServer()).setup())));
         }
+    }
+
+    /** How many village stones in a hundred a world keeps: its setup's {@code world.village_waystones_kept}, and the settings file's number for a world whose setup does not say. */
+    public static int percent(String setup) {
+        try {
+            JsonElement kept = JsonParser.parseString(setup).getAsJsonObject().getAsJsonObject("world").get("village_waystones_kept");
+            if (kept != null && kept.isJsonPrimitive() && kept.getAsJsonPrimitive().isNumber()) return Math.max(0, Math.min(100, kept.getAsInt()));
+        } catch (RuntimeException e) {
+            // no setup, or one that does not say
+        }
+        return HiveConfig.VILLAGE_WAYSTONES_KEPT.get();
     }
 
     /** Whether the village stone at this place is kept: the same answer for the same world, every time. */

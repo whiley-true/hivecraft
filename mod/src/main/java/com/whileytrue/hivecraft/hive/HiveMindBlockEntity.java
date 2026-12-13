@@ -109,6 +109,8 @@ public class HiveMindBlockEntity extends BlockEntity {
     @Nullable private HiveModule askedFor;
     private long askedAt;
     private boolean toldFounded; // a client's copy: what the server last said of founded()
+    private boolean toldEnemies; // a client's copy: whether an enemy can break it (a deathmatch)
+    private String toldBoard = ""; // a client's copy: the scoreboard team of the hive's own team
 
     /** The HiveMind's place in a wired network: made and read by {@link HiveMindNetwork} alone. */
     @Nullable public Object wired;
@@ -131,6 +133,17 @@ public class HiveMindBlockEntity extends BlockEntity {
     /** Whether this is a team's hive, and so not to be broken or moved. A client knows what it was last told. */
     public boolean founded() {
         return level == null || level.isClientSide ? toldFounded : team() != null;
+    }
+
+    /**
+     * Whether this player can mine the hive down as its enemy ({@link HiveLands#enemyMayBreak}). A client
+     * answers from what it was told and the scoreboard team its player is on, so that the cracks show for
+     * the two minutes it takes; the server has the last word when the block breaks.
+     */
+    public boolean enemyMayBreak(Player player) {
+        if (level instanceof net.minecraft.server.level.ServerLevel server) return HiveLands.enemyMayBreak(server, worldPosition, player);
+        return toldFounded && toldEnemies && player.getTeam() != null
+                && com.whileytrue.hivecraft.world.Teams.otherBoardTeam(player.getTeam().getName(), toldBoard) && HiveLands.diamondPickaxe(player.getMainHandItem());
     }
 
     /**
@@ -227,6 +240,8 @@ public class HiveMindBlockEntity extends BlockEntity {
         }
         energy = tag.getInt("energy");
         toldFounded = tag.getBoolean("founded");
+        toldEnemies = tag.getBoolean("enemies");
+        toldBoard = tag.getString("board");
         if (tag.contains("items")) items.deserializeNBT(registries, tag.getCompound("items"));
     }
 
@@ -236,6 +251,12 @@ public class HiveMindBlockEntity extends BlockEntity {
         CompoundTag tag = new CompoundTag();
         tag.put("modules", moduleNames());
         tag.putBoolean("founded", founded());
+        UUID team = team();
+        com.whileytrue.hivecraft.world.Teams.Team owner = team == null ? null : com.whileytrue.hivecraft.world.Teams.byId(team);
+        if (owner != null && level != null && level.getServer() != null) {
+            tag.putBoolean("enemies", HiveLands.deathmatch(level.getServer()));
+            tag.putString("board", com.whileytrue.hivecraft.world.Teams.boardName(owner.number()));
+        }
         return tag;
     }
 
